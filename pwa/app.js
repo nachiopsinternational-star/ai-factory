@@ -123,6 +123,10 @@
   function enqueue(mode, message) {
     const text = String(message || "").trim();
     if (!text) return;
+    if (!getSecret()) {
+      log("No relay secret saved. Open the secret box and save it first.");
+      toast("Save the relay secret first.");
+    }
     const item = {
       id: newClientMsgId(),
       mode,
