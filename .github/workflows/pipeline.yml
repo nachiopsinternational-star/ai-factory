@@ -1,0 +1,299 @@
+name: Autonomous Pipeline
+
+# Stages chain with needs: prepare -> architect -> worker -> reviewer -> finalize.
+# Overflow continuations use repository_dispatch (event: pipeline_continue):
+#   rate limit / quota, SIGTERM, job soft deadline, or a reviewer "revise".
+# Concurrency group is keyed by task_id, so a continuation queued by a running
+# job waits for that run to finish and duplicate runs for one task never collide.
+# No Render keep-alive: the relay is called only here, when a real result exists.
+
+on:
+  repository_dispatch:
+    types: [agent_command, pipeline_continue]
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Command text, e.g. 'TASK: add a tool for X'"
+        type: string
+        required: true
+      task_id:
+        description: "Optional task id (resumes wip/chain/<task_id> if it exists)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || 'adhoc' }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  CHECKPOINT_FILE: checkpoint/checkpoint.json
+  SOFT_LIMIT_MINUTES: "235"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      allowed: ${{ steps.decide.outputs.allowed }}
+      done: ${{ steps.load.outputs.done }}
+      task_id: ${{ steps.load.outputs.task_id }}
+      phase: ${{ steps.load.outputs.phase }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml litellm
+
+      - name: Schedule gate
+        id: gate
+        env:
+          CMD: ${{ github.event.client_payload.command || inputs.command }}
+        run: python -m orchestrator.schedule check --action auto --command "$CMD" --github-output --quiet
+
+      - name: Decide run
+        id: decide
+        env:
+          GATE_ALLOWED: ${{ steps.gate.outputs.allowed }}
+          CONTINUATION: ${{ github.event.action == 'pipeline_continue' }}
+        run: |
+          # A continuation belongs to a task the gate already admitted; it
+          # bypasses the window check but is capped by PIPELINE_MAX_CHAIN.
+          if [ "$CONTINUATION" = "true" ] || [ "$GATE_ALLOWED" = "true" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Load or create checkpoint
+        id: load
+        if: steps.decide.outputs.allowed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CMD: ${{ github.event.client_payload.command || inputs.command }}
+          TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
+        run: |
+          mkdir -p checkpoint
+          python -m orchestrator.handoff prepare --command "$CMD" --task-id "$TASK_ID" \
+            --file "$CHECKPOINT_FILE" --github-output
+
+      - uses: actions/upload-artifact@v4
+        if: steps.decide.outputs.allowed == 'true'
+        with:
+          name: checkpoint
+          path: checkpoint
+          overwrite: true
+          retention-days: 3
+
+  architect:
+    needs: prepare
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 270
+    permissions:
+      contents: write   # WIP checkpoint branch (wip/chain/*) + repository_dispatch only
+    outputs:
+      handed_off: ${{ steps.stage.outputs.handed_off }}
+      status: ${{ steps.stage.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml litellm
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint
+          path: checkpoint
+      - name: Prepare providers
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+        run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Architect stage (plan)
+        id: stage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          STAGE: plan
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
+        run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes "$SOFT_LIMIT_MINUTES" --github-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint
+          path: checkpoint
+          overwrite: true
+          retention-days: 3
+
+  worker:
+    needs: [prepare, architect]
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 270
+    permissions:
+      contents: write
+    outputs:
+      handed_off: ${{ steps.stage.outputs.handed_off }}
+      status: ${{ steps.stage.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml litellm
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint
+          path: checkpoint
+      - name: Prepare providers + ephemeral CLI auth
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          CLI_OAUTH_JSON: ${{ secrets.CLI_OAUTH_JSON }}
+        run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --materialize-cli-auth --github-env
+      - name: Worker stage (execute)
+        id: stage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          STAGE: execute
+          PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
+          PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
+        run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes "$SOFT_LIMIT_MINUTES" --github-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint
+          path: checkpoint
+          overwrite: true
+          retention-days: 3
+
+  reviewer:
+    needs: [prepare, architect, worker]
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      handed_off: ${{ steps.stage.outputs.handed_off }}
+      status: ${{ steps.stage.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml litellm
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint
+          path: checkpoint
+      - name: Prepare providers
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+        run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Reviewer stage (verify)
+        id: stage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          STAGE: review
+          PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
+        run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes 20 --github-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint
+          path: checkpoint
+          overwrite: true
+          retention-days: 3
+
+  finalize:
+    needs: [prepare, architect, worker, reviewer]
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true' && needs.reviewer.outputs.handed_off != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint
+          path: checkpoint
+      - name: Summary
+        run: python -m orchestrator.handoff show --file checkpoint/checkpoint.json > checkpoint_summary.txt; head -40 checkpoint_summary.txt
+      - name: Notify PWA via Render relay
+        if: vars.NOTIFY_ON_COMMAND != 'false'
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          TASK_ID: ${{ needs.prepare.outputs.task_id }}
+          STATUS: ${{ needs.reviewer.outputs.status }}
+        run: |
+          curl -fsS -X POST "$RELAY_URL/notify" \
+            -H "Authorization: Bearer $RELAY_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "{\"title\":\"Pipeline $STATUS\",\"body\":\"Task $TASK_ID finished with status $STATUS.\"}"

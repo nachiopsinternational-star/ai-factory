@@ -1,0 +1,14 @@
+# Every change needs the owner's review (enforced when branch protection
+# requires code owner review). Protected areas always need a human.
+
+* @Manueminence
+
+/.github/          @Manueminence
+/relay/            @Manueminence
+/pwa/              @Manueminence
+/litellm/          @Manueminence
+/control/          @Manueminence
+/orchestrator/     @Manueminence
+/supabase/         @Manueminence
+/tools/            @Manueminence
+/schedule.yml      @Manueminence

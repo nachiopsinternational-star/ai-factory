@@ -1,0 +1,131 @@
+# Secrets bootstrap, rotation, and redaction checks
+
+Secrets live only in GitHub repo Secrets (and, where needed, Render env vars).
+Nothing in this repo stores a secret value. `scripts/sync_secrets.py` writes
+Actions secrets with libsodium sealed boxes; `scripts/prepare_providers.py`
+turns the provider keys that exist into a per-job LiteLLM runtime config.
+
+Dependency for writing secrets only: `pip install "PyNaCl>=1.5"`.
+
+## Secret names
+
+| Group | Names | Notes |
+|---|---|---|
+| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. Freebuff / OpenCodeInterpreter keys are for CLI agents, not routed by LiteLLM. |
+| CLI / OAuth | `CLI_OAUTH_JSON` | JSON blob. Worker job writes it to `/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). Never in repo, checkpoints, artifacts, or logs. |
+| Relay / push | `RELAY_URL`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `PUSH_SUB_JSON` | Mirror the Render relay env vars. `RELAY_URL` is not sensitive; the rest are. |
+
+The Render relay still needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
+`GITHUB_TOKEN`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+`PUSH_SUB_JSON`). GitHub masks every secret in logs, but never echo one anyway.
+
+## PAT for syncing
+
+Use a **fine-grained PAT** limited to this repo:
+- Repository permissions: **Secrets: Read and write**, **Metadata: Read**
+  (add **Actions: Read** only if you also run `--verify` on workflows).
+- Short expiry.
+
+A classic PAT (`ghp_...`) usually carries `repo` + `workflow`: account-wide code
+and workflow write. The script warns when it sees one or when live scopes are
+broad. Rotate or revoke it right after use. Never paste a PAT into chat, an
+issue, or a commit. Pass it only through `GH_PAT` in your shell.
+
+## Dry-run and verification sequence
+
+```bash
+export GITHUB_REPO=Manueminence/<repo>
+# Do NOT export GH_PAT yet for the offline steps.
+
+# 1. Offline checks: no network, no writes
+python scripts/sync_secrets.py --checklist
+python scripts/sync_secrets.py --dry-run --from-file .secrets.local.json
+python scripts/prepare_providers.py --dry-run --summary-json
+
+# 2. Redaction checks (must print NO secret values)
+python scripts/sync_secrets.py --dry-run --from-file .secrets.local.json | grep -c "set ("   # only counts, names only
+python scripts/secret_scan.py
+python scripts/smoke_test.py
+
+# 3. Write secrets (token from env only)
+export GH_PAT=...            # fine-grained PAT, this repo only
+python scripts/sync_secrets.py --from-file .secrets.local.json
+unset GH_PAT
+
+# 4. Verify names only (never values)
+export GH_PAT=...
+python scripts/sync_secrets.py --verify
+unset GH_PAT
+python scripts/github_ops.py ...   # optional: list secrets names via API only
+
+# 5. Confirm the runtime config contains references only
+GROQ_API_KEY=... OPENROUTER_API_KEY=... python scripts/prepare_providers.py --out litellm/runtime_config.yaml --summary-json
+grep -n "api_key:" litellm/runtime_config.yaml     # must show os.environ/<NAME> only
+```
+
+Other input flows:
+
+```bash
+# values already exported in the shell (same names as the secret names)
+python scripts/sync_secrets.py --from-env --groups api
+
+# hidden prompt per name, relay group only
+python scripts/sync_secrets.py --interactive --groups relay
+```
+
+`.secrets.local.json` is git-ignored. Delete it after syncing.
+
+## What prepare_providers.py produces
+
+- `litellm/runtime_config.yaml` (git-ignored): role groups `architect`,
+  `worker`, `reviewer`; primary from the first configured provider in the role
+  priority order; extra configured providers become `<role>-fb1`, `<role>-fb2`
+  and form ordered fallback chains; session-sticky routing
+  (`optional_pre_call_checks: ["session_affinity"]`,
+  `deployment_affinity_ttl_seconds: 3600`), retry/backoff and rate guards.
+  `api_key` entries are `os.environ/<NAME>` only. The stage jobs set
+  `LITELLM_CONFIG` to this file, so `orchestrator/router.py` loads it instead
+  of the checked-in base config.
+- `/tmp/agent-auth/cli_oauth.json` (mode 0600) only when `--materialize-cli-auth`
+  is passed (worker job only) and `CLI_OAUTH_JSON` is set and valid JSON.
+- A validation preview of `checkpoint/checkpoint.json` (read-only, hash-checked
+  unchanged). Provider bootstrap never writes into the checkpoint, so the
+  multi-job handoff (`checkpoint/checkpoint.json` artifact +
+  `wip/chain/<task_id>` branch) keeps working with no credentials inside.
+- It refuses to write or print when any sensitive env value would appear in the
+  output (redaction self-check).
+
+## Rotation / revocation checklist
+
+1. **Before writing**: fine-grained PAT, repo only; values in
+   `.secrets.local.json` or hidden prompt; run `--dry-run` and `--checklist`.
+2. **Write**: `--from-file` (or `--from-env` / `--interactive`), then `--verify`.
+   Check the log: names and status only.
+3. **Rotate a provider key**: create new key at the provider → set only that env
+   var in the shell → `python scripts/sync_secrets.py --from-env --groups api`
+   → run one pipeline job → revoke the old key.
+4. **Rotate `RELAY_SECRET`**: `openssl rand -hex 32` → sync → update Render env
+   (`render_ops.py set-env --key RELAY_SECRET --from-env NEW_RELAY_SECRET`) →
+   redeploy relay → re-enter secret in the PWA.
+5. **Rotate VAPID keys**: generate a new pair → sync `VAPID_PRIVATE_KEY` and
+   `VAPID_PUBLIC_KEY` → update Render env + redeploy relay → rebuild PWA with
+   the new public key → press Enable Push → sync the new `PUSH_SUB_JSON` →
+   redeploy relay. Old subscriptions stop working (they return 410/404).
+6. **Revoke a leaked PAT**: delete it in GitHub Settings → Developer settings →
+   Tokens. Create a replacement, set `GH_PAT`, re-run `--verify`.
+7. **Remove a secret name**: `python scripts/sync_secrets.py --revoke OLD_NAME --yes`.
+   Rotate the value at the source first; deleting the Actions secret does not
+   revoke it.
+8. **If a value reached git**: rotate first. History rewrite does not unpublish
+   a public repo. Run `python scripts/secret_scan.py` after cleanup.
+9. **`CLI_OAUTH_JSON`**: rotate by re-running the CLI login, updating the
+   secret, and confirming no old copy remains in checkpoints, artifacts, or WIP
+   branches (`wip/chain/*` holds checkpoints only; they never include env values).
+
+## Workflow boundaries kept
+
+- Render stays cold-start-on-open: no keep-alive pings anywhere.
+- Stage jobs never upload `litellm/runtime_config.yaml` or `agent-auth/`;
+  only the `checkpoint/` artifact is uploaded.
+- Workflow files, Render deploys, and Supabase migrations still need a PR and
+  the protected `production` environment approval.

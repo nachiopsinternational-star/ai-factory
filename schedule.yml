@@ -1,0 +1,46 @@
+# Single source of truth for when the factory may act.
+# All times are Asia/Kolkata (IST). Precedence: quiet_blocks > windows > post-send reply grace.
+version: 1
+timezone: Asia/Kolkata
+
+quiet_blocks:
+  - name: night
+    days: [mon, tue, wed, thu, fri, sat, sun]
+    start: "22:00"
+    end: "06:30"
+  - name: school
+    days: [mon, tue, wed, thu, fri]
+    start: "10:00"
+    end: "14:30"
+  - name: hobby
+    days: [mon, tue, wed, thu, fri]
+    start: "16:00"
+    end: "17:30"
+
+windows:
+  - name: weekday_morning_check
+    days: [mon, tue, wed, thu, fri]
+    start: "07:00"
+    end: "10:00"
+    mode: check
+    allows: [check, reply]
+
+  - name: daily_codespace
+    days: [mon, tue, wed, thu, fri, sat, sun]
+    start: "15:00"
+    end: "15:40"
+    mode: execute
+    allows: [check, reply, task, codespace]
+    max_minutes: 40
+
+  - name: weekend_daytime_poll
+    days: [sat, sun]
+    start: "09:00"
+    end: "21:00"
+    mode: poll
+    allows: [check, reply]
+    poll_interval_minutes: 8   # weekend 6-8 min polling (cron: */8 on Sat/Sun)
+
+reply:
+  # After the relay sends a brief or decision, replies stay allowed for this long.
+  post_send_window_minutes: 20

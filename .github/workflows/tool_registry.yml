@@ -1,0 +1,32 @@
+name: Tool Registry Check
+
+# Runs untrusted PR code (tool tests) in a sandbox with NO secrets and a
+# read-only token. It triggers on plain pull_request, never pull_request_target.
+
+on:
+  pull_request:
+    paths:
+      - "tools/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install --quiet pyyaml
+
+      - name: Validate registry and manifests
+        run: python tools/validate.py
+
+      - name: Run tool tests (sandboxed, no secrets)
+        run: python tools/validate.py --run-tests

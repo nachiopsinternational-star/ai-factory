@@ -1,0 +1,216 @@
+# LiteLLM router config: role-based model groups, explicit provider fallback order,
+# free tiers only, zero hardcoded keys. Every api_key is read at runtime.
+# Deployments whose key variable is missing are skipped.
+#
+# Model IDs below were verified against each provider's live model list and a
+# test chat call (December 2026). Edit here if a provider renames one.
+# scripts/prepare_providers.py rebuilds the same mapping per job into
+# litellm/runtime_config.yaml from whichever keys exist.
+#
+# Role groups (call these): architect, worker, reviewer.
+# Each role has an ordered chain: primary -> fb1 -> fb2 -> ... -> next role group.
+#
+# Session continuity: optional_pre_call_checks: ["session_affinity"] pins the
+# session (metadata.session_id / x-litellm-session-id) to one deployment per
+# model group. The same id is carried in the checkpoint across jobs.
+
+model_list:
+  # ---------------- architect: planning, compaction, reasoning ----------------
+  - model_name: architect
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 10
+      tpm: 200000
+    model_info:
+      id: architect-gemini
+      tier: free
+  - model_name: architect-fb1
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY_BACKUP
+      rpm: 10
+      tpm: 200000
+    model_info:
+      id: architect-gemini-2
+      tier: free
+  - model_name: architect-fb2
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: architect-groq
+      tier: free
+  - model_name: architect-fb3
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY_BACKUP
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: architect-groq-2
+      tier: free
+  - model_name: architect-fb4
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3.5-lightning:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: architect-openrouter
+      tier: free
+  - model_name: architect-fb5
+    litellm_params:
+      model: nvidia_nim/qwen/qwen4-35b-a3b
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      rpm: 20
+      tpm: 60000
+    model_info:
+      id: architect-nvidia
+      tier: free
+
+  # ---------------- worker: code edits, tool drafts, leaf steps ----------------
+  - model_name: worker
+    litellm_params:
+      model: groq/qwen/qwen3.8-27b
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: worker-groq
+      tier: free
+  - model_name: worker-fb1
+    litellm_params:
+      model: groq/qwen/qwen3.8-27b
+      api_key: os.environ/GROQ_API_KEY_BACKUP
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: worker-groq-2
+      tier: free
+  - model_name: worker-fb2
+    litellm_params:
+      model: openrouter/recursive/flint-v1.1:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: worker-openrouter
+      tier: free
+  - model_name: worker-fb3
+    litellm_params:
+      model: nvidia_nim/qwen/qwen4-35b-a3b
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      rpm: 20
+      tpm: 60000
+    model_info:
+      id: worker-nvidia
+      tier: free
+  - model_name: worker-fb4
+    litellm_params:
+      model: mistral/codestral-latest
+      api_key: os.environ/MISTRAL_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: worker-mistral
+      tier: free
+  - model_name: worker-fb5
+    litellm_params:
+      model: cerebras/qwen-3-coder-480b
+      api_key: os.environ/CEREBRAS_API_KEY
+      rpm: 25
+      tpm: 60000
+    model_info:
+      id: worker-cerebras
+      tier: free
+
+  # ---------------- reviewer: PR gate, stage verdicts ----------------
+  - model_name: reviewer
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      tpm: 8000
+    model_info:
+      id: reviewer-groq
+      tier: free
+  - model_name: reviewer-fb1
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY_BACKUP
+      rpm: 25
+      tpm: 8000
+    model_info:
+      id: reviewer-groq-2
+      tier: free
+  - model_name: reviewer-fb2
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3.5-lightning:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: reviewer-openrouter
+      tier: free
+  - model_name: reviewer-fb3
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 8
+      tpm: 150000
+    model_info:
+      id: reviewer-gemini
+      tier: free
+  - model_name: reviewer-fb4
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY_BACKUP
+      rpm: 8
+      tpm: 150000
+    model_info:
+      id: reviewer-gemini-2
+      tier: free
+
+router_settings:
+  # Session-sticky routing across jobs and providers.
+  routing_strategy: usage-based-routing-v2
+  optional_pre_call_checks: ["session_affinity"]
+  deployment_affinity_ttl_seconds: 3600
+  session_affinity_repin_on_failover: true
+
+  # Token / rate guards and retry/backoff
+  enable_pre_call_checks: true
+  default_max_parallel_requests: 2
+  num_retries: 2
+  timeout: 120
+  allowed_fails: 2
+  cooldown_time: 60
+  retry_policy:
+    RateLimitErrorRetries: 1
+    TimeoutErrorRetries: 1
+    InternalServerErrorRetries: 2
+    AuthenticationErrorRetries: 0
+    DefaultRetries: 1
+
+  # Explicit provider fallback order (first = preferred)
+  fallbacks:
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "worker", "reviewer"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "architect", "reviewer"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "architect", "worker"]
+  context_window_fallbacks:
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4"]
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 120
+  num_retries: 2
+  telemetry: false
+  set_verbose: false
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

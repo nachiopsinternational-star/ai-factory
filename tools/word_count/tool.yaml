@@ -1,0 +1,9 @@
+name: word_count
+version: "0.1.0"
+status: proposed
+description: Count words in a UTF-8 text string. Pure function, no I/O.
+entrypoint: tool.py
+permissions: []
+network: false
+secrets: []
+tests: test_tool.py

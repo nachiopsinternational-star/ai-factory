@@ -1,0 +1,9 @@
+{
+  "name": "AI Dev Relay",
+  "short_name": "DevRelay",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": []
+}

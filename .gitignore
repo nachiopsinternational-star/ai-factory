@@ -1,0 +1,26 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+.secrets.local.json
+.secrets.*.json
+# Generated per job by scripts/prepare_providers.py (env references only, never commit)
+litellm/runtime_config.yaml
+# Ephemeral CLI auth materialized by jobs
+agent-auth/
+.freebuff/
+checkpoint/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db

@@ -1,0 +1,113 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>AI Dev Relay</title>
+</head>
+<body>
+  <h3>Status: <span id="status">Waking relay...</span></h3>
+  <input id="secret" type="password" placeholder="Relay secret (saved locally)" />
+  <button id="saveSecret">Save</button>
+  <button id="enablePush">Enable Push</button>
+  <hr />
+  <input id="cmd" placeholder="APPROVE / REVISE: ... / TASK: ..." />
+  <button id="send">Send</button>
+  <pre id="log"></pre>
+
+  <script>
+    const RELAY_URL = "https://YOUR-RELAY.onrender.com";
+    const VAPID_PUBLIC_KEY = "YOUR_VAPID_PUBLIC_KEY";
+    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+    const queue = [];
+    let relayReady = false;
+
+    const log = (msg) => { logEl.textContent += msg + "\n"; };
+    const getSecret = () => localStorage.getItem("relay_secret") || "";
+
+    document.getElementById("saveSecret").onclick = () => {
+      localStorage.setItem("relay_secret", document.getElementById("secret").value.trim());
+      log("Saved secret locally.");
+    };
+
+    async function wakeRelay() {
+      while (!relayReady) {
+        try {
+          const res = await fetch(`${RELAY_URL}/health`, { cache: "no-store" });
+          if (res.ok) {
+            relayReady = true;
+            statusEl.textContent = "Online";
+            flushQueue();
+            return;
+          }
+        } catch {}
+        statusEl.textContent = "Cold starting...";
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+
+    async function postCommand(command) {
+      const res = await fetch(`${RELAY_URL}/command`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${getSecret()}`,
+        },
+        body: JSON.stringify({ command }),
+      });
+      log(res.ok ? `Sent: ${command}` : `Error ${res.status}`);
+    }
+
+    async function flushQueue() {
+      while (queue.length && relayReady) {
+        await postCommand(queue.shift());
+      }
+    }
+
+    document.getElementById("send").onclick = async () => {
+      const input = document.getElementById("cmd");
+      const command = input.value.trim();
+      if (!command) return;
+      input.value = "";
+      if (!relayReady) {
+        queue.push(command);
+        log(`Queued while waking: ${command}`);
+        return;
+      }
+      await postCommand(command);
+    };
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = atob(base64);
+      return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+    }
+
+    document.getElementById("enablePush").onclick = async () => {
+      const reg = await navigator.serviceWorker.register("./sw.js");
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return log("Push permission denied.");
+      let sub;
+      try {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: VAPID_PUBLIC_KEY,
+        });
+      } catch (err) {
+        // Some browsers reject a raw base64url string. Retry with bytes.
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+      }
+      log("Copy this into Render env PUSH_SUB_JSON:\n" + JSON.stringify(sub));
+    };
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+    wakeRelay();
+  </script>
+</body>
+</html>

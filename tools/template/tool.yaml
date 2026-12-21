@@ -1,0 +1,11 @@
+# Copy this folder to tools/<name>/ and edit. Do not register the template itself.
+name: my_tool
+version: "0.1.0"
+status: proposed            # proposed on PR; a human sets registered after merge
+description: "One sentence: what the tool does and what it returns."
+entrypoint: tool.py         # file in this folder that defines run(**kwargs)
+permissions: []             # allowed: fs:read:repo, fs:write:workspace
+network: false              # true requires a non-empty justification
+justification: ""
+secrets: []                 # must stay []; tools never receive secrets
+tests: test_tool.py         # standalone python script, exit 0 = pass

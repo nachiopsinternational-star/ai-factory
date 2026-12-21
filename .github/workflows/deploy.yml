@@ -1,0 +1,50 @@
+name: Human-Gated Render Deploy
+
+# workflow_dispatch + the protected 'production' environment = mandatory human
+# approval. Configure the environment with required reviewers in repo Settings.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Service to deploy"
+        type: choice
+        required: true
+        options: [relay, pwa]
+      clear_cache:
+        description: "Clear Render build cache"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Trigger Render deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          TARGET: ${{ inputs.target }}
+          CLEAR_CACHE: ${{ inputs.clear_cache }}
+          RELAY_SERVICE_ID: ${{ vars.RENDER_RELAY_SERVICE_ID }}
+          PWA_SERVICE_ID: ${{ vars.RENDER_PWA_SERVICE_ID }}
+        run: |
+          if [ "$TARGET" = "relay" ]; then
+            SID="$RELAY_SERVICE_ID"
+          else
+            SID="$PWA_SERVICE_ID"
+          fi
+          if [ -z "$SID" ]; then
+            echo "::error::Missing RENDER_RELAY_SERVICE_ID or RENDER_PWA_SERVICE_ID repo variable"
+            exit 1
+          fi
+          ARGS="deploy --service-id $SID"
+          if [ "$CLEAR_CACHE" = "true" ]; then ARGS="$ARGS --clear-cache"; fi
+          python control/render_ops.py $ARGS

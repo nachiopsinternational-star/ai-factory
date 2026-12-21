@@ -1,0 +1,43 @@
+name: Scheduled Tick
+
+# Cron is UTC; the gate converts to Asia/Kolkata.
+#   Weekdays: every 30 min (gate-only outside windows).
+#   Weekends: every 8 min = weekend 6-8 min polling inside the 09:00-21:00 IST window.
+# The job is cheap: it only checks schedule.yml. Real work runs only inside an
+# allowed window. It never pings the Render relay (cold-start-on-open stays).
+
+on:
+  schedule:
+    - cron: "*/30 * * * 1-5"
+    - cron: "*/8 * * * 0,6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pyyaml
+
+      - name: Schedule gate
+        id: gate
+        run: python -m orchestrator.schedule check --action check --github-output --quiet
+
+      - name: Poll (allowed window only)
+        if: steps.gate.outputs.allowed == 'true'
+        run: |
+          printf 'Poll allowed: %s\n' "${{ steps.gate.outputs.reason }}"
+          # Leaf poll task goes here (Codespace window: task/codespace actions).
+          # Use: python -m orchestrator.router ask --role architect --session poll-$(date +%F) ...

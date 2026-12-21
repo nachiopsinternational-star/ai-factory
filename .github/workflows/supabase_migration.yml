@@ -1,0 +1,61 @@
+name: Human-Gated Supabase Migration
+
+# workflow_dispatch + protected 'production' environment = mandatory human
+# approval. Only SQL files under supabase/migrations/ are accepted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "apply or rollback"
+        type: choice
+        required: true
+        default: apply
+        options: [apply, rollback]
+      migration_file:
+        description: "SQL file under supabase/migrations/ (apply mode)"
+        type: string
+        default: ""
+      migration_name:
+        description: "Short name (apply mode)"
+        type: string
+        default: ""
+      rollback_version:
+        description: "Timestamp version prefix to roll back (rollback mode)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply or roll back
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          MODE: ${{ inputs.mode }}
+          FILE: ${{ inputs.migration_file }}
+          NAME: ${{ inputs.migration_name }}
+          VERSION: ${{ inputs.rollback_version }}
+        run: |
+          if [ "$MODE" = "apply" ]; then
+            python control/supabase_ops.py migrate --file "$FILE" --name "${NAME:-$FILE}"
+          else
+            if [ -z "$VERSION" ]; then
+              echo "::error::rollback_version is required for rollback mode"
+              exit 1
+            fi
+            python control/supabase_ops.py rollback --version "$VERSION"
+          fi

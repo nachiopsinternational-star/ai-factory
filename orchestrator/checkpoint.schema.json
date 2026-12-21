@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Manueminence/ai-factory/main/orchestrator/checkpoint.schema.json",
+  "title": "Pipeline checkpoint",
+  "description": "State passed between GitHub Actions jobs and overflow continuation runs. Stored as an artifact (checkpoint/checkpoint.json) and on the WIP branch wip/chain/<task_id> at checkpoints/<task_id>.json.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "chain_id",
+    "chain_seq",
+    "phase",
+    "status",
+    "command",
+    "completed_steps",
+    "remaining_steps",
+    "files_touched",
+    "test_status",
+    "litellm_session_id",
+    "last_failure",
+    "summary",
+    "notes",
+    "compaction_count",
+    "step_log",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$" },
+    "chain_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$" },
+    "chain_seq": { "type": "integer", "minimum": 0, "description": "Number of continuation jobs dispatched so far. Capped by PIPELINE_MAX_CHAIN." },
+    "phase": { "enum": ["plan", "execute", "review", "done", "blocked"] },
+    "status": { "enum": ["running", "handed_off", "done", "blocked"] },
+    "command": { "type": "string" },
+    "completed_steps": { "type": "array", "items": { "type": "string" } },
+    "remaining_steps": { "type": "array", "items": { "type": "string" } },
+    "files_touched": { "type": "array", "items": { "type": "string" } },
+    "test_status": {
+      "type": "object",
+      "required": ["ran", "passed", "exit_code", "output_tail"],
+      "properties": {
+        "ran": { "type": "boolean" },
+        "passed": { "type": ["boolean", "null"] },
+        "exit_code": { "type": ["integer", "null"] },
+        "output_tail": { "type": "string", "maxLength": 2000 }
+      }
+    },
+    "litellm_session_id": {
+      "type": "string",
+      "minLength": 8,
+      "description": "Sticky session id. Sent as metadata.session_id (SDK) or x-litellm-session-id (proxy) on every role call for this task, across jobs and providers."
+    },
+    "last_failure": {
+      "type": ["object", "null"],
+      "required": ["phase", "type", "message", "at"],
+      "properties": {
+        "phase": { "type": "string" },
+        "type": { "type": "string" },
+        "message": { "type": "string", "maxLength": 1000 },
+        "model_id": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 8000,
+      "description": "Rolling compacted summary. Rewritten by compaction between stages or when notes grow too large."
+    },
+    "notes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Raw step outputs since the last compaction."
+    },
+    "compaction_count": { "type": "integer", "minimum": 0 },
+    "step_log": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "type": "string" },
+          "role": { "type": "string" },
+          "model_id": { "type": ["string", "null"] },
+          "chars": { "type": "integer" }
+        }
+      }
+    },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

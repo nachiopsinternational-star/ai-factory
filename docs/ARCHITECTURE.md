@@ -1,0 +1,178 @@
+# Architecture
+
+Cost-zero factory on free tiers: public GitHub repo, GitHub Actions, GitHub
+Codespaces (2-core, 120 core-hours/month = ~60 wall-clock hours), Render
+(Static Site PWA + cold-start-on-open FastAPI relay), Supabase.
+
+## File tree
+
+```text
+repo/
+├── .github/
+│   ├── CODEOWNERS                      # every path -> @Manueminence
+│   └── workflows/
+│       ├── pipeline.yml                # gate -> architect -> worker -> reviewer -> finalize; dispatch continuations
+│       ├── scheduled_tick.yml          # every 30 min; cheap gate; work only in windows
+│       ├── review.yml                  # Reviewer AI gate (pull_request_target, base code only)
+│       ├── tool_registry.yml           # validates tools/ PRs, no secrets
+│       ├── deploy.yml                  # human-gated Render deploy (environment: production)
+│       └── supabase_migration.yml      # human-gated Supabase apply/rollback
+├── control/
+│   ├── github_ops.py                   # PR create/comment/list, dispatch, runs, cancel
+│   ├── render_ops.py                   # deploy, status, deploys, set-env, rollback
+│   └── supabase_ops.py                 # query, migrate, rollback, buckets, projects
+├── docs/
+│   ├── ARCHITECTURE.md  PERMISSIONS.md  SECURITY.md  SETUP.md  SECRETS.md
+├── litellm/
+│   └── config.yaml                     # role groups, sticky routing, fallbacks, rate guards
+├── orchestrator/
+│   ├── schedule.py                     # Asia/Kolkata gate (CLI + library)
+│   ├── router.py                       # loads litellm/config.yaml, role calls (no hardcoded keys)
+│   ├── review.py                       # Reviewer AI gate for PRs
+│   ├── checkpoint.py  checkpoint.schema.json  # checkpoint model, validation, atomic save
+│   ├── handoff.py                      # GracefulStop (SIGTERM/soft deadline), WIP save, dispatch
+│   ├── compact.py                      # rolling summary compaction (LLM, mechanical fallback)
+│   └── run_task.py                     # stage runner: plan, execute, review
+├── pwa/                                # Render Static Site (index.html, manifest.json, sw.js)
+├── relay/                              # Render Web Service (app.py, requirements.txt)
+├── scripts/
+│   ├── secret_scan.py                  # token-pattern scan of the working tree
+│   ├── smoke_test.py                   # offline + online smoke tests
+│   ├── sync_secrets.py                 # write Actions secrets (PyNaCl sealed box, names-only verify)
+│   └── prepare_providers.py            # per-job litellm/runtime_config.yaml + ephemeral CLI auth
+├── supabase/migrations/                # SQL files applied only by the owner workflow
+├── tools/
+│   ├── registry.json                   # index of tools
+│   ├── validate.py                     # manifest + static-safety checks, sandboxed test runner
+│   ├── template/                       # starting point for a new tool
+│   └── word_count/                     # example proposed tool
+├── schedule.yml                        # single source of truth for windows
+├── .env.example  .gitignore
+```
+
+## Data flow
+
+```text
+Phone PWA open
+  -> GET /health on relay (wakes cold Render instance)
+  -> POST /command (Bearer RELAY_SECRET) -> relay -> GitHub repository_dispatch
+  -> pipeline.yml (repository_dispatch: agent_command)
+       prepare: schedule gate (Asia/Kolkata) + load/create checkpoint
+       allowed  -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
+                  finalize -> POST /notify -> Web Push to PWA
+       denied   -> jobs skip, nothing runs
+  -> run_task calls router ask(role, session=litellm_session_id)
+       -> litellm/config.yaml -> free-tier provider (sticky per session, ordered fallbacks)
+  -> overflow (rate limit, SIGTERM, soft deadline, reviewer revise):
+       handoff.py -> save checkpoint to wip/chain/<task_id> -> repository_dispatch
+       (pipeline_continue) -> new run resumes from the checkpoint, same concurrency group
+  -> agent opens PR (never pushes to main)
+  -> tool_registry.yml (sandbox, no secrets) + review.yml (Reviewer AI gate, trusted base code)
+  -> CODEOWNERS + branch protection: human approval -> merge
+  -> deploy.yml / supabase_migration.yml: workflow_dispatch + production environment approval
+```
+
+## Schedule enforcement
+
+`schedule.yml` is the only timetable. `orchestrator.schedule` reads it; all
+workflows call the CLI. Precedence: quiet blocks > windows > post-send reply grace.
+
+| IST (Asia/Kolkata)        | Days      | Kind            | Allowed actions          |
+|---------------------------|-----------|-----------------|--------------------------|
+| 22:00-06:30               | all       | quiet `night`   | none                     |
+| 10:00-14:30               | Mon-Fri   | quiet `school`  | none                     |
+| 16:00-17:30               | Mon-Fri   | quiet `hobby`   | none                     |
+| 07:00-10:00               | Mon-Fri   | `check` window  | check, reply             |
+| 15:00-15:40               | all       | `execute` window| check, reply, task, codespace |
+| 09:00-21:00               | Sat, Sun  | `poll` window   | check, reply (cron every 8 min) |
+| +20 min after a send      | any       | reply grace     | reply (never in quiet block) |
+
+Commands map to actions in `classify_command()`: `TASK:` -> task,
+`APPROVE` / `REVISE` -> reply, anything else -> check.
+
+## Provider bootstrap
+
+Each stage job (architect, worker, reviewer) runs `scripts/prepare_providers.py`
+before `run_task`. It reads whichever provider keys exist
+(`GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_NIM_API_KEY`,
+`OPENROUTER_API_KEY`, `MISTRAL_API_KEY`; `FREEBUFF_API_KEY` and
+`OPENCODEINTERPRETER_API_KEY` are CLI-only), skips missing ones, and writes
+`litellm/runtime_config.yaml` (git-ignored) with role groups, ordered fallback
+chains, session-sticky routing, and `os.environ/<NAME>` references only.
+`LITELLM_CONFIG` points `orchestrator/router.py` at that file.
+
+In the worker job only, `CLI_OAUTH_JSON` is written to
+`/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). It is never printed,
+never added to the checkpoint, and never uploaded as an artifact.
+
+The checkpoint file path stays `checkpoint/checkpoint.json` (artifact
+`checkpoint`, WIP branch `wip/chain/<task_id>` at `checkpoints/<task_id>.json`).
+`prepare_providers.py` only validates it (hash-checked unchanged). Details and
+secret commands: `docs/SECRETS.md`.
+
+## Checkpoint and handoff protocol
+
+Schema: `orchestrator/checkpoint.schema.json`. Saved as the `checkpoint`
+artifact (inside a run) and on branch `wip/chain/<task_id>` at
+`checkpoints/<task_id>.json` (across runs, after every step).
+
+| Field | Meaning |
+|---|---|
+| `task_id`, `chain_id` | stable id across all continuation jobs; also the concurrency group key |
+| `chain_seq` | continuation count; capped by `PIPELINE_MAX_CHAIN` (default 8) |
+| `phase` | `plan` -> `execute` -> `review` -> `done` or `blocked` |
+| `status` | `running`, `handed_off`, `done`, `blocked` |
+| `completed_steps` / `remaining_steps` | Worker queue; remaining is popped after each saved step |
+| `files_touched` | from `git status --porcelain` after each step |
+| `test_status` | `{ran, passed, exit_code, output_tail}` from `PIPELINE_TEST_CMD` |
+| `litellm_session_id` | sticky session id sent on every role call for this task |
+| `last_failure` | `{phase, type, message, model_id?, at}` or null |
+| `summary` / `notes` | rolling compacted summary + raw notes since last compaction |
+| `compaction_count`, `step_log` | compaction count and per-step model record |
+
+Graceful stop: `run_task.py` wraps work in `GracefulStop(soft_limit_minutes*60)`.
+SIGTERM/SIGINT/SIGHUP set a flag; `guard.check()` at every safe point raises
+`HandoffRequired`. A 429/quota error (after LiteLLM retries and fallbacks) or
+provider timeout after backoff (2s, 5s, 10s) also raises `HandoffRequired`.
+The handler saves the checkpoint, pushes it to the WIP branch, and dispatches
+`pipeline_continue` with the exact reference:
+
+```json
+{"task_id":"t-...","chain_id":"t-...","seq":2,"phase":"execute","reason":"rate_limit_or_quota",
+ "checkpoint_ref":{"branch":"wip/chain/t-...","path":"checkpoints/t-....json","artifact":"checkpoint","commit":"<sha>"},
+ "litellm_session_id":"sid-...","dispatched_at":"...","dispatched_by_run":"123"}
+```
+
+Job soft limit is 235 minutes with `timeout-minutes: 270` as the hard guard,
+inside GitHub's 6-hour job limit. Non-recoverable errors set `blocked` and stop
+(never crash-loop).
+
+Rolling compaction: `orchestrator/compact.py` runs when `summary + notes`
+exceed 6000 chars (after a step) and once between stages. It calls the
+`architect` role with session `<task session>-summary`; if the LLM is down or
+limited it falls back to a deterministic mechanical merge. Notes are cleared
+after each compaction.
+
+## Render cold start rule
+
+No scheduler, workflow, or script pings `/health` on a timer. The only wake is
+the PWA opening, or a command handler calling `/notify` (which wakes the relay
+only when there is a real message). Do not add external uptime monitors.
+
+## LiteLLM role routing
+
+- `architect` (plan): Gemini 2.5 Flash -> Groq Llama 3.3 70B -> OpenRouter DeepSeek -> worker.
+- `worker` (code): Mistral Codestral -> Groq Qwen3 32B -> OpenRouter Qwen3 Coder -> architect.
+- `reviewer` (gate): OpenRouter DeepSeek R1 -> Groq GPT-OSS 120B -> Gemini 2.5 Flash -> architect.
+  Fallback groups (`architect-fb1`, `worker-fb1`, ...) make the provider order explicit.
+- Proxy mode: set `LITELLM_PROXY_URL` to send `x-litellm-session-id` instead of SDK metadata.
+- Sticky sessions: `routing_strategy: usage-based-routing-v2`,
+  `optional_pre_call_checks: ["session_affinity"]`, `deployment_affinity_ttl_seconds: 3600`,
+  `session_affinity_repin_on_failover: true`. Pass `metadata.session_id`
+  (SDK) or `x-litellm-session-id` (proxy).
+- Guards: per-deployment `rpm`/`tpm`, `default_max_parallel_requests: 2`,
+  `num_retries: 2`, `allowed_fails: 2`, `cooldown_time: 60`, `retry_policy`,
+  per-role `max_tokens` in `orchestrator/router.py`.
+- Fallbacks: `architect <-> worker`, `reviewer -> architect`, plus context-window fallbacks.
+- Keys: `os.environ/<NAME>` only. Missing key = deployment skipped.
+- Model IDs are editable in one file if a provider renames one.
