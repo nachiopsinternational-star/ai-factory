@@ -1,4 +1,4 @@
 fastapi==0.115.6
-uvicorn==0.58.0
+uvicorn==0.34.0
 httpx==0.28.1
 pywebpush==2.0.1
