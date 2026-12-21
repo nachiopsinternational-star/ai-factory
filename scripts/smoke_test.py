@@ -212,6 +212,24 @@ def offline_checks() -> None:
             "providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed",
         )
 
+        env_home = dict(env)
+        env_home["HOME"] = str(Path(tmp) / "home")
+        env_home["CLI_OAUTH_JSON"] = json.dumps(
+            {"gemini_cli": {"access_token": sentinel}, "freebuff": {"auth.json": sentinel}}
+        )
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "prepare_providers.py"), "--out", str(out_cfg), "--materialize-cli-auth"],
+            cwd=str(ROOT), env=env_home, capture_output=True, text=True,
+        )
+        combined_h = proc.stdout + proc.stderr
+        gem_ok = (Path(tmp) / "home" / ".gemini" / "oauth_creds.json").is_file()
+        fb_ok = (Path(tmp) / "home" / ".config" / "manicode" / "auth.json").is_file()
+        check(
+            proc.returncode == 0 and gem_ok and fb_ok and sentinel not in combined_h,
+            "providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed",
+            combined_h[-200:],
+        )
+
         secrets_json = Path(tmp) / "secrets.json"
         secrets_json.write_text(
             json.dumps({"GROQ_API_KEY": sentinel, "CLI_OAUTH_JSON": "{}", "RELAY_SECRET": sentinel + "-relay"}),

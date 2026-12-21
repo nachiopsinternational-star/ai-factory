@@ -75,6 +75,49 @@ python scripts/sync_secrets.py --interactive --groups relay
 
 `.secrets.local.json` is git-ignored. Delete it after syncing.
 
+## CLI OAuth blob (`CLI_OAUTH_JSON`)
+
+Sign-in is interactive and must be done by you in your own browser.
+
+1. **Gemini CLI (Google account)**: install `npm install -g @google/gemini-cli`,
+   run `gemini`, choose **Sign in with Google**, finish in the browser. The
+   credentials are cached at `~/.gemini/oauth_creds.json`. A paid Code Assist
+   licence is usually required; the free path is a Gemini API key
+   (`GEMINI_API_KEY`, already synced).
+2. **Freebuff CLI**: install `npm install -g freebuff`, run `freebuff login`,
+   finish in the browser. The CLI keeps its config in `~/.config/manicode`
+   (or `FREEBUFF_CONFIG_DIR`).
+3. Package both into one JSON blob (local file is git-ignored; values are not printed):
+
+```bash
+python - <<'PY'
+import json, pathlib
+home = pathlib.Path.home()
+gem = home / ".gemini" / "oauth_creds.json"
+cfg = home / ".config" / "manicode"
+blob = {}
+if gem.is_file():
+    blob["gemini_cli"] = json.loads(gem.read_text(encoding="utf-8"))
+files = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in cfg.glob("*.json") if p.is_file()}
+if files:
+    blob["freebuff"] = files
+pathlib.Path(".secrets.cli.json").write_text(json.dumps({"CLI_OAUTH_JSON": json.dumps(blob)}), encoding="utf-8")
+print("sections:", sorted(blob))
+PY
+export GH_PAT=...   # fine-grained PAT for nac hiopsinternational-star/ai-factory
+export GITHUB_REPO=nachiopsinternational-star/ai-factory
+python scripts/sync_secrets.py --from-file .secrets.cli.json --groups cli
+rm -f .secrets.cli.json
+```
+
+In the worker job, `prepare_providers.py --materialize-cli-auth` writes the whole
+blob to `/tmp/agent-auth/cli_oauth.json`, the `gemini_cli` section to
+`~/.gemini/oauth_creds.json`, and each `freebuff` file to
+`~/.config/manicode/<filename>`; all files 0600. Nothing is printed except paths
+and sizes, and none of it is stored in checkpoints or artifacts. Freebuff's
+public model API (`https://api.freebuff.page/v1`, key `fb-free-...` from the
+account Developer API page) can be stored separately as `FREEBUFF_API_KEY`.
+
 ## What prepare_providers.py produces
 
 - `litellm/runtime_config.yaml` (git-ignored): role groups `architect`,

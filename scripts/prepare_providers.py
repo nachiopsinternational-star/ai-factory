@@ -213,31 +213,65 @@ def contains_secret(text: str, secrets: list[str]) -> bool:
     return any(value in text for value in secrets)
 
 
+def _write_private(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
 def materialize_cli_auth(env: dict[str, str]) -> dict:
-    """Write CLI_OAUTH_JSON to <AGENT_AUTH_DIR>/cli_oauth.json with 0600. Never returns the value."""
+    """Write CLI_OAUTH_JSON into ephemeral 0600 files. Never returns or prints values.
+
+    Blob format (all sections optional):
+      {"gemini_cli": {<contents of ~/.gemini/oauth_creds.json>},
+       "freebuff": {"<filename>": "<file text>", ...}}
+    Always written: <AGENT_AUTH_DIR>/cli_oauth.json (the whole blob).
+    If sections exist: ~/.gemini/oauth_creds.json and ~/.config/manicode/<filename>.
+    """
     blob = env.get("CLI_OAUTH_JSON", "").strip()
     if not blob:
         return {"materialized": False, "reason": "CLI_OAUTH_JSON not set"}
     try:
-        json.loads(blob)
+        data = json.loads(blob)
     except json.JSONDecodeError:
         return {"materialized": False, "reason": "CLI_OAUTH_JSON is not valid JSON"}
 
     auth_dir = Path(env.get("AGENT_AUTH_DIR", "/tmp/agent-auth"))
-    auth_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        os.chmod(auth_dir, 0o700)
-    except OSError:
-        pass
     target = auth_dir / "cli_oauth.json"
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(blob)
-    try:
-        os.chmod(target, 0o600)
-    except OSError:
-        pass
-    return {"materialized": True, "path": str(target), "bytes": len(blob)}
+    _write_private(target, blob)
+    result: dict = {"materialized": True, "path": str(target), "bytes": len(blob)}
+
+    home = Path(env.get("HOME") or str(Path.home()))
+    extra: dict[str, str] = {}
+    if isinstance(data, dict):
+        gem = data.get("gemini_cli")
+        if isinstance(gem, (dict, list)):
+            gem_path = home / ".gemini" / "oauth_creds.json"
+            _write_private(gem_path, json.dumps(gem))
+            extra["gemini_cli"] = str(gem_path)
+        fb = data.get("freebuff")
+        if isinstance(fb, dict):
+            fb_dir = home / ".config" / "manicode"
+            for name, content in list(fb.items())[:10]:
+                safe = Path(str(name)).name
+                if not safe or safe in (".", ".."):
+                    continue
+                text = content if isinstance(content, str) else json.dumps(content)
+                fb_path = fb_dir / safe
+                _write_private(fb_path, text[:200000])
+                extra[f"freebuff_{safe}"] = str(fb_path)
+    if extra:
+        result["extra"] = extra
+    return result
 
 
 def inspect_checkpoint(path: Path) -> dict:
