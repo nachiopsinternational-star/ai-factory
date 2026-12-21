@@ -140,7 +140,10 @@
     saveQueue();
     renderAll();
     if (state.relayReady) flushQueue();
-    else log("Queued while relay is waking: " + short(text, 40));
+    else {
+      log("Queued while relay is waking: " + short(text, 40));
+      wakeRelay();
+    }
   }
 
   async function flushQueue() {
@@ -638,7 +641,14 @@
   wakeRelay();
   // Poll status while the page is open (read-only; no keep-alive for Render).
   setInterval(() => {
-    if (document.visibilityState === "visible" && state.relayReady) refreshStatus();
+    if (document.visibilityState === "visible") {
+      if (state.relayReady) {
+        if (state.queue.some((it) => it.state === "queued")) flushQueue();
+        refreshStatus();
+      } else {
+        wakeRelay();
+      }
+    }
   }, 15000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
