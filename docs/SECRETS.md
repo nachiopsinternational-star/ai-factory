@@ -11,7 +11,7 @@ Dependency for writing secrets only: `pip install "PyNaCl>=1.5"`.
 
 | Group | Names | Notes |
 |---|---|---|
-| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY`, `OPENCODE_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. Freebuff / OpenCodeInterpreter keys are for CLI agents, not routed by LiteLLM. `OPENCODE_API_KEY` is the optional OpenCode Zen key (https://opencode.ai/auth), routed by LiteLLM as `opencode/<model>` (free Zen models need an active OpenCode client session; paid ones use Zen balance). |
+| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY`, `OPENCODE_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. `OPENCODE_API_KEY` is the optional OpenCode Zen key (https://opencode.ai/auth), routed by LiteLLM as `opencode/<model>` (free Zen models need an active OpenCode client session; paid ones use Zen balance). `FREEBUFF_API_KEY` (`fb-free-...` from https://freebuff.com/account/api) is routed by LiteLLM through the OpenAI-compatible endpoint `https://api.freebuff.page/v1` (`openai/deepseek-v4-flash*`). `OPENCODEINTERPRETER_API_KEY` is for CLI agents only. |
 | Control plane | `RENDER_API_KEY`, `RENDER_DEPLOY_HOOK`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` | Optional owner/CI credentials for `control/render_ops.py` and `control/supabase_ops.py`. Keep `SUPABASE_ACCESS_TOKEN` scoped to the project. |
 | CLI / OAuth | `CLI_OAUTH_JSON` | JSON blob. Worker job writes it to `/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). Never in repo, checkpoints, artifacts, or logs. |
 | Relay / push | `RELAY_URL`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `PUSH_SUB_JSON` | Mirror the Render relay env vars. `RELAY_URL` is not sensitive; the rest are. |
@@ -89,25 +89,14 @@ Sign-in is interactive and must be done by you in your own browser.
    token is still materialized for CLI use. Do not store Gemini CLI credentials
    as a provider API key.
 2. **Freebuff CLI**: install `npm install -g freebuff`, run `freebuff login`,
-   finish in the browser. The CLI keeps its config in `~/.config/manicode`
-   (or `FREEBUFF_CONFIG_DIR`).
+   finish in the browser (Google/GitHub/email sign-in; the account owner must
+   complete it). The CLI keeps its config in `~/.config/manicode`
+   (or `FREEBUFF_CONFIG_DIR`); `auth.json` / `credentials.json` appear there
+   after sign-in.
 3. Package both into one JSON blob (local file is git-ignored; values are not printed):
 
 ```bash
-python - <<'PY'
-import json, pathlib
-home = pathlib.Path.home()
-gem = home / ".gemini" / "oauth_creds.json"
-cfg = home / ".config" / "manicode"
-blob = {}
-if gem.is_file():
-    blob["gemini_cli"] = json.loads(gem.read_text(encoding="utf-8"))
-files = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in cfg.glob("*.json") if p.is_file()}
-if files:
-    blob["freebuff"] = files
-pathlib.Path(".secrets.cli.json").write_text(json.dumps({"CLI_OAUTH_JSON": json.dumps(blob)}), encoding="utf-8")
-print("sections:", sorted(blob))
-PY
+python scripts/capture_cli_oauth.py          # writes .secrets.cli.json, prints section names only
 export GH_PAT=...   # fine-grained PAT for nachiopsinternational-star/ai-factory
 export GITHUB_REPO=nachiopsinternational-star/ai-factory
 python scripts/sync_secrets.py --from-file .secrets.cli.json --groups cli

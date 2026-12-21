@@ -11,7 +11,7 @@ repo/
 ├── .github/
 │   ├── CODEOWNERS                      # every path -> @Manueminence
 │   └── workflows/
-│       ├── pipeline.yml                # gate -> architect -> worker -> reviewer -> finalize; dispatch continuations
+│       ├── pipeline.yml                # project: gate -> architect -> worker -> reviewer -> finalize; chat: one job (no chaining)
 │       ├── scheduled_tick.yml          # every 30 min; cheap gate; work only in windows
 │       ├── review.yml                  # Reviewer AI gate (pull_request_target, base code only)
 │       ├── tool_registry.yml           # validates tools/ PRs, no secrets
@@ -32,13 +32,15 @@ repo/
 │   ├── checkpoint.py  checkpoint.schema.json  # checkpoint model, validation, atomic save
 │   ├── handoff.py                      # GracefulStop (SIGTERM/soft deadline), WIP save, dispatch
 │   ├── compact.py                      # rolling summary compaction (LLM, mechanical fallback)
-│   └── run_task.py                     # stage runner: plan, execute, review
-├── pwa/                                # Render Static Site (index.html, manifest.json, sw.js)
+│   ├── run_task.py                     # stage runner: plan, execute, review
+│   └── chat.py                         # quick non-chaining Q&A reply for mode=chat
+├── pwa/                                # Render Static Site (index.html, app.js, manifest.json, sw.js)
 ├── relay/                              # Render Web Service (app.py, requirements.txt)
 ├── scripts/
 │   ├── secret_scan.py                  # token-pattern scan of the working tree
 │   ├── smoke_test.py                   # offline + online smoke tests
 │   ├── sync_secrets.py                 # write Actions secrets (PyNaCl sealed box, names-only verify)
+│   ├── capture_cli_oauth.py            # package local gemini + freebuff CLI auth into .secrets.cli.json
 │   └── prepare_providers.py            # per-job litellm/runtime_config.yaml + ephemeral CLI auth
 ├── supabase/migrations/                # SQL files applied only by the owner workflow
 ├── tools/
@@ -53,19 +55,26 @@ repo/
 ## Data flow
 
 ```text
-Phone PWA open
+Phone PWA open (Projects tab + Chat tab)
   -> GET /health on relay (wakes cold Render instance)
-  -> POST /command (Bearer RELAY_SECRET) -> relay -> GitHub repository_dispatch
+  -> GET /status (Bearer RELAY_SECRET) read-only: runs, checkpoints, briefs, chat replies
+  -> PWA queue: messages wait locally while waking/busy (queued -> dispatched ->
+       running -> needs-approval -> done), client_msg_id dedupes retries
+  -> POST /command {mode, thread_id, message, client_msg_id} (Bearer RELAY_SECRET)
+       relay validates/normalizes, enforces allowlists, dedupes client_msg_id,
+       then GitHub repository_dispatch (event: agent_command)
   -> pipeline.yml (repository_dispatch: agent_command)
-       prepare: schedule gate (Asia/Kolkata) + load/create checkpoint
-       allowed  -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
-                  finalize -> POST /notify -> Web Push to PWA
-       denied   -> jobs skip, nothing runs
+       prepare: normalize mode, schedule gate (Asia/Kolkata), load/create checkpoint
+       mode=chat    allowed -> single chat job -> orchestrator.chat -> POST /reply (no chaining)
+       mode=project allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
+                               finalize -> POST /notify -> Web Push to PWA
+       denied       -> jobs skip, nothing runs
   -> run_task calls router ask(role, session=litellm_session_id)
        -> litellm/config.yaml -> free-tier provider (sticky per session, ordered fallbacks)
   -> overflow (rate limit, SIGTERM, soft deadline, reviewer revise):
        handoff.py -> save checkpoint to wip/chain/<task_id> -> repository_dispatch
-       (pipeline_continue) -> new run resumes from the checkpoint, same concurrency group
+       (pipeline_continue), with workflow_dispatch (continuation=true) fallback
+       -> new run resumes from the checkpoint, same concurrency group
   -> agent opens PR (never pushes to main)
   -> tool_registry.yml (sandbox, no secrets) + review.yml (Reviewer AI gate, trusted base code)
   -> CODEOWNERS + branch protection: human approval -> merge
@@ -95,8 +104,9 @@ Commands map to actions in `classify_command()`: `TASK:` -> task,
 Each stage job (architect, worker, reviewer) runs `scripts/prepare_providers.py`
 before `run_task`. It reads whichever provider keys exist
 (`GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_NIM_API_KEY`,
-`OPENROUTER_API_KEY`, `MISTRAL_API_KEY`; `FREEBUFF_API_KEY` and
-`OPENCODEINTERPRETER_API_KEY` are CLI-only), skips missing ones, and writes
+`OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `OPENCODE_API_KEY` (OpenCode Zen),
+`FREEBUFF_API_KEY` (OpenAI-compatible at `https://api.freebuff.page/v1`);
+`OPENCODEINTERPRETER_API_KEY` is CLI-only), skips missing ones, and writes
 `litellm/runtime_config.yaml` (git-ignored) with role groups, ordered fallback
 chains, session-sticky routing, and `os.environ/<NAME>` references only.
 `LITELLM_CONFIG` points `orchestrator/router.py` at that file.

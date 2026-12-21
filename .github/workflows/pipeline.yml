@@ -1,11 +1,16 @@
 name: Autonomous Pipeline
 
-# Stages chain with needs: prepare -> architect -> worker -> reviewer -> finalize.
-# Overflow continuations use repository_dispatch (event: pipeline_continue):
-#   rate limit / quota, SIGTERM, job soft deadline, or a reviewer "revise".
-# Concurrency group is keyed by task_id, so a continuation queued by a running
-# job waits for that run to finish and duplicate runs for one task never collide.
-# No Render keep-alive: the relay is called only here, when a real result exists.
+# Two modes, both gated by schedule.yml (Asia/Kolkata):
+#   mode=chat     one fast job: answer + POST relay /reply. No checkpoint, no
+#                 overflow chaining, no dispatch.
+#   mode=project  prepare -> architect -> worker -> reviewer -> finalize with the
+#                 checkpointed loop. Overflow continuations use repository_dispatch
+#                 (event: pipeline_continue) with a workflow_dispatch fallback.
+# Concurrency group is keyed by the task id (project) or thread key (chat) so a
+# continuation queued by a running job waits for that run and duplicate runs for
+# one task never collide. PR/approval gates on workflows, Render deploys and
+# Supabase migrations stay unchanged. No Render keep-alive: the relay is called
+# only here, when a real result exists.
 
 on:
   repository_dispatch:
@@ -20,12 +25,30 @@ on:
         description: "Optional task id (resumes wip/chain/<task_id> if it exists)"
         type: string
         default: ""
+      mode:
+        description: "project (checkpointed loop) or chat (single quick answer)"
+        type: choice
+        required: true
+        default: project
+        options: [project, chat]
+      thread_id:
+        description: "Chat thread id (mode=chat only)"
+        type: string
+        default: ""
+      client_msg_id:
+        description: "Client message id for /reply correlation (mode=chat only)"
+        type: string
+        default: ""
+      continuation:
+        description: "Set by the workflow_dispatch continuation fallback"
+        type: string
+        default: "false"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pipeline-${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || 'adhoc' }}
+  group: pipeline-${{ github.event.client_payload.task_id || github.event.client_payload.concurrency_key || inputs.task_id || 'adhoc' }}
   cancel-in-progress: false
 
 env:
@@ -42,6 +65,10 @@ jobs:
       done: ${{ steps.load.outputs.done }}
       task_id: ${{ steps.load.outputs.task_id }}
       phase: ${{ steps.load.outputs.phase }}
+      mode: ${{ steps.request.outputs.mode }}
+      command: ${{ steps.request.outputs.command }}
+      thread_id: ${{ steps.request.outputs.thread_id }}
+      client_msg_id: ${{ steps.request.outputs.client_msg_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,17 +78,64 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install --quiet pyyaml litellm
 
+      - name: Normalize request
+        id: request
+        env:
+          IN_MODE: ${{ github.event.client_payload.mode || inputs.mode || 'project' }}
+          IN_MESSAGE: ${{ github.event.client_payload.message || '' }}
+          IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
+          IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
+          IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
+          IN_TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
+        run: |
+          python - <<'PY'
+          import os, re, sys
+
+          mode = (os.environ.get("IN_MODE") or "project").strip().lower()
+          if mode not in ("project", "chat"):
+              print(f"error: mode '{mode}' is not in the allowlist (project, chat)")
+              sys.exit(1)
+
+          command = (os.environ.get("IN_COMMAND") or os.environ.get("IN_MESSAGE") or "").strip()
+          if mode == "project" and command and not re.match(r"^(TASK:|TASK\s)", command, re.I):
+              command = "TASK: " + command
+          if len(command) > 4000:
+              print("error: command is longer than 4000 characters")
+              sys.exit(1)
+
+          thread = (os.environ.get("IN_THREAD") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", thread):
+              thread = "default-thread" if mode == "chat" else ""
+          client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
+              client_id = ""
+
+          if not command and not os.environ.get("IN_TASK_ID"):
+              print("error: command or task_id is required")
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"mode={mode}\n")
+              fh.write(f"command={command.replace(chr(10), ' ')}\n")
+              fh.write(f"thread_id={thread}\n")
+              fh.write(f"client_msg_id={client_id}\n")
+          print(f"mode={mode} thread={thread or '-'} command_chars={len(command)}")
+          PY
+
       - name: Schedule gate
         id: gate
         env:
-          CMD: ${{ github.event.client_payload.command || inputs.command }}
-        run: python -m orchestrator.schedule check --action auto --command "$CMD" --github-output --quiet
+          MODE: ${{ steps.request.outputs.mode }}
+          CMD: ${{ steps.request.outputs.command }}
+        run: |
+          if [ "$MODE" = "chat" ]; then ACTION="check"; else ACTION="task"; fi
+          python -m orchestrator.schedule check --action "$ACTION" --command "$CMD" --github-output --quiet
 
       - name: Decide run
         id: decide
         env:
           GATE_ALLOWED: ${{ steps.gate.outputs.allowed }}
-          CONTINUATION: ${{ github.event.action == 'pipeline_continue' }}
+          CONTINUATION: ${{ github.event.action == 'pipeline_continue' || inputs.continuation == 'true' }}
         run: |
           # A continuation belongs to a task the gate already admitted; it
           # bypasses the window check but is capped by PIPELINE_MAX_CHAIN.
@@ -73,11 +147,11 @@ jobs:
 
       - name: Load or create checkpoint
         id: load
-        if: steps.decide.outputs.allowed == 'true'
+        if: steps.decide.outputs.allowed == 'true' && steps.request.outputs.mode == 'project'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CMD: ${{ github.event.client_payload.command || inputs.command }}
+          CMD: ${{ steps.request.outputs.command }}
           TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
         run: |
           mkdir -p checkpoint
@@ -85,20 +159,69 @@ jobs:
             --file "$CHECKPOINT_FILE" --github-output
 
       - uses: actions/upload-artifact@v4
-        if: steps.decide.outputs.allowed == 'true'
+        if: steps.decide.outputs.allowed == 'true' && steps.request.outputs.mode == 'project'
         with:
           name: checkpoint
           path: checkpoint
           overwrite: true
           retention-days: 3
 
+  chat:
+    needs: prepare
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'chat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml litellm
+      - name: Prepare providers
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Chat answer (single step, no chaining)
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          THREAD_ID: ${{ needs.prepare.outputs.thread_id }}
+          CLIENT_MSG_ID: ${{ needs.prepare.outputs.client_msg_id }}
+          CHAT_MESSAGE: ${{ needs.prepare.outputs.command }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
+          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
+        run: |
+          python -m orchestrator.chat --message "$CHAT_MESSAGE" \
+            --thread-id "$THREAD_ID" --client-msg-id "$CLIENT_MSG_ID" --github-output
+
   architect:
     needs: prepare
-    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true'
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'project' && needs.prepare.outputs.done != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 270
     permissions:
-      contents: write   # WIP checkpoint branch (wip/chain/*) + repository_dispatch only
+      contents: write   # WIP checkpoint branch (wip/chain/*) + dispatch only
+      actions: write    # workflow_dispatch continuation fallback
     outputs:
       handed_off: ${{ steps.stage.outputs.handed_off }}
       status: ${{ steps.stage.outputs.status }}
@@ -154,11 +277,12 @@ jobs:
 
   worker:
     needs: [prepare, architect]
-    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true'
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'project' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 270
     permissions:
       contents: write
+      actions: write
     outputs:
       handed_off: ${{ steps.stage.outputs.handed_off }}
       status: ${{ steps.stage.outputs.status }}
@@ -217,11 +341,12 @@ jobs:
 
   reviewer:
     needs: [prepare, architect, worker]
-    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true'
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'project' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: write
+      actions: write
     outputs:
       handed_off: ${{ steps.stage.outputs.handed_off }}
       status: ${{ steps.stage.outputs.status }}
@@ -278,7 +403,7 @@ jobs:
 
   finalize:
     needs: [prepare, architect, worker, reviewer]
-    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true' && needs.reviewer.outputs.handed_off != 'true'
+    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'project' && needs.prepare.outputs.done != 'true' && needs.architect.outputs.handed_off != 'true' && needs.worker.outputs.handed_off != 'true' && needs.reviewer.outputs.handed_off != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -297,9 +422,29 @@ jobs:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           TASK_ID: ${{ needs.prepare.outputs.task_id }}
+          THREAD_ID: ${{ needs.prepare.outputs.thread_id }}
+          CLIENT_MSG_ID: ${{ needs.prepare.outputs.client_msg_id }}
           STATUS: ${{ needs.reviewer.outputs.status }}
         run: |
-          curl -fsS -X POST "$RELAY_URL/notify" \
-            -H "Authorization: Bearer $RELAY_SECRET" \
-            -H "Content-Type: application/json" \
-            -d "{\"title\":\"Pipeline $STATUS\",\"body\":\"Task $TASK_ID finished with status $STATUS.\"}"
+          python - <<'PY'
+          import json, os, urllib.request
+          payload = {
+              "title": f"Pipeline {os.environ.get('STATUS') or 'done'}",
+              "body": f"Task {os.environ.get('TASK_ID', '')} finished with status {os.environ.get('STATUS') or 'done'}.",
+              "url": "./#projects",
+              "thread_id": os.environ.get("THREAD_ID", ""),
+              "client_msg_id": os.environ.get("CLIENT_MSG_ID", ""),
+              "kind": "pipeline",
+          }
+          req = urllib.request.Request(
+              os.environ["RELAY_URL"].rstrip("/") + "/notify",
+              data=json.dumps(payload).encode("utf-8"),
+              method="POST",
+              headers={"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["RELAY_SECRET"]},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print("notify:", resp.status)
+          except Exception as exc:
+              print("notify skipped:", type(exc).__name__)
+          PY

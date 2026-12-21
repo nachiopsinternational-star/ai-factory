@@ -1,22 +1,65 @@
+"""Render relay: PWA -> GitHub Actions bridge.
+
+Security rules:
+- Only the PWA origin may call this API (CORS allowlist).
+- Every endpoint except /health needs the Bearer RELAY_SECRET.
+- POST /command validates and normalizes {mode, thread_id, message, client_msg_id},
+  enforces a strict allowlist for GitHub event types / actions, and deduplicates
+  retries by client_msg_id so a retry never double-spawns a job.
+- GET /status is read-only. It summarizes workflow runs, checkpoints, briefs and
+  chat replies. Tokens and provider keys are never included in a response.
+- The relay has no keep-alive timer. Render stays cold-start-on-open.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
 import json
 import os
-import httpx
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from pywebpush import webpush, WebPushException
+import re
+import time
+import uuid
+from datetime import datetime, timezone
 
-app = FastAPI()
+import httpx
+from fastapi import Body, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from pywebpush import WebPushException, webpush
+
+app = FastAPI(title="AI Factory Relay")
 
 ALLOWED_ORIGIN = os.environ["PWA_ORIGIN"]  # e.g. https://your-pwa.onrender.com
 GITHUB_REPO = os.environ["GITHUB_REPO"]    # owner/repo
-GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]  # fine-grained PAT (Actions: write, Contents: read)
+GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]  # repository-scoped token (dispatches + read)
 RELAY_SECRET = os.environ["RELAY_SECRET"]  # shared bearer secret for PWA -> relay
 VAPID_PRIVATE_KEY = os.environ["VAPID_PRIVATE_KEY"]
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@example.com")
+GITHUB_API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 
-# For a single-user setup, store this JSON string in env or update via /subscribe
+# For a single-user setup, store this JSON string in env or update via Render env.
 PUSH_SUB_JSON = os.environ.get("PUSH_SUB_JSON", "")
+
+# Strict allowlists. Anything not listed here is rejected.
+ALLOWED_EVENT_TYPES = frozenset({"agent_command"})
+ALLOWED_ACTIONS = frozenset({"project", "chat"})
+ALLOWED_MODES = frozenset({"project", "chat"})
+
+COMMAND_EVENT_TYPE = "agent_command"
+PIPELINE_WORKFLOW = "pipeline.yml"
+MAX_MESSAGE_CHARS = 4000
+MAX_THREAD_CHARS = 60
+MAX_CLIENT_MSG_ID_CHARS = 80
+THREAD_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
+CLIENT_MSG_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$")
+TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$")
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+IDEMPOTENCY_TTL_SECONDS = int(os.environ.get("IDEMPOTENCY_TTL_SECONDS", str(24 * 3600)))
+IDEMPOTENCY_MAX_ITEMS = 2000
+STATUS_CACHE_SECONDS = int(os.environ.get("STATUS_CACHE_SECONDS", "15"))
+REPLY_MAX_ITEMS = 50
+BRIEF_MAX_ITEMS = 50
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,59 +69,459 @@ app.add_middleware(
 )
 
 
-class CommandPayload(BaseModel):
-    command: str
-    meta: dict = {}
+class CommandRequest(BaseModel):
+    mode: str = Field(min_length=1, max_length=20)
+    thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
+
+    @field_validator("mode")
+    @classmethod
+    def _mode(cls, value: str) -> str:
+        mode = (value or "").strip().lower()
+        if mode not in ALLOWED_MODES:
+            raise ValueError("mode must be 'project' or 'chat'")
+        return mode
+
+    @field_validator("thread_id")
+    @classmethod
+    def _thread(cls, value: str) -> str:
+        thread = (value or "").strip()
+        if not THREAD_ID_RE.match(thread):
+            raise ValueError("thread_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
+        return thread
+
+    @field_validator("client_msg_id")
+    @classmethod
+    def _client_id(cls, value: str) -> str:
+        cid = (value or "").strip()
+        if not CLIENT_MSG_ID_RE.match(cid):
+            raise ValueError("client_msg_id must be 8-80 chars: letters, digits, _ . : -")
+        return cid
+
+    @field_validator("message")
+    @classmethod
+    def _message(cls, value: str) -> str:
+        text = CONTROL_CHARS_RE.sub("", value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        text = re.sub(r"[ \t]{2,}", " ", text)
+        text = re.sub(r"\n{4,}", "\n\n\n", text)
+        if not text:
+            raise ValueError("message must not be empty")
+        if len(text) > MAX_MESSAGE_CHARS:
+            raise ValueError(f"message is longer than {MAX_MESSAGE_CHARS} characters")
+        return text
 
 
 class PushPayload(BaseModel):
-    title: str
-    body: str
-    url: str = "/"
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field(default="", max_length=1200)
+    url: str = Field(default="./", max_length=300)
+    thread_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    client_msg_id: str = Field(default="", max_length=MAX_CLIENT_MSG_ID_CHARS)
+    kind: str = Field(default="notice", max_length=20)
 
 
-def verify_auth(authorization: str | None):
+class ReplyPayload(BaseModel):
+    thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
+    client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    model_id: str = Field(default="", max_length=120)
+    ok: bool = True
+
+
+# In-memory state. Render runs one small process; a restart loses only the
+# short retry cache, never repo data. No secrets are stored here.
+_LOCK = asyncio.Lock()
+_IDEMPOTENCY: dict[str, dict] = {}
+_REPLIES: list[dict] = []
+_BRIEFS: list[dict] = []
+_DISPATCHES: list[dict] = []
+_STATUS_CACHE: dict = {"at": 0.0, "data": None}
+
+
+def verify_auth(authorization: str | None) -> None:
     if not authorization or authorization != f"Bearer {RELAY_SECRET}":
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-@app.get("/health")
-def health():
-    return {"ok": True}
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-@app.post("/command")
-async def send_command(payload: CommandPayload, authorization: str | None = Header(default=None)):
-    verify_auth(authorization)
-    url = f"https://api.github.com/repos/{GITHUB_REPO}/dispatches"
-    headers = {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
-        "Accept": "application/vnd.github+json",
+def _raw_request(payload: object) -> dict:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="body must be a JSON object")
+    return payload
+
+
+def normalize_command(raw: dict) -> dict:
+    """Validate and normalize a /command body. Supports the compact legacy shape."""
+    if "mode" not in raw and "command" in raw:
+        # Legacy shape: {"command": "TASK: ..."} -> project mode, default thread.
+        command = str(raw.get("command") or "").strip()
+        mode = "project" if command.upper().startswith(("TASK:", "TASK ")) else "chat"
+        raw = {
+            "mode": mode,
+            "thread_id": str(raw.get("thread_id") or "default-thread"),
+            "message": command,
+            "client_msg_id": str(raw.get("client_msg_id") or f"legacy-{uuid.uuid4().hex[:16]}"),
+        }
+    try:
+        req = CommandRequest.model_validate(raw)
+    except ValidationError as exc:
+        first = exc.errors()[0] if exc.errors() else {"msg": "invalid payload", "loc": []}
+        loc = ".".join(str(p) for p in first.get("loc", [])) or "body"
+        raise HTTPException(status_code=422, detail=f"{loc}: {first.get('msg', 'invalid')}") from None
+
+    message = req.message
+    if req.mode == "project":
+        if not re.match(r"^(TASK:|TASK\s)", message, re.I):
+            message = f"TASK: {message}"
+        command = message
+        # Same derivation as orchestrator.handoff._derive_task_id, so the
+        # workflow concurrency group and checkpoint use one stable id.
+        task_id = "t-" + hashlib.sha1(command.encode("utf-8")).hexdigest()[:10]
+    else:
+        command = message if message.upper().startswith("CHAT:") else f"CHAT: {message}"
+        task_id = ""
+    return {
+        "mode": req.mode,
+        "action": req.mode,
+        "thread_id": req.thread_id,
+        "message": message,
+        "command": command,
+        "task_id": task_id,
+        "client_msg_id": req.client_msg_id,
     }
-    body = {
-        "event_type": "agent_command",
-        "client_payload": {"command": payload.command, "meta": payload.meta},
-    }
-    async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.post(url, headers=headers, json=body)
-    if r.status_code not in (200, 201, 204):
-        raise HTTPException(status_code=502, detail=f"GitHub dispatch failed: {r.status_code}")
-    return {"dispatched": True}
 
 
-@app.post("/notify")
-def notify(payload: PushPayload, authorization: str | None = Header(default=None)):
-    verify_auth(authorization)
-    if not PUSH_SUB_JSON:
-        raise HTTPException(status_code=400, detail="PUSH_SUB_JSON not configured")
-    sub = json.loads(PUSH_SUB_JSON)
+def _prune_idempotency(now: float) -> None:
+    expired = [key for key, item in _IDEMPOTENCY.items() if now - item.get("at_ts", 0) > IDEMPOTENCY_TTL_SECONDS]
+    for key in expired:
+        _IDEMPOTENCY.pop(key, None)
+    if len(_IDEMPOTENCY) > IDEMPOTENCY_MAX_ITEMS:
+        for key, _ in sorted(_IDEMPOTENCY.items(), key=lambda kv: kv[1].get("at_ts", 0))[: len(_IDEMPOTENCY) - IDEMPOTENCY_MAX_ITEMS]:
+            _IDEMPOTENCY.pop(key, None)
+
+
+def _remember(list_name: str, item: dict, limit: int) -> None:
+    target = _REPLIES if list_name == "replies" else _BRIEFS
+    target.insert(0, item)
+    del target[limit:]
+
+
+def _push_enabled() -> bool:
+    return bool(PUSH_SUB_JSON.strip())
+
+
+def _send_push(title: str, body: str, url: str) -> tuple[bool, str]:
+    if not _push_enabled():
+        return False, "PUSH_SUB_JSON not configured"
+    try:
+        sub = json.loads(PUSH_SUB_JSON)
+    except json.JSONDecodeError:
+        return False, "PUSH_SUB_JSON is not valid JSON"
     try:
         webpush(
             subscription_info=sub,
-            data=json.dumps({"title": payload.title, "body": payload.body, "url": payload.url}),
+            data=json.dumps({"title": title, "body": body, "url": url}),
             vapid_private_key=VAPID_PRIVATE_KEY,
             vapid_claims={"sub": VAPID_SUBJECT},
         )
+        return True, ""
     except WebPushException as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        return False, str(exc)[:200]
+
+
+def _github_headers() -> dict:
+    return {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ai-factory-relay",
+    }
+
+
+async def _github_get(path: str, allow_404: bool = False):
+    url = f"{GITHUB_API}{path}"
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(url, headers=_github_headers())
+    if r.status_code == 404 and allow_404:
+        return None
+    if r.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=502, detail=f"GitHub read failed: {r.status_code}")
+    return r.json() if r.content else None
+
+
+@app.get("/health")
+async def health():
+    return {"ok": True, "ts": _now_iso()}
+
+
+@app.post("/command")
+async def send_command(
+    payload: object = Body(...),
+    authorization: str | None = Header(default=None),
+):
+    verify_auth(authorization)
+    raw = _raw_request(payload)
+    item = normalize_command(raw)
+
+    event_type = str(raw.get("event_type") or COMMAND_EVENT_TYPE).strip()
+    action = str(raw.get("action") or item["action"]).strip().lower()
+    if event_type not in ALLOWED_EVENT_TYPES:
+        raise HTTPException(status_code=422, detail="event_type is not allowed")
+    if action not in ALLOWED_ACTIONS or action != item["mode"]:
+        raise HTTPException(status_code=422, detail="action is not allowed for this mode")
+
+    client_msg_id = item["client_msg_id"]
+    now = time.time()
+    async with _LOCK:
+        _prune_idempotency(now)
+        cached = _IDEMPOTENCY.get(client_msg_id)
+        if cached:
+            cached["response"]["duplicate"] = True
+            return cached["response"]
+
+    client_payload = {
+        "action": action,
+        "mode": item["mode"],
+        "thread_id": item["thread_id"],
+        "message": item["message"],
+        "command": item["command"],
+        "client_msg_id": client_msg_id,
+    }
+    if item["task_id"]:
+        client_payload["task_id"] = item["task_id"]
+    else:
+        client_payload["concurrency_key"] = f"chat-{item['thread_id']}"
+
+    url = f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches"
+    body = {"event_type": event_type, "client_payload": client_payload}
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.post(url, headers=_github_headers(), json=body)
+    if r.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=502, detail=f"GitHub dispatch failed: {r.status_code}")
+
+    response = {
+        "dispatched": True,
+        "duplicate": False,
+        "mode": item["mode"],
+        "action": action,
+        "thread_id": item["thread_id"],
+        "task_id": item["task_id"],
+        "client_msg_id": client_msg_id,
+        "at": _now_iso(),
+    }
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+        _IDEMPOTENCY[client_msg_id] = {"at_ts": now, "response": dict(response)}
+        _DISPATCHES.insert(
+            0,
+            {
+                "client_msg_id": client_msg_id,
+                "mode": item["mode"],
+                "thread_id": item["thread_id"],
+                "task_id": item["task_id"],
+                "at": response["at"],
+            },
+        )
+        del _DISPATCHES[REPLY_MAX_ITEMS:]
+    return response
+
+
+@app.post("/notify")
+async def notify(
+    payload: PushPayload,
+    authorization: str | None = Header(default=None),
+):
+    verify_auth(authorization)
+    stored_body = payload.body[:1200]
+    thread_ok = bool(payload.thread_id and THREAD_ID_RE.match(payload.thread_id))
+    if thread_ok or payload.kind == "pipeline":
+        async with _LOCK:
+            _STATUS_CACHE["at"] = 0.0
+            _remember(
+                "briefs",
+                {
+                    "title": payload.title,
+                    "body": stored_body,
+                    "url": payload.url,
+                    "thread_id": payload.thread_id if thread_ok else "",
+                    "client_msg_id": payload.client_msg_id,
+                    "kind": payload.kind,
+                    "at": _now_iso(),
+                },
+                BRIEF_MAX_ITEMS,
+            )
+    if not _push_enabled():
+        raise HTTPException(status_code=400, detail="PUSH_SUB_JSON not configured")
+    sent, error = _send_push(payload.title, stored_body, payload.url)
+    if not sent:
+        raise HTTPException(status_code=502, detail=error)
     return {"sent": True}
+
+
+@app.post("/reply")
+async def reply(
+    payload: ReplyPayload,
+    authorization: str | None = Header(default=None),
+):
+    """Store a chat/brief reply for GET /status and send a best-effort push."""
+    verify_auth(authorization)
+    if not THREAD_ID_RE.match(payload.thread_id):
+        raise HTTPException(status_code=422, detail="thread_id is not valid")
+    item = {
+        "thread_id": payload.thread_id,
+        "client_msg_id": payload.client_msg_id,
+        "message": payload.message[:4000],
+        "model_id": payload.model_id[:120],
+        "ok": bool(payload.ok),
+        "at": _now_iso(),
+    }
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+        _remember("replies", item, REPLY_MAX_ITEMS)
+    title = "Chat reply" if payload.ok else "Chat unavailable"
+    push_body = payload.message[:800]
+    url = f"./#chat-{payload.thread_id}"
+    sent, error = _send_push(title, push_body, url) if _push_enabled() else (False, "push not configured")
+    return {"stored": True, "sent": sent, "push_error": error or None, "at": item["at"]}
+
+
+def _summarize_run(run: dict) -> dict:
+    return {
+        "id": run.get("id"),
+        "name": run.get("name") or run.get("display_title") or "",
+        "display_title": run.get("display_title") or "",
+        "event": run.get("event") or "",
+        "status": run.get("status") or "",
+        "conclusion": run.get("conclusion"),
+        "branch": run.get("head_branch") or "",
+        "created_at": run.get("created_at") or "",
+        "updated_at": run.get("updated_at") or "",
+        "url": run.get("html_url") or "",
+        "run_number": run.get("run_number"),
+    }
+
+
+def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str = "") -> dict:
+    remaining = cp.get("remaining_steps") or []
+    completed = cp.get("completed_steps") or []
+    return {
+        "task_id": task_id,
+        "branch": branch,
+        "command": str(cp.get("command") or "")[:500],
+        "phase": cp.get("phase") or "",
+        "status": cp.get("status") or "",
+        "chain_seq": cp.get("chain_seq") or 0,
+        "current_step": str(remaining[0])[:300] if remaining else "",
+        "remaining_steps": len(remaining),
+        "completed_steps": len(completed),
+        "summary": str(cp.get("summary") or "")[:600],
+        "test_passed": (cp.get("test_status") or {}).get("passed"),
+        "last_failure": cp.get("last_failure"),
+        "updated_at": cp.get("updated_at") or updated_at or "",
+    }
+
+
+async def _collect_status() -> dict:
+    errors: list[str] = []
+    runs: list[dict] = []
+    checkpoints: list[dict] = []
+    try:
+        data = await _github_get(f"/repos/{GITHUB_REPO}/actions/runs?per_page=25") or {}
+        runs = [_summarize_run(r) for r in (data.get("workflow_runs") or [])]
+    except HTTPException as exc:
+        errors.append(str(exc.detail))
+    except Exception:  # noqa: BLE001 - keep the status endpoint read-only and up
+        errors.append("workflow runs unavailable")
+
+    try:
+        branches = await _github_get(f"/repos/{GITHUB_REPO}/branches?per_page=100") or []
+        wip = [b for b in branches if str(b.get("name", "")).startswith("wip/chain/")]
+        for branch in wip[:6]:
+            branch_name = str(branch.get("name") or "")
+            task_id = branch_name.split("wip/chain/", 1)[1]
+            if not TASK_ID_RE.match(task_id):
+                continue
+            try:
+                res = await _github_get(
+                    f"/repos/{GITHUB_REPO}/contents/checkpoints/{task_id}.json?ref={branch_name}",
+                    allow_404=True,
+                )
+                if not res or "content" not in res:
+                    continue
+                import base64
+
+                raw = base64.b64decode(res["content"]).decode("utf-8")
+                cp = json.loads(raw)
+                if isinstance(cp, dict):
+                    commit = ((branch.get("commit") or {}).get("commit") or {})
+                    checkpoints.append(
+                        _summarize_checkpoint(task_id, cp, branch_name, str(commit.get("committer", {}).get("date") or ""))
+                    )
+            except Exception:  # noqa: BLE001 - one bad checkpoint must not break status
+                continue
+        checkpoints.sort(key=lambda c: c.get("updated_at") or "", reverse=True)
+    except HTTPException as exc:
+        errors.append(str(exc.detail))
+    except Exception:  # noqa: BLE001
+        errors.append("checkpoints unavailable")
+
+    pipeline_runs = [r for r in runs if PIPELINE_WORKFLOW in (r.get("name") or "").lower() or r.get("event") in ("repository_dispatch", "workflow_dispatch")]
+    latest_run = pipeline_runs[0] if pipeline_runs else (runs[0] if runs else None)
+    briefs = list(_BRIEFS)
+    for run in runs[:8]:
+        if run.get("status") == "completed" and run.get("conclusion"):
+            briefs.append(
+                {
+                    "title": f"{run.get('name') or 'Workflow'}: {run.get('conclusion')}",
+                    "body": run.get("display_title") or run.get("event") or "",
+                    "url": run.get("url") or "",
+                    "at": run.get("updated_at") or run.get("created_at") or "",
+                    "kind": "run",
+                    "thread_id": "",
+                }
+            )
+    briefs.sort(key=lambda b: b.get("at") or "", reverse=True)
+    active_cp = next((c for c in checkpoints if c.get("status") in ("running", "handed_off")), None)
+    gated_cp = next((c for c in checkpoints if c.get("status") == "blocked"), None)
+    return {
+        "ok": True,
+        "generated_at": _now_iso(),
+        "latest_run": latest_run,
+        "active_checkpoint": active_cp,
+        "latest_checkpoint": checkpoints[0] if checkpoints else None,
+        "gated_checkpoint": gated_cp,
+        "runs": runs[:12],
+        "checkpoints": checkpoints[:8],
+        "briefs": briefs[:12],
+        "replies": list(_REPLIES)[:25],
+        "dispatches": list(_DISPATCHES)[:20],
+        "counts": {"runs": len(runs), "checkpoints": len(checkpoints), "replies": len(_REPLIES)},
+        "errors": errors,
+    }
+
+
+def _with_live(data: dict) -> dict:
+    out = dict(data)
+    out["replies"] = list(_REPLIES)[:25]
+    out["dispatches"] = list(_DISPATCHES)[:20]
+    counts = dict(out.get("counts") or {})
+    counts["replies"] = len(_REPLIES)
+    out["counts"] = counts
+    return out
+
+
+@app.get("/status")
+async def status(authorization: str | None = Header(default=None)):
+    verify_auth(authorization)
+    now = time.time()
+    cached = _STATUS_CACHE.get("data")
+    if cached and now - float(_STATUS_CACHE.get("at") or 0) < STATUS_CACHE_SECONDS:
+        return _with_live(cached)
+    data = await _collect_status()
+    _STATUS_CACHE["at"] = now
+    _STATUS_CACHE["data"] = data
+    return _with_live(data)

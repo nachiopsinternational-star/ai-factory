@@ -251,8 +251,35 @@ def flush_checkpoint(cp: Checkpoint, reason: str, dispatch: bool = False, detail
                 "dispatched_at": record["at"],
                 "dispatched_by_run": os.environ.get("GITHUB_RUN_ID", ""),
             }
-            gh.call("POST", f"/repos/{gh.repo}/dispatches", {"event_type": CONTINUE_EVENT, "client_payload": payload})
-            record["dispatched"] = True
+            try:
+                gh.call("POST", f"/repos/{gh.repo}/dispatches", {"event_type": CONTINUE_EVENT, "client_payload": payload})
+                record["dispatched"] = True
+                record["dispatch_method"] = "repository_dispatch"
+            except GitHubUnavailable as exc:
+                # Fallback: workflow_dispatch with continuation=true, so the
+                # gate is bypassed the same way as pipeline_continue.
+                record["dispatch_error"] = str(exc)[:200]
+                try:
+                    gh.call(
+                        "POST",
+                        f"/repos/{gh.repo}/actions/workflows/pipeline.yml/dispatches",
+                        {
+                            "ref": os.environ.get("GITHUB_REF_NAME") or "main",
+                            "inputs": {
+                                "command": cp.command,
+                                "task_id": cp.task_id,
+                                "mode": "project",
+                                "thread_id": "",
+                                "client_msg_id": "",
+                                "continuation": "true",
+                            },
+                        },
+                    )
+                    record["dispatched"] = True
+                    record["dispatch_method"] = "workflow_dispatch"
+                    record.pop("dispatch_error", None)
+                except GitHubUnavailable as exc2:
+                    record["dispatch_error"] = str(exc2)[:200]
         except GitHubUnavailable as exc:
             record["dispatch_error"] = str(exc)[:200]
     return record

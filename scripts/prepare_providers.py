@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY"],
-    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
-    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
+    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
+    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
+    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -72,6 +72,18 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("OPENCODE_API_KEY", "architect"): ("opencode/big-pickle", 20, 100000),
     ("OPENCODE_API_KEY", "worker"): ("opencode/deepseek-v4.1-flash-free", 20, 100000),
     ("OPENCODE_API_KEY", "reviewer"): ("opencode/big-pickle", 20, 100000),
+    # Freebuff public model API (OpenAI-compatible). Key: fb-free-... from
+    # https://freebuff.com/account/api; base URL https://api.freebuff.page/v1.
+    ("FREEBUFF_API_KEY", "architect"): ("openai/deepseek/deepseek-v4-flash-fast", 20, 100000),
+    ("FREEBUFF_API_KEY", "worker"): ("openai/deepseek/deepseek-v4-flash-fast", 20, 100000),
+    ("FREEBUFF_API_KEY", "reviewer"): ("openai/deepseek/deepseek-v4-flash", 20, 100000),
+}
+
+# Extra litellm_params for providers that need a custom endpoint.
+MODEL_PARAMS: dict[tuple[str, str], dict] = {
+    ("FREEBUFF_API_KEY", "architect"): {"api_base": "https://api.freebuff.page/v1"},
+    ("FREEBUFF_API_KEY", "worker"): {"api_base": "https://api.freebuff.page/v1"},
+    ("FREEBUFF_API_KEY", "reviewer"): {"api_base": "https://api.freebuff.page/v1"},
 }
 
 PROVIDER_KEYS = [
@@ -89,7 +101,7 @@ PROVIDER_KEYS = [
 ]
 
 # Keys used by external CLI agents (through CLI_OAUTH_JSON / their own env), not routed by LiteLLM.
-CLI_PROVIDER_KEYS = ["FREEBUFF_API_KEY", "OPENCODEINTERPRETER_API_KEY"]
+CLI_PROVIDER_KEYS = ["OPENCODEINTERPRETER_API_KEY"]
 
 # Values that must never appear in generated files or output.
 SENSITIVE_ENV = PROVIDER_KEYS + [
@@ -154,15 +166,17 @@ def build_config(present: dict[str, bool]) -> tuple[dict, dict]:
             model, rpm, tpm = MODELS[(key, role)]
             index = len(groups)
             group_name = role if index == 0 else f"{role}-fb{index}"
+            params = {
+                "model": model,
+                "api_key": f"os.environ/{key}",
+                "rpm": rpm,
+                "tpm": tpm,
+            }
+            params.update(MODEL_PARAMS.get((key, role), {}))
             model_list.append(
                 {
                     "model_name": group_name,
-                    "litellm_params": {
-                        "model": model,
-                        "api_key": f"os.environ/{key}",
-                        "rpm": rpm,
-                        "tpm": tpm,
-                    },
+                    "litellm_params": params,
                     "model_info": {
                         "id": f"{role}-{key.split('_')[0].lower()}-{index + 1}",
                         "tier": "free",

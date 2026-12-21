@@ -212,6 +212,27 @@ def offline_checks() -> None:
             "providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed",
         )
 
+        fb_env = dict(clean_env)
+        fb_env["FREEBUFF_API_KEY"] = sentinel + "-fb"
+        fb_out = Path(tmp) / "freebuff_config.yaml"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "prepare_providers.py"), "--out", str(fb_out)],
+            cwd=str(ROOT), env=fb_env, capture_output=True, text=True,
+        )
+        fb_cfg = yaml.safe_load(fb_out.read_text(encoding="utf-8")) if fb_out.is_file() else {}
+        fb_models = fb_cfg.get("model_list", []) if fb_cfg else []
+        fb_params = [m.get("litellm_params", {}) for m in fb_models]
+        check(
+            proc.returncode == 0
+            and len(fb_models) == 3
+            and all(str(p.get("api_base", "")).startswith("https://api.freebuff.page") for p in fb_params)
+            and all(p.get("api_key") == "os.environ/FREEBUFF_API_KEY" for p in fb_params)
+            and sentinel not in (fb_out.read_text(encoding="utf-8") if fb_out.is_file() else "")
+            and sentinel not in (proc.stdout + proc.stderr),
+            "providers: Freebuff provider uses OpenAI-compatible api_base with env reference only",
+            (proc.stdout + proc.stderr)[-200:],
+        )
+
         env_home = dict(env)
         env_home["HOME"] = str(Path(tmp) / "home")
         env_home["CLI_OAUTH_JSON"] = json.dumps(
@@ -253,6 +274,24 @@ def offline_checks() -> None:
             env=env2, capture_output=True, text=True,
         )
         check(proc.returncode == 0 and "rotation" in proc.stdout.lower(), "sync_secrets: rotation checklist prints")
+
+    # 4d. Pipeline workflow: chat and project modes exist; chat has no continuation
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "pipeline.yml").read_text(encoding="utf-8"))
+    wf_jobs = wf.get("jobs", {}) if isinstance(wf, dict) else {}
+    chat_job = wf_jobs.get("chat", {})
+    chat_text = json.dumps(chat_job)
+    check(
+        "chat" in wf_jobs and "mode" in wf_jobs.get("prepare", {}).get("outputs", {})
+        and "orchestrator.chat" in chat_text
+        and "pipeline_continue" not in chat_text
+        and "repository_dispatch" not in chat_text,
+        "workflow: chat mode is one job with no continuation dispatch",
+    )
+    check(
+        all(j in wf_jobs for j in ("architect", "worker", "reviewer", "finalize"))
+        and "mode == 'project'" in json.dumps(wf_jobs.get("architect", {})),
+        "workflow: project mode keeps the checkpointed stage chain",
+    )
 
     # 5. Secret scan
     proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "secret_scan.py")], capture_output=True, text=True)
@@ -305,6 +344,21 @@ def online_checks(relay: str, secret: str, send_push: bool) -> None:
         {"title": "x", "body": "y"},
     )
     check(status == 401, "relay: POST /notify without token returns 401", f"HTTP {status}")
+
+    status, _ = _request("GET", f"{relay}/status", {})
+    check(status == 401, "relay: GET /status without token returns 401", f"HTTP {status}")
+
+    status, body = _request("GET", f"{relay}/status", {"Authorization": f"Bearer {secret}"})
+    safe = isinstance(body, str) and not any(s in body for s in (secret, "ghp_", "github_pat_", "Bearer "))
+    check(status == 200 and safe, "relay: GET /status returns read-only summary without tokens", f"HTTP {status}")
+
+    status, _ = _request(
+        "POST",
+        f"{relay}/command",
+        {"Content-Type": "application/json", "Authorization": f"Bearer {secret}"},
+        {"mode": "deploy", "thread_id": "t-1", "message": "x", "client_msg_id": "c-12345678"},
+    )
+    check(status == 422, "relay: POST /command rejects modes outside the allowlist", f"HTTP {status}")
 
     if send_push:
         status, body = _request(

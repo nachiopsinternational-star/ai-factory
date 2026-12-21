@@ -48,4 +48,5 @@ jobs:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
         run: python -m orchestrator.review
