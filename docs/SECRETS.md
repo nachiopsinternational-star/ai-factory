@@ -11,7 +11,8 @@ Dependency for writing secrets only: `pip install "PyNaCl>=1.5"`.
 
 | Group | Names | Notes |
 |---|---|---|
-| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. Freebuff / OpenCodeInterpreter keys are for CLI agents, not routed by LiteLLM. |
+| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY`, `OPENCODE_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. Freebuff / OpenCodeInterpreter keys are for CLI agents, not routed by LiteLLM. `OPENCODE_API_KEY` is the optional OpenCode Zen key (https://opencode.ai/auth), routed by LiteLLM as `opencode/<model>` (free Zen models need an active OpenCode client session; paid ones use Zen balance). |
+| Control plane | `RENDER_API_KEY`, `RENDER_DEPLOY_HOOK`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` | Optional owner/CI credentials for `control/render_ops.py` and `control/supabase_ops.py`. Keep `SUPABASE_ACCESS_TOKEN` scoped to the project. |
 | CLI / OAuth | `CLI_OAUTH_JSON` | JSON blob. Worker job writes it to `/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). Never in repo, checkpoints, artifacts, or logs. |
 | Relay / push | `RELAY_URL`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `PUSH_SUB_JSON` | Mirror the Render relay env vars. `RELAY_URL` is not sensitive; the rest are. |
 
@@ -34,7 +35,7 @@ issue, or a commit. Pass it only through `GH_PAT` in your shell.
 ## Dry-run and verification sequence
 
 ```bash
-export GITHUB_REPO=Manueminence/<repo>
+export GITHUB_REPO=nachiopsinternational-star/ai-factory
 # Do NOT export GH_PAT yet for the offline steps.
 
 # 1. Offline checks: no network, no writes
@@ -83,7 +84,10 @@ Sign-in is interactive and must be done by you in your own browser.
    run `gemini`, choose **Sign in with Google**, finish in the browser. The
    credentials are cached at `~/.gemini/oauth_creds.json`. A paid Code Assist
    licence is usually required; the free path is a Gemini API key
-   (`GEMINI_API_KEY`, already synced).
+   (`GEMINI_API_KEY`, already synced). Recent Google responses may reject
+   individual Code Assist clients and point to Antigravity; the saved refresh
+   token is still materialized for CLI use. Do not store Gemini CLI credentials
+   as a provider API key.
 2. **Freebuff CLI**: install `npm install -g freebuff`, run `freebuff login`,
    finish in the browser. The CLI keeps its config in `~/.config/manicode`
    (or `FREEBUFF_CONFIG_DIR`).
@@ -104,7 +108,7 @@ if files:
 pathlib.Path(".secrets.cli.json").write_text(json.dumps({"CLI_OAUTH_JSON": json.dumps(blob)}), encoding="utf-8")
 print("sections:", sorted(blob))
 PY
-export GH_PAT=...   # fine-grained PAT for nac hiopsinternational-star/ai-factory
+export GH_PAT=...   # fine-grained PAT for nachiopsinternational-star/ai-factory
 export GITHUB_REPO=nachiopsinternational-star/ai-factory
 python scripts/sync_secrets.py --from-file .secrets.cli.json --groups cli
 rm -f .secrets.cli.json

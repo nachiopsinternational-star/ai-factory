@@ -1,14 +1,14 @@
 # Every change needs the owner's review (enforced when branch protection
 # requires code owner review). Protected areas always need a human.
 
-* @Manueminence
+* @nachiopsinternational-star
 
-/.github/          @Manueminence
-/relay/            @Manueminence
-/pwa/              @Manueminence
-/litellm/          @Manueminence
-/control/          @Manueminence
-/orchestrator/     @Manueminence
-/supabase/         @Manueminence
-/tools/            @Manueminence
-/schedule.yml      @Manueminence
+/.github/          @nachiopsinternational-star
+/relay/            @nachiopsinternational-star
+/pwa/              @nachiopsinternational-star
+/litellm/          @nachiopsinternational-star
+/control/          @nachiopsinternational-star
+/orchestrator/     @nachiopsinternational-star
+/supabase/         @nachiopsinternational-star
+/tools/            @nachiopsinternational-star
+/schedule.yml      @nachiopsinternational-star

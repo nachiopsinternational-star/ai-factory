@@ -13,6 +13,7 @@ litellm/runtime_config.yaml
 agent-auth/
 .freebuff/
 checkpoint/
+supabase/.temp/
 
 # Python
 __pycache__/

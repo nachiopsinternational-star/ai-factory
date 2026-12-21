@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY"],
-    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"],
-    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY"],
+    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY"],
+    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
+    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -67,6 +67,11 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("CEREBRAS_API_KEY", "reviewer"): ("cerebras/gpt-oss-120b", 25, 60000),
     ("NVIDIA_NIM_API_KEY", "architect"): ("nvidia_nim/qwen/qwen4-35b-a3b", 20, 60000),
     ("NVIDIA_NIM_API_KEY", "worker"): ("nvidia_nim/qwen/qwen4-35b-a3b", 20, 60000),
+    # OpenCode Zen (https://opencode.ai/zen/v1). Optional key from https://opencode.ai/auth;
+    # free Zen models need an active OpenCode client session, paid models use balance.
+    ("OPENCODE_API_KEY", "architect"): ("opencode/big-pickle", 20, 100000),
+    ("OPENCODE_API_KEY", "worker"): ("opencode/deepseek-v4.1-flash-free", 20, 100000),
+    ("OPENCODE_API_KEY", "reviewer"): ("opencode/big-pickle", 20, 100000),
 }
 
 PROVIDER_KEYS = [
@@ -80,6 +85,7 @@ PROVIDER_KEYS = [
     "MISTRAL_API_KEY",
     "FREEBUFF_API_KEY",
     "OPENCODEINTERPRETER_API_KEY",
+    "OPENCODE_API_KEY",
 ]
 
 # Keys used by external CLI agents (through CLI_OAUTH_JSON / their own env), not routed by LiteLLM.

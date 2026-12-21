@@ -180,7 +180,7 @@ def offline_checks() -> None:
     sentinel = "SENTINEL_DO_NOT_PRINT_9f3a"
     provider_keys = [
         "CEREBRAS_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
-        "MISTRAL_API_KEY", "FREEBUFF_API_KEY", "OPENCODEINTERPRETER_API_KEY", "CLI_OAUTH_JSON",
+        "MISTRAL_API_KEY", "FREEBUFF_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "CLI_OAUTH_JSON",
         "LITELLM_PROXY_URL", "LITELLM_CONFIG", "AGENT_AUTH_DIR",
     ]
     clean_env = {k: v for k, v in os.environ.items() if k not in provider_keys}

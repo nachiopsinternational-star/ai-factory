@@ -49,7 +49,7 @@ Env vars:
 | Key | Required | Value |
 |---|---|---|
 | `PWA_ORIGIN` | [REQUIRED] | `https://<pwa>.onrender.com` |
-| `GITHUB_REPO` | [REQUIRED] | `Manueminence/<repo>` |
+| `GITHUB_REPO` | [REQUIRED] | `nachiopsinternational-star/ai-factory` |
 | `GITHUB_TOKEN` | [REQUIRED] | fine-grained PAT, this repo only, Contents: read and write |
 | `RELAY_SECRET` | [REQUIRED] | random hex, matches GitHub secret |
 | `VAPID_PRIVATE_KEY` | [REQUIRED] | base64 DER (or PEM) private key |
@@ -83,7 +83,7 @@ See `docs/SECRETS.md` for the full list, rotation checklist, and PAT scopes.
 
 ```bash
 pip install "PyNaCl>=1.5"                 # needed only to write secrets
-export GITHUB_REPO=Manueminence/<repo>
+export GITHUB_REPO=nachiopsinternational-star/ai-factory
 python scripts/sync_secrets.py --checklist
 python scripts/sync_secrets.py --dry-run --from-file .secrets.local.json
 export GH_PAT=...                           # fine-grained: Secrets read/write, Metadata read
@@ -123,7 +123,7 @@ python scripts/smoke_test.py --relay https://<relay>.onrender.com --secret-env R
 # Add --send-push to test Web Push end-to-end (needs PUSH_SUB_JSON set)
 
 # Manual dispatch through the GitHub control plane
-GITHUB_REPO=Manueminence/<repo> GITHUB_TOKEN=<PR token> \
+GITHUB_REPO=nachiopsinternational-star/ai-factory GITHUB_TOKEN=<PR token> \
   python control/github_ops.py dispatch --event agent_command \
   --payload '{"command":"TASK: smoke test"}'
 

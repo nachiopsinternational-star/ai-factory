@@ -54,6 +54,7 @@ GROUPS: dict[str, list[str]] = {
         "MISTRAL_API_KEY",
         "FREEBUFF_API_KEY",
         "OPENCODEINTERPRETER_API_KEY",
+        "OPENCODE_API_KEY",
     ],
     "cli": ["CLI_OAUTH_JSON"],
     "relay": [
@@ -62,6 +63,12 @@ GROUPS: dict[str, list[str]] = {
         "VAPID_PRIVATE_KEY",
         "VAPID_PUBLIC_KEY",
         "PUSH_SUB_JSON",
+    ],
+    "control": [
+        "RENDER_API_KEY",
+        "RENDER_DEPLOY_HOOK",
+        "SUPABASE_ACCESS_TOKEN",
+        "SUPABASE_PROJECT_REF",
     ],
 }
 

@@ -15,6 +15,10 @@
 # model group. The same id is carried in the checkpoint across jobs.
 
 model_list:
+  # OpenCode Zen (opencode/<model>) is optional: active only when OPENCODE_API_KEY
+  # is set (key from https://opencode.ai/auth). Free Zen models need an active
+  # OpenCode client session; paid Zen models use Zen account balance.
+
   # ---------------- architect: planning, compaction, reasoning ----------------
   - model_name: architect
     litellm_params:
@@ -69,6 +73,15 @@ model_list:
       tpm: 60000
     model_info:
       id: architect-nvidia
+      tier: free
+  - model_name: architect-fb6
+    litellm_params:
+      model: opencode/big-pickle
+      api_key: os.environ/OPENCODE_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: architect-opencode
       tier: free
 
   # ---------------- worker: code edits, tool drafts, leaf steps ----------------
@@ -126,6 +139,15 @@ model_list:
     model_info:
       id: worker-cerebras
       tier: free
+  - model_name: worker-fb6
+    litellm_params:
+      model: opencode/deepseek-v4.1-flash-free
+      api_key: os.environ/OPENCODE_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: worker-opencode
+      tier: free
 
   # ---------------- reviewer: PR gate, stage verdicts ----------------
   - model_name: reviewer
@@ -173,6 +195,15 @@ model_list:
     model_info:
       id: reviewer-gemini-2
       tier: free
+  - model_name: reviewer-fb5
+    litellm_params:
+      model: opencode/big-pickle
+      api_key: os.environ/OPENCODE_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: reviewer-opencode
+      tier: free
 
 router_settings:
   # Session-sticky routing across jobs and providers.
@@ -197,13 +228,13 @@ router_settings:
 
   # Explicit provider fallback order (first = preferred)
   fallbacks:
-    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "worker", "reviewer"]
-    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "architect", "reviewer"]
-    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "architect", "worker"]
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "worker", "reviewer"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "architect", "reviewer"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "architect", "worker"]
   context_window_fallbacks:
-    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5"]
-    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5"]
-    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4"]
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5"]
 
 litellm_settings:
   drop_params: true
