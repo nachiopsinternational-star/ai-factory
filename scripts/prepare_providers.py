@@ -74,9 +74,10 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("OPENCODE_API_KEY", "reviewer"): ("opencode/big-pickle", 20, 100000),
     # Freebuff public model API (OpenAI-compatible). Key: fb-free-... from
     # https://freebuff.com/account/api; base URL https://api.freebuff.page/v1.
-    ("FREEBUFF_API_KEY", "architect"): ("openai/deepseek/deepseek-v4-flash-fast", 20, 100000),
-    ("FREEBUFF_API_KEY", "worker"): ("openai/deepseek/deepseek-v4-flash-fast", 20, 100000),
-    ("FREEBUFF_API_KEY", "reviewer"): ("openai/deepseek/deepseek-v4-flash", 20, 100000),
+    # Freebuff: powerful models for architect/reviewer (reasoning), low-level for worker.
+    ("FREEBUFF_API_KEY", "architect"): ("openai/gpt-6-luna", 10, 100000),
+    ("FREEBUFF_API_KEY", "worker"): ("beam/beam-1.0", 20, 100000),
+    ("FREEBUFF_API_KEY", "reviewer"): ("openai/gpt-6-luna", 10, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.

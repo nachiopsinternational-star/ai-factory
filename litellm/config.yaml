@@ -86,7 +86,7 @@ model_list:
       tier: free
   - model_name: architect-fb7
     litellm_params:
-      model: openai/deepseek/deepseek-v4-flash-fast
+      model: openai/gpt-6-luna
       api_base: https://api.freebuff.page/v1
       api_key: os.environ/FREEBUFF_API_KEY
       rpm: 20
@@ -161,7 +161,7 @@ model_list:
       tier: free
   - model_name: worker-fb7
     litellm_params:
-      model: openai/deepseek/deepseek-v4-flash-fast
+      model: beam/beam-1.0
       api_base: https://api.freebuff.page/v1
       api_key: os.environ/FREEBUFF_API_KEY
       rpm: 20
@@ -227,7 +227,7 @@ model_list:
       tier: free
   - model_name: reviewer-fb6
     litellm_params:
-      model: openai/deepseek/deepseek-v4-flash
+      model: openai/gpt-6-luna
       api_base: https://api.freebuff.page/v1
       api_key: os.environ/FREEBUFF_API_KEY
       rpm: 20
