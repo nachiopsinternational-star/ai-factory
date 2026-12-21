@@ -5,8 +5,6 @@ name: Tool Registry Check
 
 on:
   pull_request:
-    paths:
-      - "tools/**"
 
 permissions:
   contents: read
