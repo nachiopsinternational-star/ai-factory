@@ -180,7 +180,7 @@ def offline_checks() -> None:
     sentinel = "SENTINEL_DO_NOT_PRINT_9f3a"
     provider_keys = [
         "CEREBRAS_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
-        "MISTRAL_API_KEY", "FREEBUFF_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "CLI_OAUTH_JSON",
+        "MISTRAL_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "CLI_OAUTH_JSON",
         "LITELLM_PROXY_URL", "LITELLM_CONFIG", "AGENT_AUTH_DIR",
     ]
     clean_env = {k: v for k, v in os.environ.items() if k not in provider_keys}
@@ -210,27 +210,6 @@ def offline_checks() -> None:
         check(
             auth_file.is_file() and sentinel in auth_file.read_text(encoding="utf-8") and sentinel not in combined,
             "providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed",
-        )
-
-        fb_env = dict(clean_env)
-        fb_env["FREEBUFF_API_KEY"] = sentinel + "-fb"
-        fb_out = Path(tmp) / "freebuff_config.yaml"
-        proc = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "prepare_providers.py"), "--out", str(fb_out)],
-            cwd=str(ROOT), env=fb_env, capture_output=True, text=True,
-        )
-        fb_cfg = yaml.safe_load(fb_out.read_text(encoding="utf-8")) if fb_out.is_file() else {}
-        fb_models = fb_cfg.get("model_list", []) if fb_cfg else []
-        fb_params = [m.get("litellm_params", {}) for m in fb_models]
-        check(
-            proc.returncode == 0
-            and len(fb_models) == 3
-            and all(str(p.get("api_base", "")).startswith("https://api.freebuff.page") for p in fb_params)
-            and all(p.get("api_key") == "os.environ/FREEBUFF_API_KEY" for p in fb_params)
-            and sentinel not in (fb_out.read_text(encoding="utf-8") if fb_out.is_file() else "")
-            and sentinel not in (proc.stdout + proc.stderr),
-            "providers: Freebuff provider uses OpenAI-compatible api_base with env reference only",
-            (proc.stdout + proc.stderr)[-200:],
         )
 
         env_home = dict(env)

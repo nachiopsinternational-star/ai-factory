@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
-    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
-    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "FREEBUFF_API_KEY"],
+    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY"],
+    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
+    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -72,20 +72,10 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("OPENCODE_API_KEY", "architect"): ("opencode/big-pickle", 20, 100000),
     ("OPENCODE_API_KEY", "worker"): ("opencode/deepseek-v4.1-flash-free", 20, 100000),
     ("OPENCODE_API_KEY", "reviewer"): ("opencode/big-pickle", 20, 100000),
-    # Freebuff public model API (OpenAI-compatible). Key: fb-free-... from
-    # https://freebuff.com/account/api; base URL https://api.freebuff.page/v1.
-    # Freebuff: powerful models for architect/reviewer (reasoning), low-level for worker.
-    ("FREEBUFF_API_KEY", "architect"): ("openai/gpt-6-luna", 10, 100000),
-    ("FREEBUFF_API_KEY", "worker"): ("beam/beam-1.0", 20, 100000),
-    ("FREEBUFF_API_KEY", "reviewer"): ("openai/gpt-6-luna", 10, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
-MODEL_PARAMS: dict[tuple[str, str], dict] = {
-    ("FREEBUFF_API_KEY", "architect"): {"api_base": "https://api.freebuff.page/v1"},
-    ("FREEBUFF_API_KEY", "worker"): {"api_base": "https://api.freebuff.page/v1"},
-    ("FREEBUFF_API_KEY", "reviewer"): {"api_base": "https://api.freebuff.page/v1"},
-}
+MODEL_PARAMS: dict[tuple[str, str], dict] = {}
 
 PROVIDER_KEYS = [
     "CEREBRAS_API_KEY",
@@ -96,7 +86,6 @@ PROVIDER_KEYS = [
     "GEMINI_API_KEY",
     "GEMINI_API_KEY_BACKUP",
     "MISTRAL_API_KEY",
-    "FREEBUFF_API_KEY",
     "OPENCODEINTERPRETER_API_KEY",
     "OPENCODE_API_KEY",
 ]

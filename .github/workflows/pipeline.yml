@@ -136,10 +136,12 @@ jobs:
         env:
           GATE_ALLOWED: ${{ steps.gate.outputs.allowed }}
           CONTINUATION: ${{ github.event.action == 'pipeline_continue' || inputs.continuation == 'true' }}
+          MANUAL_TRIGGER: ${{ (github.event_name == 'repository_dispatch' && github.event.action == 'agent_command') || (github.event_name == 'workflow_dispatch') }}
         run: |
-          # A continuation belongs to a task the gate already admitted; it
-          # bypasses the window check but is capped by PIPELINE_MAX_CHAIN.
-          if [ "$CONTINUATION" = "true" ] || [ "$GATE_ALLOWED" = "true" ]; then
+          # Manual triggers from the PWA (and direct workflow runs) execute
+          # immediately and bypass schedule.yml quiet_blocks/windows.
+          # Continuations belong to a task the gate already admitted.
+          if [ "$CONTINUATION" = "true" ] || [ "$MANUAL_TRIGGER" = "true" ] || [ "$GATE_ALLOWED" = "true" ]; then
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           else
             echo "allowed=false" >> "$GITHUB_OUTPUT"

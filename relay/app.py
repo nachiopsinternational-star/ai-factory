@@ -29,7 +29,17 @@ from pywebpush import WebPushException, webpush
 
 app = FastAPI(title="AI Factory Relay")
 
-ALLOWED_ORIGIN = os.environ["PWA_ORIGIN"]  # e.g. https://your-pwa.onrender.com
+ALLOWED_ORIGIN = os.environ.get("PWA_ORIGIN", "").strip()
+# Always allow the production PWA origin plus any origin configured via PWA_ORIGIN.
+ALLOWED_ORIGINS: list[str] = []
+for _origin in ["https://ai-factory-pwa.onrender.com", ALLOWED_ORIGIN]:
+    if _origin and _origin not in ALLOWED_ORIGINS:
+        ALLOWED_ORIGINS.append(_origin)
+if "," in ALLOWED_ORIGIN:
+    for _origin in ALLOWED_ORIGIN.split(","):
+        _origin = _origin.strip()
+        if _origin and _origin not in ALLOWED_ORIGINS:
+            ALLOWED_ORIGINS.append(_origin)
 GITHUB_REPO = os.environ["GITHUB_REPO"]    # owner/repo
 GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]  # repository-scoped token (dispatches + read)
 RELAY_SECRET = os.environ["RELAY_SECRET"]  # shared bearer secret for PWA -> relay
@@ -63,7 +73,7 @@ BRIEF_MAX_ITEMS = 50
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[ALLOWED_ORIGIN],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )

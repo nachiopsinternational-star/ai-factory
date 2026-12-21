@@ -162,17 +162,19 @@
             client_msg_id: next.id,
           }),
         });
+        let bodyText = "";
+        try { bodyText = await res.text(); } catch (_) {}
+        let data = {};
+        try { data = bodyText ? JSON.parse(bodyText) : {}; } catch (_) {}
         if (res.status === 401) {
-          next.error = "Wrong relay secret";
-          log("Relay rejected the secret (401).");
+          next.error = "HTTP 401: " + (data.detail || bodyText || "Wrong relay secret");
+          log("Relay rejected the secret (401): " + (data.detail || bodyText || ""));
           setRelayStatus("offline", "Auth needed");
           break;
         }
-        let data = {};
-        try { data = await res.json(); } catch (_) {}
         if (!res.ok) {
-          next.error = "Relay error " + res.status;
-          log("Send failed: " + res.status + " " + (data.detail || ""));
+          next.error = "HTTP " + res.status + ": " + (data.detail || bodyText || res.statusText || "request failed");
+          log("Send failed: HTTP " + res.status + " " + (data.detail || bodyText || ""));
           break;
         }
         next.state = "dispatched";
@@ -184,7 +186,12 @@
         refreshStatus();
       }
     } catch (err) {
-      log("Relay request failed: " + String(err.message || err));
+      const msg = String(err && err.message ? err.message : err);
+      log("Relay request failed: " + msg);
+      const queued = state.queue.find((it) => it.state === "queued");
+      if (queued) queued.error = "Network error: " + msg;
+      state.statusErrors = ["Network error: " + msg];
+      renderAll();
     } finally {
       state.sending = false;
       saveQueue();
@@ -309,24 +316,27 @@
       const res = await fetchWithTimeout(RELAY_URL + "/status", {
         headers: { "Authorization": "Bearer " + secret },
       }, 25000);
+      let bodyText = "";
+      try { bodyText = await res.text(); } catch (_) {}
+      let data = {};
+      try { data = bodyText ? JSON.parse(bodyText) : {}; } catch (_) {}
       if (res.status === 401) {
-        state.statusErrors = ["Wrong relay secret"];
+        state.statusErrors = ["HTTP 401: " + (data.detail || bodyText || "Wrong relay secret")];
         setRelayStatus("offline", "Auth needed");
         renderAll();
         return;
       }
       if (!res.ok) {
-        state.statusErrors = ["Status error " + res.status];
+        state.statusErrors = ["HTTP " + res.status + ": " + (data.detail || bodyText || res.statusText || "request failed")];
         renderAll();
         return;
       }
-      const data = await res.json();
       state.status = data;
       state.statusErrors = Array.isArray(data.errors) ? data.errors : [];
       reconcileQueue(data);
       renderAll();
     } catch (err) {
-      state.statusErrors = ["Status unavailable: " + String(err.message || err)];
+      state.statusErrors = ["Network error: " + String(err && err.message ? err.message : err)];
       renderAll();
     }
   }
