@@ -33,10 +33,10 @@
     "- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.",
     "- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.",
     "Write new tests:",
-    "- tests/models/ShortCourse.test.ts for validation of new fields."
+    "- tests/models/ShortCourse.test.ts for validation of new fields.",
+    "- tests/services/shortsGrading.test.ts covering scoring logic and edge cases."
   ],
   "remaining_steps": [
-    "- tests/services/shortsGrading.test.ts covering scoring logic and edge cases.",
     "- tests/integration/shortsFlow.test.ts to verify feed integration, playback, progress updates, and TTS fallback.",
     "- tests/integration/offlinePlayback.test.ts to simulate offline mode and ensure cached playback works."
   ],
@@ -84,7 +84,8 @@
     "[- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect current FeedCard.tsx, ShortCourse model, and related types to implement thumbnail and offline badge correctly.\",\" \"files\": [{\"path\": \"target/src/components/FeedCard.tsx\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}] }",
     "[- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.]\nUpdated ShortsPlayer.tsx to display beat timestamps, pass/fail icons per checkpoint, and an offline-play toggle.\nChanged files: target/src/components/ShortsPlayer.tsx\nCommit: 5db2675 pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
     "[Write new tests:]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing tests to write new test files for model validation, grading service, integration flow, and offline playback.\",\" \"files\": [{\"path\": \"target/tests\"}, {\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}]}",
-    "[- tests/models/ShortCourse.test.ts for validation of new fields.]\nCreated tests/models/ShortCourse.test.ts to validate the new ShortCourse fields (author, tags, passThreshold, maxScore) including default values, type checks, and edge cases.\nChanged files: target/tests/models/ShortCourse.test.ts\nCommit: 0aec6ad pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1"
+    "[- tests/models/ShortCourse.test.ts for validation of new fields.]\nCreated tests/models/ShortCourse.test.ts to validate the new ShortCourse fields (author, tags, passThreshold, maxScore) including default values, type checks, and edge cases.\nChanged files: target/tests/models/ShortCourse.test.ts\nCommit: 0aec6ad pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
+    "[- tests/services/shortsGrading.test.ts covering scoring logic and edge cases.]\nNo file edits applied (worker reply was not edit JSON).\nI'll start by inspecting the repo structure and existing files to understand the current state.<tool_call>bash<arg_key>_command</arg_key><arg_value>cd /target 2>/dev/null || cd target; pwd; ls -la</arg_value></tool_call><tool_call>bash<arg_key>command</arg_key><arg_value>cd target 2>/dev/null || cd target; find . -path ./node_modules -prune -o -type f -name \"*.ts\" -print | head -50</arg_value></tool_call>"
   ],
   "compaction_count": 7,
   "step_log": [
@@ -436,8 +437,14 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 3431
+    },
+    {
+      "step": "- tests/services/shortsGrading.test.ts covering scoring logic and edge cases.",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 408
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:18:40+00:00"
+  "updated_at": "2026-12-22T14:18:48+00:00"
 }
