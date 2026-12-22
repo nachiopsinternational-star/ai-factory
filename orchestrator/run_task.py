@@ -49,19 +49,19 @@ BACKOFF_SECONDS = (1, 2)
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
 Turn the task command into a short plan, a list of concrete steps, and optional subagents.
 Rules: each step is one self-contained unit of work (one file or one check). 3 to 12 main steps.
-The Worker applies file edits to the repository, commits them to an agent branch, and opens a pull request.
+The Worker applies file edits to the repository and commits them directly to the default branch (main).
 Steps must be concrete: name the files to change, the behaviour to add, and the checks to run.
 Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
 Each subagent has a short name (lowercase letters, digits, dash), one specific task, and 1 to 4 concrete steps.
 Total steps across main and subagents must be 3 to 16. Steps are executed in order; keep dependencies ordered.
-Do not include steps that push to main, read secrets, or deploy.
+Do not include steps that read secrets or deploy.
 Reply with ONE JSON object and nothing else:
 {"summary": "2-3 sentence plan", "steps": ["step 1", "step 2", ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": ["step 1", "step 2"]}]}
 If no subagents are needed, use "subagents": []."""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
 Do only the current step. Follow the rolling summary and the repo file list in the prompt.
-The worker runtime applies your edits to the checked-out repository, commits them on a branch, and opens a pull request.
+The worker runtime applies your edits to the checked-out repository and commits them directly to the default branch.
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
 Each entry in "files" is ONE of:
@@ -74,7 +74,7 @@ Rules:
 - Only touch files related to the current step. Use existing language, style, and imports.
 - If no file change is needed, reply {"summary": "...", "files": [], "deletes": []}.
 - Never print or request secrets, tokens, API keys, or private keys.
-- Never push to main. Do not edit workflow secrets or deploy files."""
+- Do not edit workflow secrets or deploy files."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, and the test status.
@@ -463,7 +463,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         raise TaskBlocked("target repo is not checked out at target/")
     tok = workspace.token()
     repo = workspace.repo_name()
-    branch = cp.target_branch or f"agent/{cp.task_id}"
+    branch = workspace.default_branch()
     cp.target_branch = branch
     branch_info = workspace.ensure_branch(root, branch, tok)
     if branch_info.get("error"):
@@ -532,19 +532,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
                     root, f"agent: {step_text[:72]} ({cp.task_id})", branch, tok
                 )
                 if commit_info.get("pushed"):
-                    body = (
-                        f"Task `{cp.task_id}` ({cp.target_repo or 'factory'})\n\n"
-                        f"Command:\n{cp.command[:1500]}\n\n"
-                        f"Summary:\n{cp.summary[:1500]}\n\n"
-                        f"Latest step: {step_text[:400]}\n"
+                    cp.notes.append(
+                        f"[workspace] committed {commit_info.get('commit') or '-'} to {branch}"
                     )
-                    pr_info = workspace.ensure_pr(
-                        repo, branch, tok, f"AI Factory: {cp.command[:80]}", body
-                    )
-                    if pr_info.get("url"):
-                        cp.pr_url = pr_info["url"]
-                    elif pr_info.get("error"):
-                        cp.notes.append(f"[workspace] PR warning: {pr_info['error'][:200]}")
                 elif commit_info.get("error"):
                     cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
             note_body = str(data.get("summary") or "").strip()[:1500]
@@ -554,8 +544,6 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
                 note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
             if commit_info:
                 note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
-            if pr_info.get("url"):
-                note_body += f"\nPR: {pr_info['url']}"
         else:
             note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
         cp.notes.append(f"[{step}]\n{note_body[:4000]}")
@@ -621,15 +609,8 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         tok = workspace.token()
         repo = workspace.repo_name()
         if cp.target_branch and tok and repo and (str(root) == "." or (root / ".git").exists()):
-            body = (
-                f"Task `{cp.task_id}` ({cp.target_repo or 'factory'})\n\n"
-                f"Command:\n{cp.command[:1500]}\n\n"
-                f"Summary:\n{cp.summary[:1500]}\n\n"
-                + "\n".join(f"- {s}" for s in cp.completed_steps[:20])
-            )
-            pr_info = workspace.ensure_pr(repo, cp.target_branch, tok, f"AI Factory: {cp.command[:80]}", body)
-            if pr_info.get("url"):
-                cp.pr_url = pr_info["url"]
+            # Changes are already committed to the default branch during execute.
+            cp.notes.append(f"[review] approved; committed to {cp.target_branch}")
         cp.last_failure = None
         if _auto_continue():
             cp.cycle_count += 1
@@ -646,7 +627,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
             cp.files_touched = []
             cp.test_status = {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
             note = (
-                f"\nCycle {cp.cycle_count} is in pull request {cp.pr_url or '(none)'}. "
+                f"\nCycle {cp.cycle_count} committed to {cp.target_branch or 'main'}. "
                 "Start the next cycle: inspect the repo and plan the next useful improvements."
             )
             cp.summary = (cp.summary + note)[:7500]
@@ -654,7 +635,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
             record = flush_checkpoint(cp, reason="cycle_done", dispatch=push_wip and _can_dispatch())
             notify.notify(
                 "Cycle done",
-                f"{cp.task_id}: cycle {cp.cycle_count} finished, PR {cp.pr_url or '(none)'}. Next cycle is starting.",
+                f"{cp.task_id}: cycle {cp.cycle_count} finished, committed to {cp.target_branch or 'main'}. Next cycle is starting.",
                 url="./#projects",
                 kind="pipeline",
             )

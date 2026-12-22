@@ -83,7 +83,7 @@ Phone PWA open (Projects tab + Chat tab)
        handoff.py -> save checkpoint to wip/chain/<task_id> -> repository_dispatch
        (pipeline_continue), with workflow_dispatch (continuation=true) fallback
        -> new run resumes from the checkpoint, same concurrency group
-  -> worker applies JSON edits, commits to agent/<task_id>, pushes, opens PR (never pushes to main)
+  -> worker applies JSON edits, commits directly to the default branch (main), pushes
   -> reviewer approves -> next cycle starts via pipeline_continue (continuous loop)
   -> quota exhausted -> paused with backoff -> scheduled_tick resume scan dispatches again
   -> tool_registry.yml (sandbox, no secrets) + review.yml (Reviewer AI gate, trusted base code)
@@ -103,16 +103,14 @@ out at `target/` using the `TARGET_REPO_TOKEN` Actions secret (Contents write
 and Pull requests write on the target repo). Continuation dispatches keep the
 same `target_repo`.
 
-## Worker commits, pull requests and the continuous loop
+## Worker commits and the continuous loop
 
 The Worker replies with a JSON edit object
 (`{"summary", "files": [{"path", "content"}], "deletes": [...]}`).
 `orchestrator/workspace.py` applies the edits to the workspace root (`target/`
 for a target repo, else the factory repo), refuses unsafe paths (absolute, `..`,
-`.git`, `.env`), commits each step on branch `agent/<task_id>`, pushes the
-branch, and opens (or reuses) a pull request. The PR URL is stored in the
-checkpoint (`pr_url`). Nothing is pushed to the default branch; a human merges
-the PR.
+`.git`, `.env`), commits each step directly to the default branch (main) and pushes. No separate
+agent branch or pull request is created.
 
 After the Reviewer approves, the factory does not stop: it starts the next
 cycle of the same task (`cycle_count` + 1, phase back to `plan`, summary kept)
@@ -167,8 +165,8 @@ Projects also accept file uploads from the PWA (`POST /project/upload` on
 the relay). Text files are saved on `factory-plans` at `uploads/<upload_key>/`,
 the upload key travels with the project command, the prepare job appends
 excerpts to the task command, and the architect and worker prompts get the
-uploaded reference text. The project worker still commits its code changes on
-`agent/<task_id>` and opens a pull request.
+uploaded reference text. The project worker now commits its code changes directly to the default branch
+(main).
 
 Plans accept file uploads from the PWA (`POST /plan/upload` on the relay):
 text files (max 5 files, 120 KB each) are saved on `factory-plans` at
@@ -244,7 +242,7 @@ artifact (inside a run) and on branch `wip/chain/<task_id>` at
 | `task_id`, `chain_id` | stable id across all continuation jobs; also the concurrency group key |
 | `chain_seq` | continuation count; capped by `PIPELINE_MAX_CHAIN` (default 500) |
 | `cycle_count`, `quota_failures`, `paused_until` | continuous loop cycles, quota pause backoff, resume time |
-| `target_branch`, `pr_url` | worker branch and open pull request |
+| `target_branch` | worker branch used for commits (default branch) |
 | `phase` | `plan` -> `execute` -> `review` -> `done` or `blocked` |
 | `status` | `running`, `handed_off`, `done`, `blocked` |
 | `completed_steps` / `remaining_steps` | Worker queue; remaining is popped after each saved step |

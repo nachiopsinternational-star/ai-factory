@@ -26,8 +26,8 @@ The Render relay still needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
 **Pull requests: read and write** on the target repositories (currently
 `Manueminence/kuzapp` and `nachiopsinternational-star/wewillwewill`). The
 pipeline checks a selected target repo out at `target/` for the architect,
-worker and reviewer jobs. The worker commits on `agent/<task_id>` and opens a
-pull request; it never pushes to the default branch. The
+worker and reviewer jobs. The worker commits directly to the default branch
+(main) of the target repo; it no longer opens a pull request. The
 workflow still runs and commits checkpoints in the factory repo. Add the secret
 in GitHub → Settings → Secrets and variables → Actions, and deploy the updated
 relay with `ALLOWED_TARGET_REPOS` if you want extra repos beyond the defaults.

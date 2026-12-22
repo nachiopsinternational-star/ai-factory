@@ -1,10 +1,9 @@
-"""File edits, commits and pull requests for the pipeline worker.
+"""File edits and commits for the pipeline worker.
 
 The worker model returns JSON edits. This module applies them to the checked-out
 repository (the target repo at ``target/`` when TARGET_REPO is another repo,
-otherwise the factory repo), commits them on an ``agent/<task_id>`` branch,
-pushes the branch and opens (or reuses) a pull request. Nothing is ever pushed
-to the default branch.
+otherwise the factory repo), commits them directly to the default branch of that
+repository, and pushes. No separate agent branch or pull request is created.
 """
 from __future__ import annotations
 
@@ -45,6 +44,30 @@ def token() -> str:
     if target and target.lower() != current.lower():
         return (os.environ.get("TARGET_REPO_TOKEN") or "").strip()
     return (os.environ.get("GITHUB_TOKEN") or "").strip()
+
+
+def default_branch() -> str:
+    """Name of the default branch of the workspace repo (usually main)."""
+    repo, tok = repo_name(), token()
+    if repo and tok:
+        info = _api("GET", f"/repos/{repo}", None, tok)
+        if isinstance(info, dict) and info.get("default_branch"):
+            return str(info["default_branch"])
+    # Git fallback for an already-checked-out repo.
+    try:
+        import subprocess
+        proc = subprocess.run(
+            ["git", "symbolic-ref", "refs/remotes/origin/HEAD"],
+            capture_output=True, text=True, timeout=10,
+            cwd=str(workspace_root()),
+        )
+        if proc.returncode == 0:
+            ref = proc.stdout.strip()
+            if ref.startswith("refs/remotes/origin/"):
+                return ref[len("refs/remotes/origin/"):]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "main"
 
 
 def _safe_rel(path: object) -> str | None:

@@ -30,7 +30,7 @@ Branch protection rules to enable on `main`:
 - Require review from Code Owners (`CODEOWNERS` assigns every path to the owner).
 - Require status checks: `reviewer-gate` (review.yml), `validate-tools` (tool_registry.yml).
 - Do not allow bypassing; block force pushes and branch deletion.
-- Agents never push to `main`; they push a branch and open a PR.
+- Agents commit directly to the default branch (`main`) of the target repo. Branch protection (if enabled) must allow the `TARGET_REPO_TOKEN` to push.
 
 ### GitHub API calls used
 
