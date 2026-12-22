@@ -40,6 +40,7 @@ class Checkpoint:
     status: str = "running"
     completed_steps: list[str] = field(default_factory=list)
     remaining_steps: list[str] = field(default_factory=list)
+    subagents: list[dict] = field(default_factory=list)
     files_touched: list[str] = field(default_factory=list)
     test_status: dict = field(
         default_factory=lambda: {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
@@ -112,6 +113,9 @@ def validate_checkpoint(data: dict) -> None:
         problems.append("compaction_count must be a non-negative integer")
     if not isinstance(data.get("step_log"), list):
         problems.append("step_log must be a list")
+    subagents = data.get("subagents", [])
+    if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
+        problems.append("subagents must be a list of objects")
     for key in ("command", "created_at", "updated_at"):
         if not isinstance(data.get(key), str):
             problems.append(f"{key} must be a string")

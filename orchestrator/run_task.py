@@ -25,11 +25,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-from orchestrator import compact, router
+from orchestrator import compact, notify, router
 from orchestrator.checkpoint import Checkpoint, TASK_ID_RE, load_checkpoint, now_iso, save_checkpoint
 from orchestrator.handoff import (
     GracefulStop,
@@ -43,11 +44,15 @@ MAX_CHAIN = int(os.environ.get("PIPELINE_MAX_CHAIN", "8") or "8")
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
-Turn the task command into a short plan and a list of concrete steps for the Worker.
-Rules: each step is one self-contained unit of work (one file or one check). 3 to 12 steps.
+Turn the task command into a short plan, a list of concrete steps, and optional subagents.
+Rules: each step is one self-contained unit of work (one file or one check). 3 to 12 main steps.
+Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
+Each subagent has a short name (lowercase letters, digits, dash), one specific task, and 1 to 4 concrete steps.
+Total steps across main and subagents must be 3 to 16. Steps are executed in order; keep dependencies ordered.
 Do not include steps that push to main, read secrets, or deploy.
 Reply with ONE JSON object and nothing else:
-{"summary": "2-3 sentence plan", "steps": ["step 1", "step 2", ...]}"""
+{"summary": "2-3 sentence plan", "steps": ["step 1", "step 2", ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": ["step 1", "step 2"]}]}
+If no subagents are needed, use "subagents": []."""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
 Do only the current step. Follow the rolling summary for context.
@@ -166,6 +171,43 @@ def persist(cp: Checkpoint, path: str, push_wip: bool) -> None:
             print(f"warn: WIP checkpoint push failed: {record['wip_error']}", file=sys.stderr)
 
 
+SUBAGENT_STEP_RE = re.compile(r"^\[subagent:([a-z0-9-]+)\]\s*(.*)$")
+MAX_SUBAGENTS = 5
+MAX_TOTAL_STEPS = 16
+
+
+def split_agent_step(step: str) -> tuple[str, str]:
+    """Split '[subagent:name] step text' into (name, step text); ('', step) if plain."""
+    match = SUBAGENT_STEP_RE.match((step or "").strip())
+    if not match:
+        return "", (step or "").strip()
+    return match.group(1), match.group(2).strip()
+
+
+def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
+    """Read architect subagents into checkpoint records plus prefixed queue steps."""
+    records: list[dict] = []
+    queue: list[str] = []
+    raw = data.get("subagents")
+    if not isinstance(raw, list):
+        return records, queue
+    seen: set[str] = set()
+    for item in raw[:MAX_SUBAGENTS]:
+        if not isinstance(item, dict):
+            continue
+        name = re.sub(r"[^a-z0-9-]", "", str(item.get("name") or "").lower())[:24].strip("-")
+        task = str(item.get("task") or "").strip()[:300]
+        steps = [str(s).strip() for s in (item.get("steps") or []) if str(s).strip()][:4]
+        if not name or not task or not steps or name in seen:
+            continue
+        seen.add(name)
+        records.append(
+            {"name": name, "task": task, "total": len(steps), "done": 0, "status": "pending"}
+        )
+        queue.extend(f"[subagent:{name}] {s}" for s in steps)
+    return records, queue
+
+
 def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> None:
     guard.check()
     prompt = (
@@ -180,39 +222,74 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     steps = [str(s).strip() for s in data["steps"] if str(s).strip()][:MAX_STEPS]
     if not steps:
         raise TaskBlocked("architect plan had no steps")
+    subagent_records, subagent_steps = parse_subagents(data)
+    queue = (steps + subagent_steps)[:MAX_TOTAL_STEPS]
     cp.summary = str(data.get("summary", "")).strip()[:2000]
     cp.notes = []
-    cp.remaining_steps = steps
+    cp.subagents = subagent_records
+    cp.remaining_steps = queue
     cp.phase = "execute"
     cp.last_failure = None
     persist(cp, path, push_wip)
+    names = ", ".join(s["name"] for s in subagent_records)
+    body = f"{cp.task_id}: {cp.summary[:280] or 'plan ready'}"
+    if names:
+        body += f" · subagents: {names}"
+    notify.notify("Plan ready", body, url="./#projects", kind="pipeline")
 
 
 def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, test_cmd: str) -> None:
     while cp.remaining_steps:
         guard.check()
         step = cp.remaining_steps[0]
+        agent_name, step_text = split_agent_step(step)
+        agent_record = None
+        system = WORKER_SYSTEM
+        agent_block = ""
+        if agent_name:
+            agent_record = next((s for s in cp.subagents if s.get("name") == agent_name), None)
+            if agent_record:
+                agent_record["status"] = "working"
+                system = (
+                    WORKER_SYSTEM
+                    + f"\nYou are acting as subagent '{agent_name}' for this step. Focus only on its task."
+                )
+                agent_block = (
+                    f"Subagent assignment:\n- Name: {agent_name}\n- Task: {agent_record.get('task', '')}\n\n"
+                )
         recent = "\n---\n".join(cp.notes[-3:])[-6000:] if cp.notes else "(none)"
         prompt = (
             f"Task command: {cp.command}\n\n"
             f"Rolling summary:\n{cp.summary or '(none)'}\n\n"
             f"Recent step notes:\n{recent}\n\n"
-            f"Current step:\n{step}\n\n"
+            f"{agent_block}"
+            f"Current step:\n{step_text}\n\n"
             "Do this step now. Reply with the result only."
         )
-        res = call_role(cp, guard, "worker", WORKER_SYSTEM, prompt)
+        res = call_role(cp, guard, "worker", system, prompt)
         content = (res.get("content") or "").strip()
         cp.notes.append(f"[{step}]\n{content[:4000]}")
         cp.completed_steps.append(step)
         cp.remaining_steps.pop(0)
-        cp.step_log.append(
-            {
-                "step": step,
-                "role": "worker",
-                "model_id": str(res.get("model_id") or ""),
-                "chars": len(content),
-            }
-        )
+        log_entry = {
+            "step": step,
+            "role": "worker",
+            "model_id": str(res.get("model_id") or ""),
+            "chars": len(content),
+        }
+        if agent_name:
+            log_entry["agent"] = agent_name
+        cp.step_log.append(log_entry)
+        if agent_record:
+            agent_record["done"] = int(agent_record.get("done") or 0) + 1
+            if agent_record["done"] >= int(agent_record.get("total") or 0):
+                agent_record["status"] = "done"
+                notify.notify(
+                    f"Subagent done: {agent_name}",
+                    f"{cp.task_id}: {agent_record.get('task', '')[:400]}",
+                    url="./#projects",
+                    kind="pipeline",
+                )
         cp.files_touched = detect_files()
         if test_cmd:
             cp.test_status = run_tests(test_cmd)
@@ -357,6 +434,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"handoff": record}, indent=2), file=sys.stderr)
             if not record.get("dispatched") and push_wip:
                 print("error: continuation dispatch failed; checkpoint saved locally only", file=sys.stderr)
+            notify.notify(
+                "Task paused",
+                f"{cp.task_id} saved at {cp.phase} ({stop.reason}). It will continue automatically when the next job starts.",
+                url="./#projects",
+                kind="pipeline",
+            )
             return finish(record.get("dispatched", False))
 
         except TaskBlocked as exc:
@@ -370,6 +453,12 @@ def main(argv: list[str] | None = None) -> int:
             }
             persist(cp, args.checkpoint, push_wip)
             print(f"task blocked: {exc}", file=sys.stderr)
+            notify.notify(
+                "Task blocked",
+                f"{cp.task_id} stopped at {cp.phase}: {str(exc)[:300]}",
+                url="./#projects",
+                kind="pipeline",
+            )
             return finish(False, "blocked")
 
         except Exception as exc:  # noqa: BLE001 - never crash-loop; record and stop

@@ -35,6 +35,20 @@
     "command": { "type": "string" },
     "completed_steps": { "type": "array", "items": { "type": "string" } },
     "remaining_steps": { "type": "array", "items": { "type": "string" } },
+    "subagents": {
+      "type": "array",
+      "description": "Optional subagents assigned by the Architect. Each has a name, a specific task, and step progress.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "task": { "type": "string" },
+          "total": { "type": "integer" },
+          "done": { "type": "integer" },
+          "status": { "type": "string" }
+        }
+      }
+    },
     "files_touched": { "type": "array", "items": { "type": "string" } },
     "test_status": {
       "type": "object",

@@ -15,6 +15,9 @@
     secret: "relay_secret",
     thread: "af_thread_id",
     queue: "af_queue_v1",
+    planId: "af_plan_id",
+    voice: "af_voice_on",
+    live: "af_live_on",
   };
   const QUEUE_LIMIT = 60;
   const STATES = ["queued", "dispatched", "running", "needs-approval", "done"];
@@ -24,21 +27,27 @@
     status: null,
     queue: loadJson(STORE.queue, []),
     threadId: localStorage.getItem(STORE.thread) || newThreadId(),
+    planId: localStorage.getItem(STORE.planId) || newPlanId(),
     sending: false,
     statusErrors: [],
   };
   if (!Array.isArray(state.queue)) state.queue = [];
   localStorage.setItem(STORE.thread, state.threadId);
+  localStorage.setItem(STORE.planId, state.planId);
 
   const $ = (id) => document.getElementById(id);
   const els = {
     status: $("status"), statusText: $("statusText"), secret: $("secret"), saveSecret: $("saveSecret"),
-    enablePush: $("enablePush"), tabProjects: $("tabProjects"), tabChat: $("tabChat"),
-    viewProjects: $("viewProjects"), viewChat: $("viewChat"), activeRun: $("activeRun"),
+    enablePush: $("enablePush"), tabProjects: $("tabProjects"), tabChat: $("tabChat"), tabPlan: $("tabPlan"),
+    viewProjects: $("viewProjects"), viewChat: $("viewChat"), viewPlan: $("viewPlan"), activeRun: $("activeRun"),
     checkpointStep: $("checkpointStep"), briefs: $("briefs"), queueList: $("queueList"),
     clearDone: $("clearDone"), refreshStatus: $("refreshStatus"), projectInput: $("projectInput"),
     sendProject: $("sendProject"), threadLabel: $("threadLabel"), chatLog: $("chatLog"),
     chatInput: $("chatInput"), sendChat: $("sendChat"), chatQueue: $("chatQueue"),
+    planLabel: $("planLabel"), planLog: $("planLog"), planInput: $("planInput"),
+    sendPlan: $("sendPlan"), newPlan: $("newPlan"), exportPlan: $("exportPlan"),
+    planList: $("planList"), planQueue: $("planQueue"), voiceStatus: $("voiceStatus"),
+    micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"),
   };
 
@@ -64,6 +73,11 @@
   function newThreadId() {
     const rand = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2) + Date.now().toString(16)).replace(/[^a-zA-Z0-9]/g, "").slice(0, 12);
     return ("web-" + rand).slice(0, 40);
+  }
+
+  function newPlanId() {
+    const rand = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2) + Date.now().toString(16)).replace(/[^a-zA-Z0-9]/g, "").slice(0, 10);
+    return ("plan-" + rand).slice(0, 60);
   }
 
   function newClientMsgId() {
@@ -120,17 +134,21 @@
 
   // ---------------------------------------------------------------- queue
 
-  function enqueue(mode, message) {
+  function enqueue(mode, message, extra) {
     const text = String(message || "").trim();
     if (!text) return;
     if (!getSecret()) {
       log("No relay secret saved. Open the secret box and save it first.");
       toast("Save the relay secret first.");
     }
+    const opts = extra || {};
+    const thread = opts.thread_id || state.threadId;
+    const planId = opts.plan_id || (mode === "plan" ? thread : "");
     const item = {
       id: newClientMsgId(),
       mode,
-      thread_id: state.threadId,
+      thread_id: thread,
+      plan_id: planId,
       message: text,
       state: "queued",
       created_at: new Date().toISOString(),
@@ -163,12 +181,15 @@
         const res = await fetchWithTimeout(RELAY_URL + "/command", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
-          body: JSON.stringify({
-            mode: next.mode,
-            thread_id: next.thread_id,
-            message: next.message,
-            client_msg_id: next.id,
-          }),
+          body: JSON.stringify(Object.assign(
+            {
+              mode: next.mode,
+              thread_id: next.thread_id,
+              message: next.message,
+              client_msg_id: next.id,
+            },
+            next.plan_id ? { plan_id: next.plan_id } : {}
+          )),
         }, 20000);
         let bodyText = "";
         try { bodyText = await res.text(); } catch (_) {}
@@ -262,7 +283,7 @@
     let changed = false;
     for (const item of state.queue) {
       if (item.state === "queued") continue;
-      if (item.mode === "chat") {
+      if (item.mode === "chat" || item.mode === "plan") {
         const reply = replies.find((r) => r.client_msg_id === item.id);
         if (reply) {
           if (item.state !== "done" || item.reply !== reply.message) changed = true;
@@ -344,6 +365,7 @@
       state.statusErrors = Array.isArray(data.errors) ? data.errors : [];
       reconcileQueue(data);
       renderAll();
+      announceStatus(data);
     } catch (err) {
       state.statusErrors = ["Network error: " + String(err && err.message ? err.message : err)];
       renderAll();
@@ -406,6 +428,13 @@
       kv.appendChild(el("div", "", String(v)));
     }
     box.appendChild(kv);
+    if (Array.isArray(cp.subagents) && cp.subagents.length) {
+      const sub = el("div", "small muted", "Subagents: " + cp.subagents.map((s) =>
+        (s.name || "agent") + " (" + (s.done || 0) + "/" + (s.total || 0) + ", " + (s.status || "pending") + ")"
+      ).join(" · "));
+      sub.style.marginTop = "8px";
+      box.appendChild(sub);
+    }
     if (cp.command) box.appendChild(el("div", "small muted", short(cp.command, 160)));
   }
 
@@ -528,26 +557,415 @@
     }
   }
 
+  // ---------------------------------------------------------------- plan chat + voice
+
+  function planReplies() {
+    const replies = (state.status && state.status.replies) || [];
+    return replies.filter((r) => (r.plan_id || "") === state.planId);
+  }
+
+  function savedPlans() {
+    const plans = state.status && state.status.plans;
+    return Array.isArray(plans) ? plans : [];
+  }
+
+  function planQueueItems() {
+    return state.queue.filter((it) => it.mode === "plan" && (it.plan_id || it.thread_id) === state.planId);
+  }
+
+  function planNodeList() {
+    const nodes = [];
+    for (const item of planQueueItems()) {
+      nodes.push({
+        at: item.created_at,
+        role: "user",
+        text: item.message,
+        state: item.state,
+        error: item.error || "",
+      });
+    }
+    for (const r of planReplies()) {
+      nodes.push({
+        at: r.at,
+        role: "assistant",
+        text: r.message,
+        model: r.model_id || "",
+        ok: r.ok !== false,
+        rev: r.plan_rev || 0,
+      });
+    }
+    nodes.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
+    return nodes;
+  }
+
+  function renderSavedPlans() {
+    const box = els.planList;
+    box.textContent = "";
+    const plans = savedPlans();
+    if (!plans.length) {
+      box.appendChild(el("div", "empty", "No saved plans yet. Send a plan message to save it."));
+      return;
+    }
+    for (const p of plans) {
+      const item = el("div", "item plan-item" + (p.plan_id === state.planId ? " active" : ""));
+      const head = el("div", "head");
+      head.appendChild(el("strong", "", short(p.goal || p.plan_id, 70)));
+      const right = el("span", "row");
+      right.appendChild(el("span", "badge done", "rev " + (p.rev || 1)));
+      right.appendChild(el("span", "small muted", fmtTime(p.updated_at)));
+      head.appendChild(right);
+      item.appendChild(head);
+      if (p.summary) item.appendChild(el("div", "body small muted", short(p.summary, 220)));
+      const actions = el("div", "row");
+      actions.style.marginTop = "8px";
+      const open = el("button", "secondary small", p.plan_id === state.planId ? "Open (current)" : "Open");
+      open.type = "button";
+      open.onclick = () => setActivePlan(p.plan_id);
+      actions.appendChild(open);
+      const code = el("button", "small", "Start coding");
+      code.type = "button";
+      code.onclick = () => exportPlan(p.plan_id);
+      actions.appendChild(code);
+      if (p.url) {
+        const link = el("a", "small", "View file");
+        link.href = p.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        actions.appendChild(link);
+      }
+      item.appendChild(actions);
+      box.appendChild(item);
+    }
+  }
+
+  function renderPlan() {
+    els.planLabel.textContent = state.planId;
+    const logBox = els.planLog;
+    logBox.textContent = "";
+    const nodes = planNodeList();
+    if (!nodes.length) {
+      logBox.appendChild(el("div", "empty", "Describe your project idea or the next change. The architect plans with you. Talk or type."));
+    }
+    for (const n of nodes) {
+      const bubble = el("div", "bubble " + n.role);
+      bubble.appendChild(el("div", "", n.text));
+      const meta = el("div", "meta");
+      if (n.role === "user") {
+        meta.appendChild(badge(n.state || "queued"));
+        if (n.error) meta.appendChild(el("span", "", short(n.error, 80)));
+      } else {
+        if (!n.ok) meta.appendChild(el("span", "badge needs-approval", "unavailable"));
+        if (n.rev) meta.appendChild(el("span", "badge done", "rev " + n.rev));
+        if (n.model) meta.appendChild(el("span", "mono", short(n.model, 40)));
+      }
+      meta.appendChild(el("span", "", fmtTime(n.at)));
+      bubble.appendChild(meta);
+      logBox.appendChild(bubble);
+    }
+    logBox.scrollTop = logBox.scrollHeight;
+
+    const qbox = els.planQueue;
+    qbox.textContent = "";
+    const items = planQueueItems().slice().reverse();
+    if (!items.length) {
+      qbox.appendChild(el("div", "empty", "No plan messages queued."));
+    } else {
+      for (const item of items) qbox.appendChild(queueItemNode(item));
+    }
+    renderSavedPlans();
+    updateVoiceButtons();
+  }
+
+  function setActivePlan(planId) {
+    if (!planId) return;
+    state.planId = planId;
+    localStorage.setItem(STORE.planId, state.planId);
+    voice.waitingReply = false;
+    renderPlan();
+    toast("Plan: " + planId);
+  }
+
+  function startNewPlan() {
+    state.planId = newPlanId();
+    localStorage.setItem(STORE.planId, state.planId);
+    els.planInput.value = "";
+    voice.waitingReply = false;
+    renderPlan();
+    toast("New plan started.");
+    if (voice.live) startListening(true);
+  }
+
+  function exportPlan(planId) {
+    const pid = planId || state.planId;
+    const plan = savedPlans().find((p) => p.plan_id === pid);
+    if (!plan) {
+      toast("Send one plan message first so the plan is saved.");
+      log("Export skipped: plan " + pid + " is not saved yet.");
+      return;
+    }
+    const rev = plan.rev || 1;
+    const goal = short(plan.goal || "project plan", 120);
+    const message = ("TASK: Start coding plan " + pid + " (rev " + rev + "): " + goal).slice(0, 3800);
+    enqueue("project", message, { plan_id: pid, thread_id: pid });
+    log("Exported plan " + pid + " rev " + rev + " to Projects.");
+    toast("Plan queued for coding in Projects.");
+    speakNow("Starting coding for " + goal);
+  }
+
+  const voice = {
+    enabled: localStorage.getItem(STORE.voice) === "1",
+    live: localStorage.getItem(STORE.live) === "1",
+    listening: false,
+    speaking: false,
+    recognition: null,
+    waitingReply: false,
+    spokenReplies: new Set(),
+    seenBriefs: new Set(),
+    primed: false,
+  };
+  const speechQueue = [];
+
+  function speechSupported() {
+    return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined";
+  }
+
+  function sttSupported() {
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  function cleanForSpeech(text) {
+    return String(text || "")
+      .replace(/```[\s\S]*?```/g, " code block. ")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, " link ")
+      .replace(/[#>*_~\-]{1,}/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function setVoiceStatus(text) {
+    els.voiceStatus.textContent = text || "";
+  }
+
+  function updateVoiceButtons() {
+    if (!els.liveBtn) return;
+    els.liveBtn.classList.toggle("active", voice.live);
+    els.liveBtn.textContent = "Live talk: " + (voice.live ? "on" : "off");
+    els.voiceBtn.classList.toggle("active", voice.enabled);
+    els.voiceBtn.textContent = "Voice replies: " + (voice.enabled ? "on" : "off");
+    els.micBtn.classList.toggle("active", voice.listening);
+    els.micBtn.textContent = voice.listening ? "⏹ Stop" : "🎤 Talk";
+  }
+
+  function pumpSpeech() {
+    if (voice.speaking || !speechQueue.length) return;
+    const job = speechQueue.shift();
+    const clean = cleanForSpeech(job.text).slice(0, 700);
+    if (!voice.enabled || !speechSupported() || !clean) {
+      if (job.done) job.done();
+      return pumpSpeech();
+    }
+    try {
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = "en-IN";
+      u.rate = 1.02;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const pick = voices.find((v) => /en-IN/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+      if (pick) u.voice = pick;
+      voice.speaking = true;
+      const finish = () => {
+        if (!voice.speaking) return;
+        voice.speaking = false;
+        if (job.done) job.done();
+        pumpSpeech();
+      };
+      u.onend = finish;
+      u.onerror = finish;
+      window.speechSynthesis.speak(u);
+    } catch (_) {
+      voice.speaking = false;
+      if (job.done) job.done();
+      pumpSpeech();
+    }
+  }
+
+  function enqueueSpeech(text, done) {
+    speechQueue.push({ text: String(text || ""), done });
+    pumpSpeech();
+  }
+
+  function stopSpeech() {
+    speechQueue.length = 0;
+    voice.speaking = false;
+    if (speechSupported()) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function speakNow(text) {
+    stopSpeech();
+    enqueueSpeech(text);
+  }
+
+  function startListening(auto) {
+    if (!sttSupported()) {
+      setVoiceStatus("Voice input is not supported in this browser.");
+      toast("Voice input needs Chrome, Edge, or Android Chrome.");
+      return;
+    }
+    if (voice.listening) return;
+    if (!auto) voice.waitingReply = false;
+    if (voice.speaking) stopSpeech();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec;
+    try {
+      rec = new SR();
+    } catch (_) {
+      setVoiceStatus("Mic start failed.");
+      return;
+    }
+    rec.lang = "en-IN";
+    rec.continuous = !voice.live;
+    rec.interimResults = true;
+    let finalText = "";
+    voice.recognition = rec;
+    rec.onstart = () => {
+      voice.listening = true;
+      updateVoiceButtons();
+      setVoiceStatus(voice.live ? "Listening (live)..." : "Listening...");
+    };
+    rec.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const part = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += part + " ";
+        else interim += part;
+      }
+      const shown = (finalText + interim).trim();
+      els.planInput.value = shown;
+      if (interim) setVoiceStatus("Heard: " + short(interim, 48));
+    };
+    rec.onerror = (event) => {
+      const err = event && event.error ? event.error : "unknown";
+      if (err === "no-speech" || err === "aborted") return;
+      if (err === "not-allowed" || err === "service-not-allowed") {
+        toast("Microphone permission is blocked.");
+        voice.live = false;
+        localStorage.setItem(STORE.live, "0");
+      }
+      setVoiceStatus("Mic error: " + err);
+    };
+    rec.onend = () => {
+      voice.listening = false;
+      updateVoiceButtons();
+      const text = (finalText || els.planInput.value).trim();
+      if (voice.live && text) {
+        els.planInput.value = "";
+        sendPlanText(text);
+      } else if (text) {
+        setVoiceStatus("Ready to send.");
+      } else if (voice.live && !voice.waitingReply && !voice.speaking) {
+        setTimeout(() => {
+          if (voice.live && !voice.listening && !voice.waitingReply && !voice.speaking) startListening(true);
+        }, 500);
+      }
+    };
+    try {
+      rec.start();
+    } catch (_) {
+      voice.listening = false;
+      updateVoiceButtons();
+      setVoiceStatus("Mic start failed.");
+    }
+  }
+
+  function stopListening() {
+    if (voice.recognition && voice.listening) {
+      try { voice.recognition.stop(); } catch (_) {}
+    }
+  }
+
+  function sendPlanText(text) {
+    const t = String(text || "").trim();
+    if (!t) return;
+    voice.waitingReply = voice.live && voice.enabled;
+    enqueue("plan", t, { thread_id: state.planId, plan_id: state.planId });
+    if (voice.live && voice.enabled) setVoiceStatus("Thinking...");
+  }
+
+  function briefKey(b) {
+    return [b.kind || "", b.at || "", b.title || "", String(b.body || "").slice(0, 40)].join("|");
+  }
+
+  function announceStatus(data) {
+    const replies = Array.isArray(data.replies) ? data.replies : [];
+    const briefs = Array.isArray(data.briefs) ? data.briefs : [];
+    if (!voice.primed) {
+      for (const r of replies) if (r.client_msg_id) voice.spokenReplies.add(r.client_msg_id);
+      for (const b of briefs) voice.seenBriefs.add(briefKey(b));
+      voice.primed = true;
+      return;
+    }
+    for (const r of replies) {
+      if ((r.plan_id || "") !== state.planId) continue;
+      const key = r.client_msg_id || (r.at + "|" + String(r.message || "").slice(0, 24));
+      if (voice.spokenReplies.has(key)) continue;
+      voice.spokenReplies.add(key);
+      if (!voice.enabled || !speechSupported()) {
+        if (voice.live && voice.waitingReply) voice.waitingReply = false;
+        continue;
+      }
+      const resume = voice.live && voice.waitingReply && r.ok !== false;
+      enqueueSpeech(r.message, () => {
+        if (resume) {
+          voice.waitingReply = false;
+          if (voice.live && !voice.listening) startListening(true);
+        }
+      });
+    }
+    for (const b of briefs) {
+      const key = briefKey(b);
+      if (voice.seenBriefs.has(key)) continue;
+      voice.seenBriefs.add(key);
+      if (!(b.kind === "pipeline" || b.kind === "plan" || b.kind === "notice")) continue;
+      const title = String(b.title || "Update");
+      const body = String(b.body || "");
+      toast(title);
+      if (voice.enabled) enqueueSpeech(title + ". " + body);
+    }
+  }
+
   function renderAll() {
     renderActiveRun();
     renderCheckpoint();
     renderBriefs();
     renderQueue();
     renderChat();
+    renderPlan();
     els.saveSecret.textContent = getSecret() ? "Saved" : "Save";
   }
 
   // ---------------------------------------------------------------- tabs
 
   function selectTab(name) {
-    const showChat = name === "chat";
-    els.tabChat.classList.toggle("active", showChat);
-    els.tabProjects.classList.toggle("active", !showChat);
-    els.tabChat.setAttribute("aria-selected", String(showChat));
-    els.tabProjects.setAttribute("aria-selected", String(!showChat));
-    els.viewChat.classList.toggle("active", showChat);
-    els.viewProjects.classList.toggle("active", !showChat);
-    if (showChat) renderChat();
+    const tab = name === "chat" || name === "plan" ? name : "projects";
+    els.tabChat.classList.toggle("active", tab === "chat");
+    els.tabPlan.classList.toggle("active", tab === "plan");
+    els.tabProjects.classList.toggle("active", tab === "projects");
+    els.tabChat.setAttribute("aria-selected", String(tab === "chat"));
+    els.tabPlan.setAttribute("aria-selected", String(tab === "plan"));
+    els.tabProjects.setAttribute("aria-selected", String(tab === "projects"));
+    els.viewChat.classList.toggle("active", tab === "chat");
+    els.viewPlan.classList.toggle("active", tab === "plan");
+    els.viewProjects.classList.toggle("active", tab === "projects");
+    if (tab === "chat") renderChat();
+    if (tab === "plan") renderPlan();
+    if (tab !== "plan") {
+      stopListening();
+      if (voice.live) setVoiceStatus("Live talk pauses outside Plan.");
+    }
   }
 
   // ---------------------------------------------------------------- events
@@ -600,6 +1018,58 @@
 
   els.tabProjects.onclick = () => selectTab("projects");
   els.tabChat.onclick = () => selectTab("chat");
+  els.tabPlan.onclick = () => selectTab("plan");
+
+  els.sendPlan.onclick = () => {
+    const text = els.planInput.value.trim();
+    if (!text) return;
+    els.planInput.value = "";
+    sendPlanText(text);
+    if (!voice.live) voice.waitingReply = false;
+  };
+  els.planInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      els.sendPlan.click();
+    }
+  });
+  els.newPlan.onclick = startNewPlan;
+  els.exportPlan.onclick = () => exportPlan(state.planId);
+  els.micBtn.onclick = () => {
+    if (voice.listening) stopListening();
+    else startListening(false);
+  };
+  els.liveBtn.onclick = () => {
+    voice.live = !voice.live;
+    localStorage.setItem(STORE.live, voice.live ? "1" : "0");
+    if (voice.live) {
+      if (!voice.enabled) {
+        voice.enabled = true;
+        localStorage.setItem(STORE.voice, "1");
+      }
+      if (!speechSupported()) toast("Speech output is not supported in this browser.");
+      if (!voice.listening && !voice.waitingReply) startListening(true);
+      setVoiceStatus("Live talk on. Speak now.");
+    } else {
+      stopListening();
+      voice.waitingReply = false;
+      setVoiceStatus("");
+    }
+    updateVoiceButtons();
+  };
+  els.voiceBtn.onclick = () => {
+    voice.enabled = !voice.enabled;
+    localStorage.setItem(STORE.voice, voice.enabled ? "1" : "0");
+    if (!voice.enabled) {
+      voice.live = false;
+      localStorage.setItem(STORE.live, "0");
+      stopListening();
+      voice.waitingReply = false;
+      stopSpeech();
+      setVoiceStatus("");
+    }
+    updateVoiceButtons();
+  };
 
   function urlBase64ToUint8Array(base64String) {
     const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -671,7 +1141,24 @@
     }, delay);
   }
 
+  function applyHashRoute() {
+    const hash = (location.hash || "").replace(/^#/, "");
+    if (hash.startsWith("plan-")) {
+      const id = hash.slice(0, 60);
+      if (/^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$/.test(id)) {
+        state.planId = id;
+        localStorage.setItem(STORE.planId, id);
+      }
+      selectTab("plan");
+    } else if (hash.startsWith("chat")) {
+      selectTab("chat");
+    }
+  }
+
   renderAll();
+  updateVoiceButtons();
+  applyHashRoute();
+  window.addEventListener("hashchange", applyHashRoute);
   wakeRelay();
   schedulePoll();
   document.addEventListener("visibilitychange", () => {

@@ -26,11 +26,11 @@ on:
         type: string
         default: ""
       mode:
-        description: "project (checkpointed loop) or chat (single quick answer)"
+        description: "project (checkpointed loop), chat (single quick answer), or plan (plan chat)"
         type: choice
         required: true
         default: project
-        options: [project, chat]
+        options: [project, chat, plan]
       thread_id:
         description: "Chat thread id (mode=chat only)"
         type: string
@@ -58,8 +58,8 @@ env:
 
 jobs:
   prepare:
-    # Project mode only. Chat runs in its own single job for speed.
-    if: ${{ github.event.client_payload.mode != 'chat' && inputs.mode != 'chat' }}
+    # Project mode only. Chat and plan run in their own single jobs for speed.
+    if: ${{ github.event.client_payload.mode != 'chat' && inputs.mode != 'chat' && github.event.client_payload.mode != 'plan' && inputs.mode != 'plan' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -71,6 +71,7 @@ jobs:
       command: ${{ steps.request.outputs.command }}
       thread_id: ${{ steps.request.outputs.thread_id }}
       client_msg_id: ${{ steps.request.outputs.client_msg_id }}
+      plan_id: ${{ steps.request.outputs.plan_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,14 +89,15 @@ jobs:
           IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
+          IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
           IN_TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
         run: |
           python - <<'PY'
           import os, re, sys
 
           mode = (os.environ.get("IN_MODE") or "project").strip().lower()
-          if mode not in ("project", "chat"):
-              print(f"error: mode '{mode}' is not in the allowlist (project, chat)")
+          if mode not in ("project", "chat", "plan"):
+              print(f"error: mode '{mode}' is not in the allowlist (project, chat, plan)")
               sys.exit(1)
 
           command = (os.environ.get("IN_COMMAND") or os.environ.get("IN_MESSAGE") or "").strip()
@@ -111,6 +113,9 @@ jobs:
           client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
               client_id = ""
+          plan_id = (os.environ.get("IN_PLAN_ID") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", plan_id):
+              plan_id = ""
 
           if not command and not os.environ.get("IN_TASK_ID"):
               print("error: command or task_id is required")
@@ -121,6 +126,7 @@ jobs:
               fh.write(f"command={command.replace(chr(10), ' ')}\n")
               fh.write(f"thread_id={thread}\n")
               fh.write(f"client_msg_id={client_id}\n")
+              fh.write(f"plan_id={plan_id}\n")
           print(f"mode={mode} thread={thread or '-'} command_chars={len(command)}")
           PY
 
@@ -156,9 +162,42 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CMD: ${{ steps.request.outputs.command }}
+          PLAN_ID: ${{ steps.request.outputs.plan_id }}
           TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
         run: |
           mkdir -p checkpoint
+          # Exported plan tasks carry the saved plan text as reference.
+          if [ -n "$PLAN_ID" ]; then
+            python - "$PLAN_ID" > plan_context.txt <<'PY'
+          import base64, json, os, sys, urllib.request
+
+          plan_id = sys.argv[1]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GITHUB_TOKEN"]
+          url = f"https://api.github.com/repos/{repo}/contents/plans/{plan_id}.md?ref=main"
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "ai-factory-pipeline",
+              },
+          )
+          text = ""
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.load(resp)
+              text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+          except Exception as exc:
+              print(f"warn: plan {plan_id} load failed: {type(exc).__name__}", file=sys.stderr)
+          if text.strip():
+              print(f"Plan reference ({plan_id}):\n\n{text.strip()[:8000]}")
+          PY
+            if [ -s plan_context.txt ]; then
+              CMD="$CMD"$'\n\n'"$(cat plan_context.txt)"
+            fi
+          fi
           python -m orchestrator.handoff prepare --command "$CMD" --task-id "$TASK_ID" \
             --file "$CHECKPOINT_FILE" --github-output
 
@@ -223,6 +262,62 @@ jobs:
           )
           PY
 
+  plan:
+    # Single fast job: plan chat with the Architect, saved to plans/<plan_id>.md.
+    if: ${{ github.event.client_payload.mode == 'plan' || inputs.mode == 'plan' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # plan files under plans/ and plans/index.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Plan chat turn (single step, no chaining)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          IN_MESSAGE: ${{ github.event.client_payload.message || '' }}
+          IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
+          IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
+          IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
+          IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY_BACKUP: ${{ secrets.GROQ_API_KEY_BACKUP }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_BACKUP: ${{ secrets.GEMINI_API_KEY_BACKUP }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, re, sys
+
+          sys.path.insert(0, ".")
+          import orchestrator.plan
+
+          message = (os.environ.get("IN_MESSAGE") or os.environ.get("IN_COMMAND") or "").strip()
+          if message[:5].upper() == "PLAN:":
+              message = message[5:].strip()
+          if not message:
+              print("error: message is required")
+              sys.exit(1)
+          if len(message) > 4000:
+              print("error: message is longer than 4000 characters")
+              sys.exit(1)
+          plan_id = (os.environ.get("IN_PLAN_ID") or os.environ.get("IN_THREAD") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", plan_id):
+              plan_id = "default-plan"
+          client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
+              client_id = ""
+          sys.exit(
+              orchestrator.plan.main(
+                  ["--message", message, "--plan-id", plan_id, "--client-msg-id", client_id, "--github-output"]
+              )
+          )
+          PY
+
   architect:
     needs: prepare
     if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'project' && needs.prepare.outputs.done != 'true'
@@ -267,6 +362,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: plan
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
@@ -331,6 +428,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: execute
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
           PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -396,6 +495,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: review
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -51,20 +51,36 @@ def _post_json(url: str, headers: dict, body: dict, timeout: int = REQUEST_TIMEO
     return json.loads(raw) if raw else {}
 
 
-def _ask_gemini(key: str, model: str, message: str) -> str:
+def _ask_gemini(
+    key: str,
+    model: str,
+    message: str,
+    system: str | None = None,
+    max_tokens: int | None = None,
+    timeout: int = REQUEST_TIMEOUT_SECONDS,
+) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
     body = {
-        "systemInstruction": {"parts": [{"text": CHAT_SYSTEM}]},
+        "systemInstruction": {"parts": [{"text": system or CHAT_SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": message}]}],
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": MAX_OUTPUT_TOKENS},
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": max_tokens or MAX_OUTPUT_TOKENS},
     }
-    data = _post_json(url, {"Content-Type": "application/json"}, body)
+    data = _post_json(url, {"Content-Type": "application/json"}, body, timeout=timeout)
     candidate = (data.get("candidates") or [{}])[0] or {}
     parts = ((candidate.get("content") or {}).get("parts")) or []
     return "".join(str(p.get("text") or "") for p in parts).strip()
 
 
-def _ask_openai_compat(url: str, key: str, model: str, message: str, extra: dict | None = None) -> str:
+def _ask_openai_compat(
+    url: str,
+    key: str,
+    model: str,
+    message: str,
+    extra: dict | None = None,
+    system: str | None = None,
+    max_tokens: int | None = None,
+    timeout: int = REQUEST_TIMEOUT_SECONDS,
+) -> str:
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {key}",
@@ -75,18 +91,23 @@ def _ask_openai_compat(url: str, key: str, model: str, message: str, extra: dict
     body = {
         "model": model,
         "messages": [
-            {"role": "system", "content": CHAT_SYSTEM},
+            {"role": "system", "content": system or CHAT_SYSTEM},
             {"role": "user", "content": message},
         ],
         "temperature": 0.3,
-        "max_tokens": MAX_OUTPUT_TOKENS,
+        "max_tokens": max_tokens or MAX_OUTPUT_TOKENS,
     }
-    data = _post_json(url, headers, body)
+    data = _post_json(url, headers, body, timeout=timeout)
     choice = (data.get("choices") or [{}])[0] or {}
     return str((choice.get("message") or {}).get("content") or "").strip()
 
 
-def answer(message: str, thread_id: str) -> dict:
+def ask(
+    message: str,
+    system: str | None = None,
+    max_tokens: int | None = None,
+    timeout: int = REQUEST_TIMEOUT_SECONDS,
+) -> dict:
     """Ask the first working provider once. Returns {ok, text, model_id, error}."""
     errors: list[str] = []
     for env_name, label, kind, model in PROVIDERS:
@@ -95,10 +116,16 @@ def answer(message: str, thread_id: str) -> dict:
             continue
         try:
             if kind == "gemini":
-                text = _ask_gemini(key, model, message)
+                text = _ask_gemini(key, model, message, system=system, max_tokens=max_tokens, timeout=timeout)
             elif kind == "groq":
                 text = _ask_openai_compat(
-                    "https://api.groq.com/openai/v1/chat/completions", key, model, message
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    key,
+                    model,
+                    message,
+                    system=system,
+                    max_tokens=max_tokens,
+                    timeout=timeout,
                 )
             else:
                 text = _ask_openai_compat(
@@ -107,6 +134,9 @@ def answer(message: str, thread_id: str) -> dict:
                     model,
                     message,
                     extra={"HTTP-Referer": "https://ai-factory-pwa.onrender.com"},
+                    system=system,
+                    max_tokens=max_tokens,
+                    timeout=timeout,
                 )
         except Exception as exc:  # noqa: BLE001 - try the next fast provider
             errors.append(f"{env_name}:{type(exc).__name__}")
@@ -120,6 +150,11 @@ def answer(message: str, thread_id: str) -> dict:
         "model_id": "",
         "error": "; ".join(errors)[:300] or "no provider key configured",
     }
+
+
+def answer(message: str, thread_id: str) -> dict:
+    """Backward-compatible wrapper around ask()."""
+    return ask(message)
 
 
 def _post_reply(relay_url: str, secret: str, payload: dict) -> tuple[bool, str]:

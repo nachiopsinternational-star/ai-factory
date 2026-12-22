@@ -53,8 +53,8 @@ PUSH_SUB_JSON = os.environ.get("PUSH_SUB_JSON", "")
 
 # Strict allowlists. Anything not listed here is rejected.
 ALLOWED_EVENT_TYPES = frozenset({"agent_command"})
-ALLOWED_ACTIONS = frozenset({"project", "chat"})
-ALLOWED_MODES = frozenset({"project", "chat"})
+ALLOWED_ACTIONS = frozenset({"project", "chat", "plan"})
+ALLOWED_MODES = frozenset({"project", "chat", "plan"})
 
 COMMAND_EVENT_TYPE = "agent_command"
 PIPELINE_WORKFLOW = "pipeline.yml"
@@ -85,14 +85,23 @@ class CommandRequest(BaseModel):
     thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
+    plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
 
     @field_validator("mode")
     @classmethod
     def _mode(cls, value: str) -> str:
         mode = (value or "").strip().lower()
         if mode not in ALLOWED_MODES:
-            raise ValueError("mode must be 'project' or 'chat'")
+            raise ValueError("mode must be 'project', 'chat', or 'plan'")
         return mode
+
+    @field_validator("plan_id")
+    @classmethod
+    def _plan_id(cls, value: str) -> str:
+        plan_id = (value or "").strip()
+        if plan_id and not THREAD_ID_RE.match(plan_id):
+            raise ValueError("plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
+        return plan_id
 
     @field_validator("thread_id")
     @classmethod
@@ -138,6 +147,10 @@ class ReplyPayload(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     model_id: str = Field(default="", max_length=120)
     ok: bool = True
+    kind: str = Field(default="chat", max_length=20)
+    plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    goal: str = Field(default="", max_length=300)
+    plan_rev: int = Field(default=0, ge=0)
 
 
 # In-memory state. Render runs one small process; a restart loses only the
@@ -185,6 +198,7 @@ def normalize_command(raw: dict) -> dict:
         raise HTTPException(status_code=422, detail=f"{loc}: {first.get('msg', 'invalid')}") from None
 
     message = req.message
+    plan_id = req.plan_id
     if req.mode == "project":
         if not re.match(r"^(TASK:|TASK\s)", message, re.I):
             message = f"TASK: {message}"
@@ -192,9 +206,18 @@ def normalize_command(raw: dict) -> dict:
         # Same derivation as orchestrator.handoff._derive_task_id, so the
         # workflow concurrency group and checkpoint use one stable id.
         task_id = "t-" + hashlib.sha1(command.encode("utf-8")).hexdigest()[:10]
+    elif req.mode == "plan":
+        if message.upper().startswith("PLAN:"):
+            message = message[5:].strip()
+        if not message:
+            raise HTTPException(status_code=422, detail="message: must not be empty")
+        command = message
+        task_id = ""
+        plan_id = plan_id or req.thread_id
     else:
         command = message if message.upper().startswith("CHAT:") else f"CHAT: {message}"
         task_id = ""
+        plan_id = ""
     return {
         "mode": req.mode,
         "action": req.mode,
@@ -203,6 +226,7 @@ def normalize_command(raw: dict) -> dict:
         "command": command,
         "task_id": task_id,
         "client_msg_id": req.client_msg_id,
+        "plan_id": plan_id,
     }
 
 
@@ -307,8 +331,12 @@ async def send_command(
     }
     if item["task_id"]:
         client_payload["task_id"] = item["task_id"]
+    elif item["mode"] == "plan":
+        client_payload["concurrency_key"] = f"plan-{item['thread_id']}"
     else:
         client_payload["concurrency_key"] = f"chat-{item['thread_id']}"
+    if item.get("plan_id"):
+        client_payload["plan_id"] = item["plan_id"]
 
     url = f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches"
     body = {"event_type": event_type, "client_payload": client_payload}
@@ -324,6 +352,7 @@ async def send_command(
         "action": action,
         "thread_id": item["thread_id"],
         "task_id": item["task_id"],
+        "plan_id": item.get("plan_id", ""),
         "client_msg_id": client_msg_id,
         "at": _now_iso(),
     }
@@ -385,20 +414,34 @@ async def reply(
     verify_auth(authorization)
     if not THREAD_ID_RE.match(payload.thread_id):
         raise HTTPException(status_code=422, detail="thread_id is not valid")
+    plan_id = payload.plan_id.strip()
+    if plan_id and not THREAD_ID_RE.match(plan_id):
+        raise HTTPException(status_code=422, detail="plan_id is not valid")
+    kind = payload.kind if payload.kind in ("chat", "plan") else "chat"
+    if kind == "plan" and not plan_id:
+        plan_id = payload.thread_id
     item = {
         "thread_id": payload.thread_id,
         "client_msg_id": payload.client_msg_id,
         "message": payload.message[:4000],
         "model_id": payload.model_id[:120],
         "ok": bool(payload.ok),
+        "kind": kind,
+        "plan_id": plan_id,
+        "goal": payload.goal[:300],
+        "plan_rev": int(payload.plan_rev or 0),
         "at": _now_iso(),
     }
     async with _LOCK:
         _STATUS_CACHE["at"] = 0.0
         _remember("replies", item, REPLY_MAX_ITEMS)
-    title = "Chat reply" if payload.ok else "Chat unavailable"
+    if kind == "plan":
+        title = "Plan update" if payload.ok else "Plan unavailable"
+        url = f"./#plan-{plan_id or payload.thread_id}"
+    else:
+        title = "Chat reply" if payload.ok else "Chat unavailable"
+        url = f"./#chat-{payload.thread_id}"
     push_body = payload.message[:800]
-    url = f"./#chat-{payload.thread_id}"
     sent, error = _send_push(title, push_body, url) if _push_enabled() else (False, "push not configured")
     return {"stored": True, "sent": sent, "push_error": error or None, "at": item["at"]}
 
@@ -433,6 +476,17 @@ def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str =
         "remaining_steps": len(remaining),
         "completed_steps": len(completed),
         "summary": str(cp.get("summary") or "")[:600],
+        "subagents": [
+            {
+                "name": str(s.get("name") or "")[:40],
+                "task": str(s.get("task") or "")[:200],
+                "status": str(s.get("status") or "")[:20],
+                "done": int(s.get("done") or 0),
+                "total": int(s.get("total") or 0),
+            }
+            for s in (cp.get("subagents") or [])[:8]
+            if isinstance(s, dict)
+        ],
         "test_passed": (cp.get("test_status") or {}).get("passed"),
         "last_failure": cp.get("last_failure"),
         "updated_at": cp.get("updated_at") or updated_at or "",
@@ -443,13 +497,41 @@ async def _collect_status() -> dict:
     errors: list[str] = []
     runs: list[dict] = []
     checkpoints: list[dict] = []
-    # One client = one TLS connection reused; the two reads run in parallel.
+    plans: list[dict] = []
+    # One client = one TLS connection reused; all reads run in parallel.
     async with httpx.AsyncClient(timeout=15) as client:
-        runs_res, br_res = await asyncio.gather(
+        runs_res, br_res, plans_res = await asyncio.gather(
             _github_get(f"/repos/{GITHUB_REPO}/actions/runs?per_page=12", client=client),
             _github_get(f"/repos/{GITHUB_REPO}/branches?per_page=100", client=client),
+            _github_get(f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref=main", allow_404=True, client=client),
             return_exceptions=True,
         )
+    if isinstance(plans_res, BaseException):
+        errors.append("plans unavailable")
+    elif isinstance(plans_res, dict) and "content" in plans_res:
+        try:
+            raw_index = base64.b64decode(plans_res["content"]).decode("utf-8")
+            parsed_plans = json.loads(raw_index)
+            if isinstance(parsed_plans, list):
+                for entry in parsed_plans[:20]:
+                    if not isinstance(entry, dict):
+                        continue
+                    pid = str(entry.get("plan_id") or "")
+                    if not THREAD_ID_RE.match(pid):
+                        continue
+                    plans.append(
+                        {
+                            "plan_id": pid,
+                            "goal": str(entry.get("goal") or "")[:200],
+                            "rev": int(entry.get("rev") or 0),
+                            "updated_at": str(entry.get("updated_at") or ""),
+                            "summary": str(entry.get("summary") or "")[:500],
+                            "url": str(entry.get("url") or "")[:300],
+                            "thread_id": pid,
+                        }
+                    )
+        except Exception:  # noqa: BLE001 - bad index must not break status
+            errors.append("plans index unreadable")
     if isinstance(runs_res, BaseException):
         detail = getattr(runs_res, "detail", None)
         errors.append(str(detail) if detail else "workflow runs unavailable")
@@ -529,6 +611,7 @@ async def _collect_status() -> dict:
         "gated_checkpoint": gated_cp,
         "runs": runs[:12],
         "checkpoints": checkpoints[:6],
+        "plans": plans[:20],
         "briefs": briefs[:12],
         "replies": list(_REPLIES)[:25],
         "dispatches": list(_DISPATCHES)[:20],

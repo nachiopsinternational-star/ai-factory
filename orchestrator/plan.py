@@ -1,0 +1,400 @@
+"""Plan chat: the Architect plans a project with the user, turns by turn.
+
+Single fast job, standard library only (same provider HTTP path as chat).
+Each plan is saved as markdown at plans/<plan_id>.md on main, with a small
+plans/index.json entry so the relay /status endpoint and PWA can list plans
+and export any plan into a project task ("start coding").
+
+The plan chat can be used at the start of a new project and in the middle of
+an existing project. The user keeps talking; each turn updates the plan doc.
+The exported project task receives the plan text, and the pipeline carries on
+from there.
+
+CLI:
+  python -m orchestrator.plan --message "..." --plan-id plan-abc123 \
+      --client-msg-id c-xyz [--github-output]
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+from orchestrator import chat
+
+PLAN_START = "<!-- PLAN:START -->"
+PLAN_END = "<!-- PLAN:END -->"
+PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
+MAX_CONVERSATION_CHARS = 5000
+MAX_PLAN_CHARS = 8000
+PLAN_MAX_OUTPUT_TOKENS = 900
+PLAN_TIMEOUT_SECONDS = 25
+INDEX_MAX_PLANS = 30
+
+PLAN_SYSTEM = """You are the Architect in plan chat for an autonomous software factory.
+You plan a software project with the user, turn by turn. Help them shape features
+and improvements, ask at most one short clarifying question when needed, and keep
+the plan concrete and small enough to build in steps.
+Keep your conversational reply short (at most 140 words unless the user asks for detail).
+Also keep the complete updated plan as markdown between these exact markers on separate lines:
+<!-- PLAN:START -->
+## Goal
+...
+## Features / Changes
+- ...
+## Subagents (optional)
+- name: specific task
+## Notes
+...
+<!-- PLAN:END -->
+Always output the full updated plan between the markers (carry over unchanged parts).
+The user may be talking by voice, so write plain words in the reply and do not use
+long code in the reply. Never ask for or reveal secrets, tokens, or API keys.
+Reply with plain text only."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------- GitHub files
+
+
+def _gh_request(method: str, url: str, body: dict | None = None, timeout: int = 20):
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ai-factory-plan",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    return json.loads(raw) if raw else None
+
+
+def _get_repo_file(repo: str, path: str) -> tuple[str | None, str | None]:
+    """Return (text, sha) for a file on main, or (None, None) if missing."""
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return None, None
+    url = f"https://api.github.com/repos/{repo}/contents/{path}?ref=main"
+    try:
+        data = _gh_request("GET", url)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None, None
+        raise
+    if not isinstance(data, dict) or "content" not in data:
+        return None, None
+    text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+    return text, data.get("sha")
+
+
+def _put_repo_file(repo: str, path: str, text: str, message: str, sha: str | None = None) -> bool:
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return False
+    url = f"https://api.github.com/repos/{repo}/contents/{path}"
+    body: dict = {
+        "message": message,
+        "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
+        "branch": "main",
+    }
+    if sha:
+        body["sha"] = sha
+    try:
+        _gh_request("PUT", url, body)
+        return True
+    except Exception as exc:  # noqa: BLE001 - a save failure must not lose the reply
+        print(f"warn: save {path} failed: {type(exc).__name__}", file=sys.stderr)
+        return False
+
+
+# ---------------------------------------------------------------- plan document
+
+
+def parse_doc(text: str | None) -> dict:
+    """Parse an existing plan doc into {rev, goal, plan, conversation}."""
+    out = {"rev": 0, "goal": "", "plan": "", "conversation": ""}
+    if not text:
+        return out
+    rev = re.search(r"^- Revision:\s*(\d+)", text, re.M)
+    if rev:
+        out["rev"] = int(rev.group(1))
+    goal = re.search(r"^- Goal:\s*(.+)$", text, re.M)
+    if goal:
+        out["goal"] = goal.group(1).strip()
+    start = text.find(PLAN_START)
+    end = text.find(PLAN_END)
+    if start != -1 and end > start:
+        out["plan"] = text[start + len(PLAN_START) : end].strip()
+    marker = "## Conversation"
+    pos = text.find(marker)
+    if pos != -1:
+        out["conversation"] = text[pos + len(marker) :].strip()
+    return out
+
+
+def split_response(text: str, prior_plan: str, fallback_goal: str) -> tuple[str, str]:
+    """Return (reply_text, plan_markdown) from one model response."""
+    raw = (text or "").strip()
+    start = raw.find(PLAN_START)
+    end = raw.find(PLAN_END)
+    if start != -1 and end > start:
+        plan = raw[start + len(PLAN_START) : end].strip()
+        reply = (raw[:start] + raw[end + len(PLAN_END) :]).strip()
+        if not reply:
+            reply = "Plan updated. Tell me what to change next, or press Start coding."
+        return reply[:2000], (plan or prior_plan)[:MAX_PLAN_CHARS]
+    plan = prior_plan.strip()
+    if not plan:
+        plan = f"## Goal\n{fallback_goal}\n\n## Notes\n{raw[:1200]}"
+    return raw[:2000], plan[:MAX_PLAN_CHARS]
+
+
+def derive_goal(plan: str, fallback: str) -> str:
+    text = plan or ""
+    match = re.search(r"^#{1,4}\s*Goal\s*\n+(.+)$", text, re.M)
+    if match:
+        return " ".join(match.group(1).split())[:200]
+    match = re.search(r"^-\s*Goal:\s*(.+)$", text, re.M)
+    if match:
+        return " ".join(match.group(1).split())[:200]
+    for line in text.splitlines():
+        clean = line.strip().lstrip("#-* ").strip()
+        if clean and not clean.lower().startswith(("plan", "features", "subagents", "notes")):
+            return clean[:200]
+    return " ".join((fallback or "Untitled plan").split())[:200]
+
+
+def render_doc(plan_id: str, rev: int, updated_at: str, goal: str, plan: str, conversation: str) -> str:
+    conv = conversation.strip()
+    if len(conv) > MAX_CONVERSATION_CHARS:
+        conv = "...\n" + conv[-MAX_CONVERSATION_CHARS:]
+    return (
+        f"# Plan {plan_id}\n\n"
+        f"- Revision: {rev}\n"
+        f"- Updated: {updated_at}\n"
+        f"- Goal: {goal}\n\n"
+        "## Plan\n\n"
+        f"{PLAN_START}\n{plan.strip()}\n{PLAN_END}\n\n"
+        "## Conversation\n\n"
+        f"{conv}\n"
+    )
+
+
+def build_prompt(plan_id: str, goal: str, plan: str, conversation: str, message: str) -> str:
+    recent = conversation[-MAX_CONVERSATION_CHARS:] if conversation else "(none)"
+    return (
+        f"Plan id: {plan_id}\n"
+        f"Goal: {goal or '(not set yet)'}\n\n"
+        f"Current plan markdown:\n{plan or '(empty)'}\n\n"
+        f"Recent conversation:\n{recent}\n\n"
+        f"User's new message:\n{message}\n\n"
+        "Reply to the user and output the complete updated plan between the "
+        f"{PLAN_START} and {PLAN_END} markers now."
+    )
+
+
+def _post_reply(relay_url: str, secret: str, payload: dict) -> tuple[bool, str]:
+    url = relay_url.rstrip("/") + "/reply"
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {secret}",
+            "User-Agent": "ai-factory-plan",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return resp.status in (200, 201), raw[:200]
+    except urllib.error.HTTPError as exc:
+        return False, f"HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return False, str(exc)[:160]
+
+
+def _update_index(repo: str, entry: dict) -> bool:
+    text, sha = _get_repo_file(repo, "plans/index.json")
+    items: list = []
+    if text:
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict) and isinstance(parsed.get("plans"), list):
+                items = parsed["plans"]
+        except json.JSONDecodeError:
+            items = []
+    items = [it for it in items if isinstance(it, dict) and it.get("plan_id") != entry.get("plan_id")]
+    items.insert(0, entry)
+    items = sorted(items, key=lambda it: str(it.get("updated_at") or ""), reverse=True)[:INDEX_MAX_PLANS]
+    return _put_repo_file(
+        repo,
+        "plans/index.json",
+        json.dumps(items, indent=2),
+        f"chore: update plan index ({entry.get('plan_id')})",
+        sha=sha,
+    )
+
+
+def run_turn(plan_id: str, message: str, repo: str) -> dict:
+    """Run one plan chat turn: load doc, call provider, save doc, return result."""
+    doc_text, doc_sha = _get_repo_file(repo, f"plans/{plan_id}.md")
+    doc = parse_doc(doc_text)
+    prompt = build_prompt(plan_id, doc["goal"], doc["plan"], doc["conversation"], message)
+
+    result = chat.ask(
+        prompt,
+        system=PLAN_SYSTEM,
+        max_tokens=PLAN_MAX_OUTPUT_TOKENS,
+        timeout=PLAN_TIMEOUT_SECONDS,
+    )
+    if not result.get("ok"):
+        return {
+            "ok": False,
+            "reply": result.get("text", ""),
+            "model_id": "",
+            "error": result.get("error", ""),
+            "plan_id": plan_id,
+            "rev": doc["rev"],
+            "goal": doc["goal"],
+            "saved": False,
+        }
+
+    reply, plan = split_response(result.get("text", ""), doc["plan"], message[:200])
+    goal = derive_goal(plan, doc["goal"] or message)
+    rev = doc["rev"] + 1
+    stamp = _now()
+    turn = f"### User\n{message[:1500]}\n\n### Architect\n{reply[:1500]}\n"
+    conversation = (doc["conversation"] + "\n\n" + turn).strip()
+    doc_md = render_doc(plan_id, rev, stamp, goal, plan, conversation)
+    saved = _put_repo_file(
+        repo,
+        f"plans/{plan_id}.md",
+        doc_md,
+        f"chore: update plan {plan_id} rev {rev}",
+        sha=doc_sha,
+    )
+    if saved:
+        summary = " ".join(plan.replace(PLAN_START, "").replace(PLAN_END, "").split())[:500]
+        _update_index(
+            repo,
+            {
+                "plan_id": plan_id,
+                "goal": goal,
+                "rev": rev,
+                "updated_at": stamp,
+                "summary": summary,
+                "url": f"https://github.com/{repo}/blob/main/plans/{plan_id}.md",
+                "thread_id": plan_id,
+            },
+        )
+    model = str(result.get("model_id") or "")
+    return {
+        "ok": True,
+        "reply": reply,
+        "model_id": ("plan-" + model[5:]) if model.startswith("chat-") else model,
+        "error": "",
+        "plan_id": plan_id,
+        "rev": rev,
+        "goal": goal,
+        "saved": saved,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m orchestrator.plan")
+    parser.add_argument("--message", required=True)
+    parser.add_argument("--plan-id", required=True)
+    parser.add_argument("--client-msg-id", default="")
+    parser.add_argument("--github-output", action="store_true")
+    args = parser.parse_args(argv)
+
+    plan_id = args.plan_id.strip()
+    if not PLAN_ID_RE.match(plan_id):
+        print("error: plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}", file=sys.stderr)
+        return 1
+    message = args.message.strip()
+    if not message:
+        print("error: message is required", file=sys.stderr)
+        return 1
+
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    result = run_turn(plan_id, message, repo)
+
+    payload = {
+        "thread_id": plan_id,
+        "client_msg_id": args.client_msg_id or "plan-unknown",
+        "message": result["reply"][:4000],
+        "model_id": result["model_id"],
+        "ok": bool(result["ok"]),
+        "kind": "plan",
+        "plan_id": plan_id,
+        "goal": result.get("goal", ""),
+        "plan_rev": int(result.get("rev") or 0),
+    }
+    relay_url = os.environ.get("RELAY_URL", "").strip()
+    relay_secret = os.environ.get("RELAY_SECRET", "").strip()
+    delivered = False
+    delivery_note = ""
+    if relay_url and relay_secret:
+        delivered, delivery_note = _post_reply(relay_url, relay_secret, payload)
+    else:
+        delivery_note = "RELAY_URL or RELAY_SECRET not set; reply not posted"
+
+    summary = {
+        "ok": result["ok"],
+        "plan_id": plan_id,
+        "rev": result.get("rev", 0),
+        "goal": result.get("goal", ""),
+        "saved": result.get("saved", False),
+        "model_id": result["model_id"],
+        "chars": len(result["reply"]),
+        "delivered": delivered,
+        "note": delivery_note,
+    }
+    print(json.dumps(summary))
+
+    step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if step_summary:
+        try:
+            with open(step_summary, "a", encoding="utf-8") as fh:
+                fh.write("### Plan chat\n\n")
+                fh.write(f"- Plan: `{plan_id}` rev `{result.get('rev', 0)}`\n")
+                fh.write(f"- Goal: {result.get('goal', '')}\n")
+                fh.write(f"- Saved: `{result.get('saved', False)}`\n")
+                fh.write(f"- Delivered to relay: `{delivered}`\n\n")
+                fh.write(result["reply"] + "\n")
+        except OSError:
+            pass
+    target = os.environ.get("GITHUB_OUTPUT")
+    if args.github_output and target:
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(f"ok={'true' if result['ok'] else 'false'}\n")
+            fh.write(f"saved={'true' if result.get('saved') else 'false'}\n")
+            fh.write(f"delivered={'true' if delivered else 'false'}\n")
+    if not result["ok"] and result.get("error"):
+        print(f"plan note: {result['error']}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

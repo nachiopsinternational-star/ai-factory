@@ -61,6 +61,9 @@
     button:active { transform: translateY(1px) scale(.99); }
     button.secondary { background: var(--chip); color: var(--text); border: 1px solid var(--line); box-shadow: none; }
     button.secondary:hover { background: rgba(30,41,59,.9); border-color: var(--accent); }
+    button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent; }
+    button.mic.active { background: linear-gradient(135deg, #ef4444, #f97316); }
+    .plan-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(99,102,241,.45); }
     button:disabled { opacity: .45; cursor: not-allowed; filter: none; box-shadow: none; }
     .tabs { display: flex; gap: 6px; margin: 16px 0 0; padding: 0 18px; border-bottom: 1px solid var(--line); }
     .tab { background: transparent; color: var(--muted); border-radius: 12px 12px 0 0; padding: 12px 20px; font-weight: 600; transition: color .2s, background .2s; position: relative; }
@@ -134,6 +137,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab active" id="tabProjects" role="tab" aria-selected="true">Projects</button>
     <button class="tab" id="tabChat" role="tab" aria-selected="false">Chat</button>
+    <button class="tab" id="tabPlan" role="tab" aria-selected="false">Plan</button>
   </nav>
 
   <main>
@@ -197,6 +201,42 @@
         <div id="chatQueue" class="list"><div class="empty">No chat messages queued.</div></div>
       </div>
     </section>
+
+    <section id="viewPlan" class="view" role="tabpanel">
+      <div class="card">
+        <div class="row between" style="margin-bottom:10px">
+          <h2 style="margin:0">Plan chat</h2>
+          <span class="small muted">Plan: <span id="planLabel" class="mono"></span></span>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <button id="newPlan" class="secondary small" type="button">New plan</button>
+          <button id="exportPlan" class="small" type="button">Start coding this plan</button>
+          <span id="voiceStatus" class="small muted"></span>
+        </div>
+        <div id="planLog" class="chat"><div class="empty">Describe your project idea or the next change. The architect plans with you. Talk or type.</div></div>
+      </div>
+      <div class="card">
+        <div class="composer">
+          <textarea id="planInput" placeholder="Describe the project or the next change..."></textarea>
+          <div class="actions">
+            <div class="row">
+              <button id="micBtn" class="secondary mic" type="button">🎤 Talk</button>
+              <button id="liveBtn" class="secondary small" type="button">Live talk: off</button>
+              <button id="voiceBtn" class="secondary small" type="button">Voice replies: off</button>
+            </div>
+            <button id="sendPlan" type="button">Send plan</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Saved plans</h2>
+        <div id="planList" class="list"><div class="empty">No saved plans yet. Send a plan message to save it.</div></div>
+      </div>
+      <div class="card">
+        <h2>Plan queue</h2>
+        <div id="planQueue" class="list"><div class="empty">No plan messages queued.</div></div>
+      </div>
+    </section>
   </main>
 
   <footer>
@@ -217,6 +257,6 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=6" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </body>
 </html>

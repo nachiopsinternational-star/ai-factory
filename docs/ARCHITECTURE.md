@@ -11,7 +11,7 @@ repo/
 ├── .github/
 │   ├── CODEOWNERS                      # every path -> @Manueminence
 │   └── workflows/
-│       ├── pipeline.yml                # project: gate -> architect -> worker -> reviewer -> finalize; chat: one job (no chaining)
+│       ├── pipeline.yml                # project: gate -> architect -> worker -> reviewer -> finalize; chat/plan: one job each (no chaining)
 │       ├── scheduled_tick.yml          # every 30 min; cheap gate; work only in windows
 │       ├── review.yml                  # Reviewer AI gate (pull_request_target, base code only)
 │       ├── tool_registry.yml           # validates tools/ PRs, no secrets
@@ -32,8 +32,10 @@ repo/
 │   ├── checkpoint.py  checkpoint.schema.json  # checkpoint model, validation, atomic save
 │   ├── handoff.py                      # GracefulStop (SIGTERM/soft deadline), WIP save, dispatch
 │   ├── compact.py                      # rolling summary compaction (LLM, mechanical fallback)
-│   ├── run_task.py                     # stage runner: plan, execute, review
-│   └── chat.py                         # quick non-chaining Q&A reply for mode=chat
+│   ├── run_task.py                     # stage runner: plan (with subagents), execute, review
+│   ├── chat.py                         # quick non-chaining Q&A reply for mode=chat
+│   ├── plan.py                         # plan chat: architect + saved plans/<plan_id>.md
+│   └── notify.py                       # best-effort milestone /notify to the relay
 ├── pwa/                                # Render Static Site (index.html, app.js, manifest.json, sw.js)
 ├── relay/                              # Render Web Service (app.py, requirements.txt)
 ├── scripts/
@@ -60,13 +62,17 @@ Phone PWA open (Projects tab + Chat tab)
   -> GET /status (Bearer RELAY_SECRET) read-only: runs, checkpoints, briefs, chat replies
   -> PWA queue: messages wait locally while waking/busy (queued -> dispatched ->
        running -> needs-approval -> done), client_msg_id dedupes retries
-  -> POST /command {mode, thread_id, message, client_msg_id} (Bearer RELAY_SECRET)
-       relay validates/normalizes, enforces allowlists, dedupes client_msg_id,
-       then GitHub repository_dispatch (event: agent_command)
+  -> POST /command {mode, thread_id, message, client_msg_id, plan_id?}
+       modes: project | chat | plan. Relay validates/normalizes, enforces
+       allowlists, dedupes client_msg_id, then GitHub repository_dispatch
   -> pipeline.yml (repository_dispatch: agent_command)
        mode=chat    single fast job (no prepare, no pip install, standard library
                     only) -> orchestrator.chat direct provider HTTP -> POST /reply
-       mode=project prepare: normalize mode, schedule gate, load/create checkpoint
+       mode=plan    single fast job -> orchestrator.plan: load plans/<plan_id>.md,
+                    call architect, save updated plan + plans/index.json on main,
+                    POST /reply (kind=plan). Voice in the PWA speaks the reply.
+       mode=project prepare: normalize mode, schedule gate, attach exported plan
+                    text (plans/<plan_id>.md) to the command, load/create checkpoint
                     allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
                                finalize -> POST /notify -> Web Push to PWA
        denied       -> jobs skip, nothing runs
@@ -99,6 +105,47 @@ workflows call the CLI. Precedence: quiet blocks > windows > post-send reply gra
 
 Commands map to actions in `classify_command()`: `TASK:` -> task,
 `APPROVE` / `REVISE` -> reply, anything else -> check.
+
+## Plan chat, export, subagents, voice
+
+Plan chat (`mode=plan`) uses one fast job like chat (standard library, direct
+provider HTTP, 25 s timeout, 900 token cap). The Plan id is the chat
+`thread_id` (for example `plan-abc123`). Each turn:
+
+1. Load `plans/<plan_id>.md` from `main` (contents API).
+2. Ask the Architect with the current plan and recent conversation; the model
+   replies in plain text and returns the full plan between
+   `<!-- PLAN:START -->` / `<!-- PLAN:END -->` markers.
+3. Save the updated doc (revision, goal, plan, trimmed conversation) and upsert
+   `plans/index.json`.
+4. POST `/reply` with `kind=plan`, `plan_id`, `plan_rev`, `goal`.
+
+`GET /status` reads `plans/index.json` in parallel with runs/branches, so the
+PWA can list saved plans. The PWA Plan tab can be used at the start of a new
+project, or mid-project while a task runs; talking more updates the same plan.
+"Start coding" queues a project task:
+`TASK: Start coding plan <plan_id> (rev <n>): <goal>` with `plan_id` in the
+dispatch payload. The prepare job fetches `plans/<plan_id>.md` and appends the
+plan text to the checkpoint command (up to 8000 chars). Re-exporting after more
+plan chat makes a new command (new `rev`), so a new task starts.
+
+Subagents: the Architect returns optional
+`subagents: [{name, task, steps: [...]}]`. The orchestrator stores them in the
+checkpoint (`subagents`: name, task, total, done, status), queues their steps as
+`[subagent:<name>] <step>`, runs those steps with a worker prompt scoped to the
+subagent's name and task, and logs `agent` in `step_log`. Subagent completion
+posts a milestone notification.
+
+Milestones: `orchestrator/notify.py` posts to relay `/notify` (kind=pipeline)
+on plan ready, subagent done, task paused (handoff) and blocked; finalize posts
+the done/blocked notice. `/notify` stores the brief even if Web Push is not
+configured.
+
+Voice (PWA, no keys, free browser APIs): the Plan tab has Talk
+(Web Speech Recognition, `en-IN`), Live talk (auto-send when you stop
+speaking, speak the reply, then listen again), and Voice replies (Web Speech
+Synthesis; speaks plan replies and new major briefs). Browsers without speech
+support show a note and keep text chat working.
 
 ## Provider bootstrap
 

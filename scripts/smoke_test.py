@@ -271,6 +271,84 @@ def offline_checks() -> None:
         and "mode == 'project'" in json.dumps(wf_jobs.get("architect", {})),
         "workflow: project mode keeps the checkpointed stage chain",
     )
+    plan_job = wf_jobs.get("plan", {})
+    plan_wf_text = json.dumps(plan_job)
+    check(
+        "plan" in wf_jobs
+        and "orchestrator.plan" in plan_wf_text
+        and "pipeline_continue" not in plan_wf_text
+        and "repository_dispatch" not in plan_wf_text,
+        "workflow: plan mode is one job with no continuation dispatch",
+    )
+
+    # 4e. Plan chat helpers + subagents + relay/PWA plan wiring (offline)
+    from orchestrator import plan as plan_mod
+
+    prior_plan = "## Goal\nMake a timer app"
+    raw = (
+        "Great, I added voice notes.\n<!-- PLAN:START -->\n## Goal\nMake a timer app\n## Features\n- voice notes\n<!-- PLAN:END -->"
+    )
+    reply_text, new_plan = plan_mod.split_response(raw, prior_plan, "fallback")
+    doc_md = plan_mod.render_doc("plan-smoke01", 2, "2026-12-22T00:00:00+00:00", "Make a timer app", new_plan, "### User\nhi")
+    parsed = plan_mod.parse_doc(doc_md)
+    check(
+        "voice notes" in reply_text
+        and "voice notes" in new_plan
+        and parsed["rev"] == 2
+        and parsed["goal"] == "Make a timer app"
+        and "<!-- PLAN:START -->" in doc_md,
+        "plan: response split, doc render/parse roundtrip",
+        f"{reply_text!r} {parsed}",
+    )
+    fallback_reply, fallback_plan = plan_mod.split_response("plain reply only", prior_plan, "fallback")
+    check(
+        fallback_reply == "plain reply only" and fallback_plan == prior_plan,
+        "plan: response without markers keeps prior plan",
+    )
+
+    sub_records, sub_steps = run_task.parse_subagents(
+        {
+            "subagents": [
+                {"name": "Frontend UI", "task": "build form", "steps": ["make html", "wire buttons"]},
+                {"name": "frontend ui", "task": "dup", "steps": ["x"]},
+                {"name": "bad", "task": "", "steps": ["x"]},
+            ]
+        }
+    )
+    check(
+        "subagents" in run_task.ARCHITECT_SYSTEM
+        and len(sub_records) == 1
+        and sub_records[0]["name"] == "frontendui"
+        and sub_records[0]["total"] == 2
+        and sub_steps == ["[subagent:frontendui] make html", "[subagent:frontendui] wire buttons"]
+        and run_task.split_agent_step(sub_steps[0]) == ("frontendui", "make html"),
+        "subagents: architect schema, parse, dedupe, queue prefix",
+        f"{sub_records} {sub_steps}",
+    )
+    ckpt_data = ckpt.Checkpoint(task_id="t-sub00001", command="TASK: smoke", subagents=sub_records).to_dict()
+    try:
+        ckpt.validate_checkpoint(ckpt_data)
+        sub_ok = True
+    except ValueError:
+        sub_ok = False
+    check(sub_ok and ckpt.Checkpoint.from_dict(ckpt_data).subagents[0]["name"] == "frontendui", "checkpoint: subagents roundtrip and validate")
+
+    relay_src = (ROOT / "relay" / "app.py").read_text(encoding="utf-8")
+    check(
+        'ALLOWED_MODES = frozenset({"project", "chat", "plan"})' in relay_src
+        and "plan_id" in relay_src
+        and "plans/index.json" in relay_src,
+        "relay: plan mode, plan_id validation and plans index support",
+    )
+    pwa_html = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
+    pwa_js = (ROOT / "pwa" / "app.js").read_text(encoding="utf-8")
+    check(
+        'id="tabPlan"' in pwa_html
+        and "SpeechRecognition" in pwa_js
+        and "speechSynthesis" in pwa_js
+        and "exportPlan" in pwa_js,
+        "pwa: plan tab, plan export, speech-to-text and text-to-speech",
+    )
 
     # 5. Secret scan
     proc = subprocess.run([sys.executable, str(ROOT / "scripts" / "secret_scan.py")], capture_output=True, text=True)
