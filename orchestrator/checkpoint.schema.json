@@ -33,6 +33,7 @@
     "phase": { "enum": ["plan", "execute", "review", "done", "blocked"] },
     "status": { "enum": ["running", "handed_off", "done", "blocked"] },
     "command": { "type": "string" },
+    "target_repo": { "type": "string", "pattern": "^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$", "description": "Optional target repository (owner/repo) when the task works on another repo than the factory." },
     "completed_steps": { "type": "array", "items": { "type": "string" } },
     "remaining_steps": { "type": "array", "items": { "type": "string" } },
     "subagents": {

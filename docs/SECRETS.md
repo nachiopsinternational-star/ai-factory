@@ -20,6 +20,16 @@ The Render relay still needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
 `GITHUB_TOKEN`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
 `PUSH_SUB_JSON`). GitHub masks every secret in logs, but never echo one anyway.
 
+## Target repositories
+
+`TARGET_REPO_TOKEN` is a fine-grained PAT with **Contents: read and write** on
+the target repositories (currently `Manueminence/kuzapp` and
+`nachiopsinternational-star/wewillwewill`). The pipeline checks a selected
+target repo out at `target/` for the architect, worker and reviewer jobs. The
+workflow still runs and commits checkpoints in the factory repo. Add the secret
+in GitHub → Settings → Secrets and variables → Actions, and deploy the updated
+relay with `ALLOWED_TARGET_REPOS` if you want extra repos beyond the defaults.
+
 ## PAT for syncing
 
 Use a **fine-grained PAT** limited to this repo:

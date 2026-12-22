@@ -48,6 +48,42 @@ VAPID_PRIVATE_KEY = os.environ["VAPID_PRIVATE_KEY"]
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@example.com")
 GITHUB_API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 
+# Target repositories this factory may work on. The workflow still dispatches in
+# GITHUB_REPO, but a project task can name another repo that the pipeline checks
+# out (read/write via TARGET_REPO_TOKEN) so the worker can change its code.
+TARGET_REPO_ALIASES = {
+    "factory": GITHUB_REPO,
+    "ai-factory": GITHUB_REPO,
+    "kuzapp": "Manueminence/kuzapp",
+    "wewillwewill": "nachiopsinternational-star/wewillwewill",
+}
+REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _allowed_target_repos() -> list[str]:
+    repos = [GITHUB_REPO, "Manueminence/kuzapp", "nachiopsinternational-star/wewillwewill"]
+    configured = os.environ.get("ALLOWED_TARGET_REPOS", "").strip()
+    for entry in (item.strip() for item in configured.split(",")):
+        if not entry:
+            continue
+        repo = TARGET_REPO_ALIASES.get(entry.lower(), entry)
+        if repo not in repos:
+            repos.append(repo)
+    return [repo for index, repo in enumerate(repos) if REPO_NAME_RE.match(repo) and repo not in repos[:index]]
+
+
+TARGET_REPOS = _allowed_target_repos()
+
+
+def _normalize_target_repo(value: str) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        return GITHUB_REPO
+    repo = TARGET_REPO_ALIASES.get(raw.lower(), raw)
+    if repo not in TARGET_REPOS:
+        raise ValueError("target_repo is not in the allowed list")
+    return repo
+
 # For a single-user setup, store this JSON string in env or update via Render env.
 PUSH_SUB_JSON = os.environ.get("PUSH_SUB_JSON", "")
 
@@ -87,6 +123,15 @@ class CommandRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
     plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    target_repo: str = Field(default="", max_length=120)
+
+    @field_validator("target_repo")
+    @classmethod
+    def _target_repo(cls, value: str) -> str:
+        try:
+            return _normalize_target_repo(value)
+        except ValueError as error:
+            raise ValueError(str(error)) from None
 
     @field_validator("mode")
     @classmethod
@@ -228,6 +273,7 @@ def normalize_command(raw: dict) -> dict:
         "task_id": task_id,
         "client_msg_id": req.client_msg_id,
         "plan_id": plan_id,
+        "target_repo": req.target_repo,
     }
 
 
@@ -338,6 +384,8 @@ async def send_command(
         client_payload["concurrency_key"] = f"chat-{item['thread_id']}"
     if item.get("plan_id"):
         client_payload["plan_id"] = item["plan_id"]
+    if item.get("target_repo"):
+        client_payload["target_repo"] = item["target_repo"]
 
     url = f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches"
     body = {"event_type": event_type, "client_payload": client_payload}
@@ -354,6 +402,7 @@ async def send_command(
         "thread_id": item["thread_id"],
         "task_id": item["task_id"],
         "plan_id": item.get("plan_id", ""),
+        "target_repo": item.get("target_repo", ""),
         "client_msg_id": client_msg_id,
         "at": _now_iso(),
     }
@@ -628,6 +677,7 @@ def _with_live(data: dict) -> dict:
     counts = dict(out.get("counts") or {})
     counts["replies"] = len(_REPLIES)
     out["counts"] = counts
+    out["target_repos"] = TARGET_REPOS
     return out
 
 

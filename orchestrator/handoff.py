@@ -248,6 +248,7 @@ def flush_checkpoint(cp: Checkpoint, reason: str, dispatch: bool = False, detail
                 "detail": detail[:300],
                 "checkpoint_ref": ref,
                 "litellm_session_id": cp.litellm_session_id,
+                "target_repo": cp.target_repo,
                 "dispatched_at": record["at"],
                 "dispatched_by_run": os.environ.get("GITHUB_RUN_ID", ""),
             }
@@ -324,6 +325,8 @@ def _cmd_prepare(args) -> int:
         resumed = True
         if cp.status not in ("done", "blocked"):
             cp.status = "running"
+    if getattr(args, "target_repo", "") and not cp.target_repo:
+        cp.target_repo = args.target_repo
     save_checkpoint(cp, args.file)
     done = cp.status in ("done", "blocked")
     write_github_outputs(
@@ -384,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("prepare")
     p.add_argument("--command", default="")
     p.add_argument("--task-id", default="")
+    p.add_argument("--target-repo", default="")
     p.add_argument("--file", required=True)
     p.add_argument("--github-output", action="store_true")
 

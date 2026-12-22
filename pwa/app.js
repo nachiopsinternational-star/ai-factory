@@ -18,6 +18,7 @@
     planId: "af_plan_id",
     voice: "af_voice_on",
     live: "af_live_on",
+    targetRepo: "af_target_repo",
   };
   const QUEUE_LIMIT = 60;
   const STATES = ["queued", "dispatched", "running", "needs-approval", "done"];
@@ -48,8 +49,16 @@
     sendPlan: $("sendPlan"), newPlan: $("newPlan"), exportPlan: $("exportPlan"),
     planList: $("planList"), planQueue: $("planQueue"), voiceStatus: $("voiceStatus"),
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
-    pushBox: $("pushBox"), log: $("log"), toast: $("toast"),
+    pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
   };
+  if (els.targetRepo) {
+    const savedRepo = localStorage.getItem(STORE.targetRepo);
+    if (savedRepo) els.targetRepo.value = savedRepo;
+    els.targetRepo.addEventListener("change", () => {
+      localStorage.setItem(STORE.targetRepo, els.targetRepo.value);
+      log("Target repository: " + els.targetRepo.value);
+    });
+  }
 
   function loadJson(key, fallback) {
     try {
@@ -149,6 +158,7 @@
       mode,
       thread_id: thread,
       plan_id: planId,
+      target_repo: opts.target_repo || (els.targetRepo ? els.targetRepo.value : ""),
       message: text,
       state: "queued",
       created_at: new Date().toISOString(),
@@ -188,7 +198,8 @@
               message: next.message,
               client_msg_id: next.id,
             },
-            next.plan_id ? { plan_id: next.plan_id } : {}
+            next.plan_id ? { plan_id: next.plan_id } : {},
+            next.target_repo ? { target_repo: next.target_repo } : {}
           )),
         }, 20000);
         let bodyText = "";

@@ -212,6 +212,7 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     guard.check()
     prompt = (
         f"Task command: {cp.command}\n\n"
+        f"Target repository: {cp.target_repo or 'current repo'}\n\n"
         f"Existing summary (may be empty):\n{cp.summary or '(none)'}\n\n"
         "Produce the plan JSON now."
     )
@@ -260,7 +261,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         recent = "\n---\n".join(cp.notes[-3:])[-6000:] if cp.notes else "(none)"
         prompt = (
             f"Task command: {cp.command}\n\n"
-            f"Rolling summary:\n{cp.summary or '(none)'}\n\n"
+            f"Target repository: {cp.target_repo or 'current repo'}"
+            + (" (checked out at target/)" if cp.target_repo else "")
+            + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
             f"Recent step notes:\n{recent}\n\n"
             f"{agent_block}"
             f"Current step:\n{step_text}\n\n"

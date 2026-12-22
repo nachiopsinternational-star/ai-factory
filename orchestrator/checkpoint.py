@@ -33,6 +33,7 @@ def new_session_id() -> str:
 class Checkpoint:
     task_id: str
     command: str = ""
+    target_repo: str = ""
     schema_version: int = SCHEMA_VERSION
     chain_id: str = ""
     chain_seq: int = 0
@@ -116,9 +117,13 @@ def validate_checkpoint(data: dict) -> None:
     subagents = data.get("subagents", [])
     if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
         problems.append("subagents must be a list of objects")
-    for key in ("command", "created_at", "updated_at"):
-        if not isinstance(data.get(key), str):
+    for key in ("command", "target_repo", "created_at", "updated_at"):
+        value = data.get(key, "" if key == "target_repo" else None)
+        if not isinstance(value, str):
             problems.append(f"{key} must be a string")
+    target_repo = str(data.get("target_repo") or "")
+    if target_repo and not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", target_repo):
+        problems.append("target_repo must be owner/repo or empty")
     if problems:
         raise ValueError("; ".join(problems))
 

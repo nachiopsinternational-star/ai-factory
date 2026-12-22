@@ -43,6 +43,10 @@ on:
         description: "Set by the workflow_dispatch continuation fallback"
         type: string
         default: "false"
+      target_repo:
+        description: "Optional target repo (owner/repo or alias) checked out at target/"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -72,6 +76,7 @@ jobs:
       thread_id: ${{ steps.request.outputs.thread_id }}
       client_msg_id: ${{ steps.request.outputs.client_msg_id }}
       plan_id: ${{ steps.request.outputs.plan_id }}
+      target_repo: ${{ steps.request.outputs.target_repo }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +95,7 @@ jobs:
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
           IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
+          IN_TARGET_REPO: ${{ github.event.client_payload.target_repo || inputs.target_repo || '' }}
           IN_TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
         run: |
           python - <<'PY'
@@ -116,6 +122,11 @@ jobs:
           plan_id = (os.environ.get("IN_PLAN_ID") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", plan_id):
               plan_id = ""
+          target_repo = (os.environ.get("IN_TARGET_REPO") or "").strip()
+          aliases = {"factory": os.environ.get("GITHUB_REPOSITORY", ""), "ai-factory": os.environ.get("GITHUB_REPOSITORY", ""), "kuzapp": "Manueminence/kuzapp", "wewillwewill": "nachiopsinternational-star/wewillwewill"}
+          target_repo = aliases.get(target_repo.lower(), target_repo)
+          if target_repo and not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", target_repo):
+              target_repo = ""
 
           if not command and not os.environ.get("IN_TASK_ID"):
               print("error: command or task_id is required")
@@ -127,6 +138,7 @@ jobs:
               fh.write(f"thread_id={thread}\n")
               fh.write(f"client_msg_id={client_id}\n")
               fh.write(f"plan_id={plan_id}\n")
+              fh.write(f"target_repo={target_repo}\n")
           print(f"mode={mode} thread={thread or '-'} command_chars={len(command)}")
           PY
 
@@ -163,6 +175,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CMD: ${{ steps.request.outputs.command }}
           PLAN_ID: ${{ steps.request.outputs.plan_id }}
+          TARGET_REPO: ${{ steps.request.outputs.target_repo }}
           TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
         run: |
           mkdir -p checkpoint
@@ -199,7 +212,7 @@ jobs:
             fi
           fi
           python -m orchestrator.handoff prepare --command "$CMD" --task-id "$TASK_ID" \
-            --file "$CHECKPOINT_FILE" --github-output
+            --target-repo "$TARGET_REPO" --file "$CHECKPOINT_FILE" --github-output
 
       - uses: actions/upload-artifact@v4
         if: steps.decide.outputs.allowed == 'true' && steps.request.outputs.mode == 'project'
@@ -355,6 +368,14 @@ jobs:
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Check out target repo
+        if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.target_repo }}
+          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          path: target
+          persist-credentials: false
       - name: Architect stage (plan)
         id: stage
         env:
@@ -362,6 +383,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: plan
+          TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -421,6 +443,14 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           CLI_OAUTH_JSON: ${{ secrets.CLI_OAUTH_JSON }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --materialize-cli-auth --github-env
+      - name: Check out target repo
+        if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.target_repo }}
+          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          path: target
+          persist-credentials: false
       - name: Worker stage (execute)
         id: stage
         env:
@@ -428,6 +458,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: execute
+          TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
@@ -488,6 +519,14 @@ jobs:
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Check out target repo
+        if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.target_repo }}
+          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          path: target
+          persist-credentials: false
       - name: Reviewer stage (verify)
         id: stage
         env:
@@ -495,6 +534,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: review
+          TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}

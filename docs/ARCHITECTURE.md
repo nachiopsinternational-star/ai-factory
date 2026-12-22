@@ -89,6 +89,17 @@ Phone PWA open (Projects tab + Chat tab)
   -> deploy.yml / supabase_migration.yml: workflow_dispatch + production environment approval
 ```
 
+## Target repositories
+
+A project or plan command can carry `target_repo`. The relay allows the factory
+repo plus `Manueminence/kuzapp` and `nachiopsinternational-star/wewillwewill`
+(aliases: `ai-factory`, `kuzapp`, `wewillwewill`; extend with the
+`ALLOWED_TARGET_REPOS` relay env). The PWA header has a repository selector.
+The workflow still runs in the factory repo, stores `target_repo` in the
+checkpoint, and the architect, worker and reviewer jobs check the target repo
+out at `target/` using the `TARGET_REPO_TOKEN` Actions secret (Contents write
+on the target repo). Continuation dispatches keep the same `target_repo`.
+
 ## Schedule enforcement
 
 `schedule.yml` is the only timetable. `orchestrator.schedule` reads it; all

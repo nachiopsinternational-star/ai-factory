@@ -25,3 +25,5 @@ venv/
 # OS / editors
 .DS_Store
 Thumbs.db
+
+projects/
