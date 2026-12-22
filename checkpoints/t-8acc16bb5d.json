@@ -27,10 +27,10 @@
     "[subagent:tests] Add tests/integration/offlinePlayback.test.ts that simulates offline mode (using `serviceWorker` mock), checks that assets are cached, and confirms playback proceeds without network errors.",
     "Implement the ShortCourse model extensions (author, tags, passThreshold, maxScore) and update related DTOs/validation.",
     "Create the migration file src/migrations/2024-12-22-add-shortcourse-fields.sql with appropriate column definitions and defaults.",
-    "Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them."
+    "Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them.",
+    "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score."
   ],
   "remaining_steps": [
-    "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.",
     "Enhance UI components:",
     "- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.",
     "- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.",
@@ -83,7 +83,8 @@
   "notes": [
     "[Implement the ShortCourse model extensions (author, tags, passThreshold, maxScore) and update related DTOs/validation.]\nExtended ShortCourse model with author, tags, passThreshold, and maxScore fields, updated DTOs and validation logic, and added a migration file for the new database columns.\nChanged files: src/models/ShortCourse.ts, src/migrations/2024-12-22-add-shortcourse-fields.sql\nCommit: 7de481c pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
     "[Create the migration file src/migrations/2024-12-22-add-shortcourse-fields.sql with appropriate column definitions and defaults.]\nCreated the migration file to add author, tags, passThreshold, and maxScore columns to the ShortCourse table.\nChanged files: src/migrations/2024-12-22-add-shortcourse-fields.sql\nCommit: 0e0dadc pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
-    "[Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}] , \"files\": [], \"deletes\": []}"
+    "[Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}] , \"files\": [], \"deletes\": []}",
+    "[Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}, {\"path\": \"src/services/shortsGrading.ts\"}, {\"path\": \"tests/services/shortsGrading.test.ts\"}, {\"path\": \"tests/models/ShortCourse.test.ts\"}] , \"files\": [], \"deletes\": []}"
   ],
   "compaction_count": 6,
   "step_log": [
@@ -399,8 +400,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 297
+    },
+    {
+      "step": "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 436
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:17:41+00:00"
+  "updated_at": "2026-12-22T14:17:55+00:00"
 }
