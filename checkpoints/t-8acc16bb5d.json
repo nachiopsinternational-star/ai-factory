@@ -17,10 +17,10 @@
     "Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.",
     "[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold).",
     "[subagent:backend] Update src/routes/shorts.ts to import the grading service, compute scores on progress updates, and persist checkpointScore and overallScore in the ShortCourseProgress model.",
-    "[subagent:backend] Create tests/services/shortsGrading.test.ts covering various checkpoint/result scenarios and asserting correct overall scores."
+    "[subagent:backend] Create tests/services/shortsGrading.test.ts covering various checkpoint/result scenarios and asserting correct overall scores.",
+    "[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline."
   ],
   "remaining_steps": [
-    "[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.",
     "[subagent:frontend] Update src/components/ShortsPlayer.tsx to show checkpoint timestamps, pass/fail icons, and an offline\u2011play toggle control.",
     "[subagent:tests] Create tests/integration/shortsFlow.test.ts that simulates a user opening the feed, playing a short, completing checkpoints, and verifies scores are stored in the DB.",
     "[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used.",
@@ -39,8 +39,8 @@
       "name": "frontend",
       "task": "Add UI enhancements for FeedCard and ShortsPlayer.",
       "total": 2,
-      "done": 0,
-      "status": "pending"
+      "done": 1,
+      "status": "working"
     },
     {
       "name": "tests",
@@ -72,7 +72,8 @@
     "[Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && cat package.json 2>/dev/null | head -60; echo \"---\"; ls scripts 2>/dev/null; echo \"---src---\"; ls src 2>/dev/null; echo \"---routes---\"; cat src/routes/shorts.ts 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target package.json and shorts route\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold).]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/services/shortsGrading.ts; echo \"===MODEL===\"; cat src/models/ShortCourse.ts | head -120</arg_value><arg_key>description</arg_key><arg_value>Read shortsGrading service and ShortCourse model</arg_value></tool_call>",
     "[[subagent:backend] Update src/routes/shorts.ts to import the grading service, compute scores on progress updates, and persist checkpointScore and overallScore in the ShortCourseProgress model.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/routes/shorts.ts</arg_value><arg_key>description</arg_key><arg_value>Read full shorts route</arg_value></tool_call><tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/services/shortsGrading.ts</arg_value><arg_key>description</arg_key><arg_value>Read grading service</arg_value></tool_call><tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/models/ShortCourse.ts</arg_value><arg_key>description</arg_key><arg_value>Read ShortCourse model</arg_value></tool_call>",
-    "[[subagent:backend] Create tests/services/shortsGrading.test.ts covering various checkpoint/result scenarios and asserting correct overall scores.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect grading service, models, and existing tests to write shortsGrading tests\",\" \"files\": [{\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}, {\"path\": \"target/tests/services/shortsGrading.test.ts\"}] }"
+    "[[subagent:backend] Create tests/services/shortsGrading.test.ts covering various checkpoint/result scenarios and asserting correct overall scores.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect grading service, models, and existing tests to write shortsGrading tests\",\" \"files\": [{\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}, {\"path\": \"target/tests/services/shortsGrading.test.ts\"}] }",
+    "[[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n{\"command\": \"cd target && cat src/components/FeedCard.tsx 2>/dev/null; echo '---'; ls src/components 2>/dev/null; echo '---'; find . -name 'FeedCard*' -not -path '*/node_modules/*' 2>/dev/null\"}\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 9,
   "step_log": [
@@ -505,8 +506,15 @@
       "model_id": "worker-openrouter-2",
       "chars": 314,
       "agent": "backend"
+    },
+    {
+      "step": "[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 244,
+      "agent": "frontend"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:24:37+00:00"
+  "updated_at": "2026-12-22T14:24:39+00:00"
 }
