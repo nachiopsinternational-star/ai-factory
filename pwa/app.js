@@ -795,6 +795,10 @@
     speaking: false,
     recognition: null,
     waitingReply: false,
+    intent: false,
+    sendTimer: null,
+    restartTimer: null,
+    baseText: "",
     spokenReplies: new Set(),
     seenBriefs: new Set(),
     primed: false,
@@ -803,6 +807,12 @@
 
   function speechSupported() {
     return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined";
+  }
+  if (speechSupported() && window.speechSynthesis.getVoices) {
+    try { window.speechSynthesis.getVoices(); } catch (_) {}
+    window.speechSynthesis.onvoiceschanged = () => {
+      try { window.speechSynthesis.getVoices(); } catch (_) {}
+    };
   }
 
   function sttSupported() {
@@ -835,33 +845,91 @@
     els.micBtn.textContent = voice.listening ? "⏹ Stop" : "🎤 Talk";
   }
 
+  function speechChunks(text, maxLen) {
+    const clean = cleanForSpeech(text);
+    if (!clean) return [];
+    const lines = clean.replace(/([.!?])\s+/g, "$1\n").split("\n");
+    const chunks = [];
+    let cur = "";
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if ((cur + " " + line).trim().length <= maxLen) {
+        cur = (cur + " " + line).trim();
+        continue;
+      }
+      if (cur) chunks.push(cur);
+      if (line.length <= maxLen) {
+        cur = line;
+      } else {
+        for (let i = 0; i < line.length; i += maxLen) chunks.push(line.slice(i, i + maxLen));
+        cur = "";
+      }
+    }
+    if (cur) chunks.push(cur);
+    return chunks;
+  }
+
+  function chooseSpeechVoice(voices) {
+    const prefs = [/en-IN/i, /en_GB/i, /en-GB/i, /en-US/i, /^en/i];
+    for (const re of prefs) {
+      const natural = voices.find((v) => re.test(v.lang || "") && /natural|google|online|neural/i.test(v.name || ""));
+      if (natural) return natural;
+      const any = voices.find((v) => re.test(v.lang || ""));
+      if (any) return any;
+    }
+    return null;
+  }
+
   function pumpSpeech() {
     if (voice.speaking || !speechQueue.length) return;
-    const job = speechQueue.shift();
-    const clean = cleanForSpeech(job.text).slice(0, 700);
-    if (!voice.enabled || !speechSupported() || !clean) {
+    const job = speechQueue[0];
+    if (!job.chunks) job.chunks = speechChunks(String(job.text || "").slice(0, 1800), 220);
+    if (!voice.enabled || !speechSupported() || !job.chunks.length) {
+      speechQueue.shift();
       if (job.done) job.done();
       return pumpSpeech();
     }
+    // Stop mic capture while speaking so the reply is not fed back to the mic.
+    if (voice.sendTimer) { clearTimeout(voice.sendTimer); voice.sendTimer = null; }
+    if (voice.listening && voice.recognition) {
+      const rec = voice.recognition;
+      voice.recognition = null;
+      voice.listening = false;
+      try { rec.onend = null; rec.abort(); } catch (_) {}
+      updateVoiceButtons();
+    }
+    if (voice.restartTimer) { clearTimeout(voice.restartTimer); voice.restartTimer = null; }
+    const chunk = job.chunks.shift();
     try {
-      const u = new SpeechSynthesisUtterance(clean);
+      const u = new SpeechSynthesisUtterance(chunk);
       u.lang = "en-IN";
-      u.rate = 1.02;
+      u.rate = 0.95;
+      u.pitch = 1;
+      u.volume = 1;
       const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-      const pick = voices.find((v) => /en-IN/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+      const pick = chooseSpeechVoice(voices);
       if (pick) u.voice = pick;
       voice.speaking = true;
       const finish = () => {
         if (!voice.speaking) return;
         voice.speaking = false;
-        if (job.done) job.done();
-        pumpSpeech();
+        u.onend = null;
+        u.onerror = null;
+        if (!job.chunks.length) {
+          speechQueue.shift();
+          if (job.done) job.done();
+          setTimeout(pumpSpeech, 250);
+        } else {
+          setTimeout(pumpSpeech, 180);
+        }
       };
       u.onend = finish;
       u.onerror = finish;
       window.speechSynthesis.speak(u);
     } catch (_) {
       voice.speaking = false;
+      speechQueue.shift();
       if (job.done) job.done();
       pumpSpeech();
     }
@@ -885,6 +953,29 @@
     enqueueSpeech(text);
   }
 
+  // Live talk waits for a real pause before it sends, so short words never
+  // jump into the chat early. Typed text is never sent by the mic code.
+  function scheduleLiveSend(delayMs) {
+    if (!voice.live || !voice.intent) return;
+    if (voice.sendTimer) clearTimeout(voice.sendTimer);
+    voice.sendTimer = setTimeout(() => {
+      voice.sendTimer = null;
+      if (!voice.live || !voice.intent) return;
+      if (voice.speaking) { scheduleLiveSend(800); return; }
+      const text = els.planInput.value.trim();
+      if (!text) return;
+      voice.intent = false;
+      const rec = voice.recognition;
+      voice.recognition = null;
+      voice.listening = false;
+      if (rec) { try { rec.onend = null; rec.abort(); } catch (_) {} }
+      updateVoiceButtons();
+      els.planInput.value = "";
+      voice.baseText = "";
+      sendPlanText(text);
+    }, delayMs || 2600);
+  }
+
   function startListening(auto) {
     if (!sttSupported()) {
       setVoiceStatus("Voice input is not supported in this browser.");
@@ -892,8 +983,17 @@
       return;
     }
     if (voice.listening) return;
-    if (!auto) voice.waitingReply = false;
-    if (voice.speaking) stopSpeech();
+    if (voice.speaking) {
+      setVoiceStatus("Wait for the voice to finish.");
+      return;
+    }
+    if (!auto) {
+      voice.waitingReply = false;
+      voice.baseText = els.planInput.value.trim();
+    } else if (!voice.baseText) {
+      voice.baseText = els.planInput.value.trim();
+    }
+    voice.intent = true;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     let rec;
     try {
@@ -903,14 +1003,15 @@
       return;
     }
     rec.lang = "en-IN";
-    rec.continuous = !voice.live;
+    rec.continuous = !!voice.live;
     rec.interimResults = true;
+    rec.maxAlternatives = 1;
     let finalText = "";
     voice.recognition = rec;
     rec.onstart = () => {
       voice.listening = true;
       updateVoiceButtons();
-      setVoiceStatus(voice.live ? "Listening (live)..." : "Listening...");
+      setVoiceStatus(voice.live ? "Listening (live)... pause when done" : "Listening... tap Stop when done");
     };
     rec.onresult = (event) => {
       let interim = "";
@@ -919,9 +1020,10 @@
         if (event.results[i].isFinal) finalText += part + " ";
         else interim += part;
       }
-      const shown = (finalText + interim).trim();
+      const shown = [voice.baseText, finalText.trim(), interim.trim()].filter(Boolean).join(" ");
       els.planInput.value = shown;
       if (interim) setVoiceStatus("Heard: " + short(interim, 48));
+      if (voice.live && voice.intent) scheduleLiveSend(2600);
     };
     rec.onerror = (event) => {
       const err = event && event.error ? event.error : "unknown";
@@ -929,6 +1031,7 @@
       if (err === "not-allowed" || err === "service-not-allowed") {
         toast("Microphone permission is blocked.");
         voice.live = false;
+        voice.intent = false;
         localStorage.setItem(STORE.live, "0");
       }
       setVoiceStatus("Mic error: " + err);
@@ -936,16 +1039,18 @@
     rec.onend = () => {
       voice.listening = false;
       updateVoiceButtons();
-      const text = (finalText || els.planInput.value).trim();
-      if (voice.live && text) {
-        els.planInput.value = "";
-        sendPlanText(text);
-      } else if (text) {
-        setVoiceStatus("Ready to send.");
-      } else if (voice.live && !voice.waitingReply && !voice.speaking) {
-        setTimeout(() => {
-          if (voice.live && !voice.listening && !voice.waitingReply && !voice.speaking) startListening(true);
-        }, 500);
+      if (!voice.intent) return;
+      if (voice.live) {
+        if (voice.sendTimer) return; // the pause timer sends it
+        if (els.planInput.value.trim()) { scheduleLiveSend(1800); return; }
+        if (!voice.waitingReply && !voice.speaking) {
+          voice.restartTimer = setTimeout(() => {
+            if (voice.live && voice.intent && !voice.listening && !voice.waitingReply && !voice.speaking) startListening(true);
+          }, 600);
+        }
+      } else {
+        voice.intent = false;
+        setVoiceStatus(els.planInput.value.trim() ? "Ready to send. Press Send plan." : "");
       }
     };
     try {
@@ -958,9 +1063,14 @@
   }
 
   function stopListening() {
-    if (voice.recognition && voice.listening) {
-      try { voice.recognition.stop(); } catch (_) {}
-    }
+    voice.intent = false;
+    if (voice.sendTimer) { clearTimeout(voice.sendTimer); voice.sendTimer = null; }
+    if (voice.restartTimer) { clearTimeout(voice.restartTimer); voice.restartTimer = null; }
+    const rec = voice.recognition;
+    voice.recognition = null;
+    if (rec && voice.listening) { try { rec.onend = null; rec.stop(); } catch (_) {} }
+    voice.listening = false;
+    updateVoiceButtons();
   }
 
   function sendPlanText(text) {
@@ -997,7 +1107,11 @@
       enqueueSpeech(r.message, () => {
         if (resume) {
           voice.waitingReply = false;
-          if (voice.live && !voice.listening) startListening(true);
+          if (voice.live && !voice.listening) {
+            voice.intent = true;
+            voice.baseText = "";
+            startListening(true);
+          }
         }
       });
     }
@@ -1009,7 +1123,7 @@
       const title = String(b.title || "Update");
       const body = String(b.body || "");
       toast(title);
-      if (voice.enabled) enqueueSpeech(title + ". " + body);
+      if (voice.enabled && !voice.live && !voice.listening) enqueueSpeech(title + ". " + body);
     }
   }
 
@@ -1079,7 +1193,9 @@
     input.value = "";
   };
   els.chatInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+    // Plain Enter adds a new line; Ctrl/Cmd+Enter sends. No accidental sends.
+    if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       els.sendChat.click();
     }
@@ -1099,12 +1215,16 @@
   els.sendPlan.onclick = () => {
     const text = els.planInput.value.trim();
     if (!text) return;
+    if (voice.sendTimer) { clearTimeout(voice.sendTimer); voice.sendTimer = null; }
+    voice.baseText = "";
     els.planInput.value = "";
     sendPlanText(text);
     if (!voice.live) voice.waitingReply = false;
   };
   els.planInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+    // Plain Enter adds a new line; Ctrl/Cmd+Enter sends. No accidental sends.
+    if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       els.sendPlan.click();
     }
