@@ -1,9 +1,10 @@
 """Plan chat: the Architect plans a project with the user, turns by turn.
 
 Single fast job, standard library only (same provider HTTP path as chat).
-Each plan is saved as markdown at plans/<plan_id>.md on main, with a small
-plans/index.json entry so the relay /status endpoint and PWA can list plans
-and export any plan into a project task ("start coding").
+Each plan is saved as markdown at plans/<plan_id>.md on the factory-plans
+branch (main stays protected), with a small plans/index.json entry so the
+relay /status endpoint and PWA can list plans and export any plan into a
+project task ("start coding").
 
 The plan chat can be used at the start of a new project and in the middle of
 an existing project. The user keeps talking; each turn updates the plan doc.
@@ -31,6 +32,9 @@ from orchestrator import chat
 PLAN_START = "<!-- PLAN:START -->"
 PLAN_END = "<!-- PLAN:END -->"
 PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
+# Plans live on their own branch so the workflow token never writes to main
+# (main has branch protection). Relay status and prepare read this branch.
+PLANS_BRANCH = "factory-plans"
 MAX_CONVERSATION_CHARS = 5000
 MAX_PLAN_CHARS = 8000
 PLAN_MAX_OUTPUT_TOKENS = 900
@@ -86,11 +90,36 @@ def _gh_request(method: str, url: str, body: dict | None = None, timeout: int = 
     return json.loads(raw) if raw else None
 
 
+def _ensure_branch(repo: str) -> None:
+    """Create the factory-plans branch from main when it does not exist yet."""
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return
+    try:
+        _gh_request("GET", f"https://api.github.com/repos/{repo}/git/ref/heads/{PLANS_BRANCH}")
+        return
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+    main_ref = _gh_request("GET", f"https://api.github.com/repos/{repo}/git/ref/heads/main")
+    sha = ((main_ref or {}).get("object") or {}).get("sha")
+    if not sha:
+        raise RuntimeError("cannot resolve main head for plans branch")
+    try:
+        _gh_request(
+            "POST",
+            f"https://api.github.com/repos/{repo}/git/refs",
+            {"ref": f"refs/heads/{PLANS_BRANCH}", "sha": sha},
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code != 422:  # 422 = branch created by a parallel job
+            raise
+
+
 def _get_repo_file(repo: str, path: str) -> tuple[str | None, str | None]:
-    """Return (text, sha) for a file on main, or (None, None) if missing."""
+    """Return (text, sha) for a file on the plans branch, or (None, None)."""
     if not repo or not os.environ.get("GITHUB_TOKEN"):
         return None, None
-    url = f"https://api.github.com/repos/{repo}/contents/{path}?ref=main"
+    url = f"https://api.github.com/repos/{repo}/contents/{path}?ref={PLANS_BRANCH}"
     try:
         data = _gh_request("GET", url)
     except urllib.error.HTTPError as exc:
@@ -110,13 +139,21 @@ def _put_repo_file(repo: str, path: str, text: str, message: str, sha: str | Non
     body: dict = {
         "message": message,
         "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
-        "branch": "main",
+        "branch": PLANS_BRANCH,
     }
     if sha:
         body["sha"] = sha
     try:
         _gh_request("PUT", url, body)
         return True
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", "replace")[:200]
+        except Exception:  # noqa: BLE001
+            pass
+        print(f"warn: save {path} failed: HTTP {exc.code} {detail}", file=sys.stderr)
+        return False
     except Exception as exc:  # noqa: BLE001 - a save failure must not lose the reply
         print(f"warn: save {path} failed: {type(exc).__name__}", file=sys.stderr)
         return False
@@ -257,6 +294,10 @@ def _update_index(repo: str, entry: dict) -> bool:
 
 def run_turn(plan_id: str, message: str, repo: str) -> dict:
     """Run one plan chat turn: load doc, call provider, save doc, return result."""
+    try:
+        _ensure_branch(repo)
+    except Exception as exc:  # noqa: BLE001 - proceed; save will report if it cannot write
+        print(f"warn: plans branch ensure failed: {type(exc).__name__}", file=sys.stderr)
     doc_text, doc_sha = _get_repo_file(repo, f"plans/{plan_id}.md")
     doc = parse_doc(doc_text)
     prompt = build_prompt(plan_id, doc["goal"], doc["plan"], doc["conversation"], message)
@@ -303,7 +344,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
                 "rev": rev,
                 "updated_at": stamp,
                 "summary": summary,
-                "url": f"https://github.com/{repo}/blob/main/plans/{plan_id}.md",
+                "url": f"https://github.com/{repo}/blob/{PLANS_BRANCH}/plans/{plan_id}.md",
                 "thread_id": plan_id,
             },
         )

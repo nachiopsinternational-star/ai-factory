@@ -58,6 +58,7 @@ ALLOWED_MODES = frozenset({"project", "chat", "plan"})
 
 COMMAND_EVENT_TYPE = "agent_command"
 PIPELINE_WORKFLOW = "pipeline.yml"
+PLANS_BRANCH = "factory-plans"  # plans live here; main is branch-protected
 MAX_MESSAGE_CHARS = 4000
 MAX_THREAD_CHARS = 60
 MAX_CLIENT_MSG_ID_CHARS = 80
@@ -503,7 +504,7 @@ async def _collect_status() -> dict:
         runs_res, br_res, plans_res = await asyncio.gather(
             _github_get(f"/repos/{GITHUB_REPO}/actions/runs?per_page=12", client=client),
             _github_get(f"/repos/{GITHUB_REPO}/branches?per_page=100", client=client),
-            _github_get(f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref=main", allow_404=True, client=client),
+            _github_get(f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref={PLANS_BRANCH}", allow_404=True, client=client),
             return_exceptions=True,
         )
     if isinstance(plans_res, BaseException):

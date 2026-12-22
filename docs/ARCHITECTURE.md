@@ -69,8 +69,9 @@ Phone PWA open (Projects tab + Chat tab)
        mode=chat    single fast job (no prepare, no pip install, standard library
                     only) -> orchestrator.chat direct provider HTTP -> POST /reply
        mode=plan    single fast job -> orchestrator.plan: load plans/<plan_id>.md,
-                    call architect, save updated plan + plans/index.json on main,
-                    POST /reply (kind=plan). Voice in the PWA speaks the reply.
+                    call architect, save updated plan + plans/index.json on the
+                    factory-plans branch (main stays protected), POST /reply
+                    (kind=plan). Voice in the PWA speaks the reply.
        mode=project prepare: normalize mode, schedule gate, attach exported plan
                     text (plans/<plan_id>.md) to the command, load/create checkpoint
                     allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
@@ -112,20 +113,21 @@ Plan chat (`mode=plan`) uses one fast job like chat (standard library, direct
 provider HTTP, 25 s timeout, 900 token cap). The Plan id is the chat
 `thread_id` (for example `plan-abc123`). Each turn:
 
-1. Load `plans/<plan_id>.md` from `main` (contents API).
+1. Load `plans/<plan_id>.md` from `factory-plans` (contents API).
 2. Ask the Architect with the current plan and recent conversation; the model
    replies in plain text and returns the full plan between
    `<!-- PLAN:START -->` / `<!-- PLAN:END -->` markers.
 3. Save the updated doc (revision, goal, plan, trimmed conversation) and upsert
-   `plans/index.json`.
+   `plans/index.json` on branch `factory-plans` (created from main head when
+   missing). The workflow token never writes to protected `main`.
 4. POST `/reply` with `kind=plan`, `plan_id`, `plan_rev`, `goal`.
 
-`GET /status` reads `plans/index.json` in parallel with runs/branches, so the
+`GET /status` reads `plans/index.json` from `factory-plans` in parallel with runs/branches, so the
 PWA can list saved plans. The PWA Plan tab can be used at the start of a new
 project, or mid-project while a task runs; talking more updates the same plan.
 "Start coding" queues a project task:
 `TASK: Start coding plan <plan_id> (rev <n>): <goal>` with `plan_id` in the
-dispatch payload. The prepare job fetches `plans/<plan_id>.md` and appends the
+dispatch payload. The prepare job fetches `plans/<plan_id>.md` from `factory-plans` and appends the
 plan text to the checkpoint command (up to 8000 chars). Re-exporting after more
 plan chat makes a new command (new `rev`), so a new task starts.
 

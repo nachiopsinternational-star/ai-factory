@@ -337,8 +337,16 @@ def offline_checks() -> None:
     check(
         'ALLOWED_MODES = frozenset({"project", "chat", "plan"})' in relay_src
         and "plan_id" in relay_src
-        and "plans/index.json" in relay_src,
+        and "plans/index.json" in relay_src
+        and 'PLANS_BRANCH = "factory-plans"' in relay_src,
         "relay: plan mode, plan_id validation and plans index support",
+    )
+    plan_src = (ROOT / "orchestrator" / "plan.py").read_text(encoding="utf-8")
+    check(
+        'PLANS_BRANCH = "factory-plans"' in plan_src
+        and "plans/index.json" in plan_src
+        and "_ensure_branch" in plan_src,
+        "plan: saves to factory-plans branch, not protected main",
     )
     pwa_html = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
     pwa_js = (ROOT / "pwa" / "app.js").read_text(encoding="utf-8")
