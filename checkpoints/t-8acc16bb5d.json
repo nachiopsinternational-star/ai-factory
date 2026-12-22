@@ -22,11 +22,10 @@
     "[subagent:frontend] Update src/components/ShortsPlayer.tsx to show checkpoint timestamps, pass/fail icons, and an offline\u2011play toggle control.",
     "[subagent:tests] Create tests/integration/shortsFlow.test.ts that simulates a user opening the feed, playing a short, completing checkpoints, and verifies scores are stored in the DB.",
     "[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used.",
-    "[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status."
-  ],
-  "remaining_steps": [
+    "[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status.",
     "[subagent:ci] Update .github/workflows/ci.yml to execute python smoke_test.py after installing dependencies and running migrations."
   ],
+  "remaining_steps": [],
   "subagents": [
     {
       "name": "backend",
@@ -53,8 +52,8 @@
       "name": "ci",
       "task": "Repair CI pipeline and add missing smoke test script.",
       "total": 2,
-      "done": 1,
-      "status": "working"
+      "done": 2,
+      "status": "done"
     }
   ],
   "files_touched": [],
@@ -67,7 +66,9 @@
   "litellm_session_id": "sid-28282c5cb9e04038bd53da889a860bea",
   "last_failure": null,
   "summary": "**Task Goal**  \nLaunch Project Threes (KuzApp) with a full course model and standalone \u201cDid you know\u201d mini\u2011courses (shorts). Required features: authored beats, checkpoint grading, progress tracking, feed integration, offline mode with algorithmic TTS fallback, and UI polish. Align model with the wewillwewill animator where useful. No re\u2011doing of work already in commit\u202f8f14b9f (adds ShortCourse, ShortCourseProgress, /shorts routes, 5 seeded shorts, feed sync, TTS fallback, tests).\n\n**Decisions / Current State**  \n- Existing implementation meets most baseline requirements; next work is verification, grading logic, UI tweaks, and additional tests.  \n- All new changes are planned but not yet applied; no file edits have been committed.  \n- No test failures reported yet; all existing tests are green.\n\n**Files to be Modified / Added**  \n- `scripts/verify-migrations.ts` \u2013 run all DB migrations on fresh and current SQLite DB, log errors.  \n- `scripts/check-startup.ts` \u2013 start server, request `/shorts`, assert seeded courses returned.  \n- `src/services/shortsGrading.ts` \u2013 implement `computeCheckpointScore` and `computeOverallScore` (sum results, apply passThreshold).  \n- `src/routes/shorts.ts` \u2013 import grading service, compute scores on progress updates, persist `checkpointScore` and `overallScore` in `ShortCourseProgress`.  \n- `tests/services/shortsGrading.test.ts` \u2013 unit tests for various checkpoint/result combos, verify overall scores.  \n- `src/components/FeedCard.tsx` \u2013 show thumbnail image and offline badge when a short is offline.  \n- `src/components/ShortsPlayer.tsx` \u2013 display checkpoint timestamps, pass/fail icons, and an offline\u2011play toggle.  \n- `tests/integration/shortsFlow.test.ts` \u2013 simulate user opening feed, playing a short, completing checkpoints, and checking DB scores.  \n- `tests/integration/offlinePlayback.test.ts` \u2013 force offline mode, play a short, assert algorithmic TTS fallback used.  \n- `smoke_test.py` (root) \u2013 run `npm test` and exit with its status for CI.  \n\n**Test Results**  \n- Existing test suite passes (",
-  "notes": [],
+  "notes": [
+    "[[subagent:ci] Update .github/workflows/ci.yml to execute python smoke_test.py after installing dependencies and running migrations.]\nInspect CI workflow and check for smoke_test.py existence"
+  ],
   "compaction_count": 10,
   "step_log": [
     {
@@ -534,8 +535,15 @@
       "model_id": "worker-groq-1",
       "chars": 402,
       "agent": "ci"
+    },
+    {
+      "step": "[subagent:ci] Update .github/workflows/ci.yml to execute python smoke_test.py after installing dependencies and running migrations.",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 100,
+      "agent": "ci"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:25:53+00:00"
+  "updated_at": "2026-12-22T14:26:04+00:00"
 }
