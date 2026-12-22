@@ -23,12 +23,26 @@ import uuid
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import Body, FastAPI, Header, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pywebpush import WebPushException, webpush
 
 app = FastAPI(title="AI Factory Relay")
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request: Request, exc: RequestValidationError):
+    safe_errors = []
+    for err in exc.errors():
+        item = dict(err)
+        inp = item.get("input")
+        if isinstance(inp, str):
+            item["input"] = inp.encode("utf-8", "replace").decode("utf-8")
+        safe_errors.append(item)
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
 
 ALLOWED_ORIGIN = os.environ.get("PWA_ORIGIN", "").strip()
 # Always allow the production PWA origin plus any origin configured via PWA_ORIGIN.
