@@ -260,7 +260,7 @@ def _api(method: str, path: str, body: object | None, tok: str) -> object:
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
+            raw = resp.read().decode("utf-8", "replace")
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as exc:
         detail = _scrub(exc.read().decode("utf-8", "replace")[:300], [tok])

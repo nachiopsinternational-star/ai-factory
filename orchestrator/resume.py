@@ -43,7 +43,7 @@ def _call(method: str, path: str, body=None):
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
+            raw = resp.read().decode("utf-8", "replace")
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
@@ -76,7 +76,7 @@ def scan() -> int:
         item = _call("GET", f"/repos/{repo}/contents/{path}?ref={full}")
         if not isinstance(item, dict) or "content" not in item:
             continue
-        cp = json.loads(base64.b64decode(item["content"]).decode("utf-8"))
+        cp = json.loads(base64.b64decode(item["content"]).decode("utf-8", "replace"))
         if cp.get("status") != "paused":
             continue
         until = _parse_time(str(cp.get("paused_until") or ""))

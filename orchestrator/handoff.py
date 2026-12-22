@@ -146,7 +146,7 @@ class _GitHub:
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                raw = resp.read().decode("utf-8")
+                raw = resp.read().decode("utf-8", "replace")
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as exc:
             if allow_404 and exc.code == 404:
@@ -206,7 +206,7 @@ def get_remote_checkpoint(task_id: str) -> Checkpoint | None:
     )
     if not res or "content" not in res:
         return None
-    text = base64.b64decode(res["content"]).decode("utf-8")
+    text = base64.b64decode(res["content"]).decode("utf-8", "replace")
     data = json.loads(text)
     validate_checkpoint(data)
     return Checkpoint.from_dict(data)

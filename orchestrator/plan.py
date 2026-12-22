@@ -320,7 +320,7 @@ def _push_plan_change_to_projects(repo: str, plan_id: str, rev: int, aim: str, p
         path = f"checkpoints/{task_id}.json"
         try:
             item = _gh_request("GET", f"https://api.github.com/repos/{repo}/contents/{path}?ref={full}")
-            cp = json.loads(base64.b64decode(item.get("content") or "").decode("utf-8"))
+            cp = json.loads(base64.b64decode(item.get("content") or "").decode("utf-8", "replace"))
         except Exception:  # noqa: BLE001
             continue
         if not isinstance(cp, dict):

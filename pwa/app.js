@@ -262,6 +262,12 @@
     }
   }
 
+  function toWellFormedString(value) {
+    const s = String(value == null ? "" : value);
+    if (typeof s.toWellFormed === "function") return s.toWellFormed();
+    return s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd");
+  }
+
   async function wakeRelay() {
     if (state.relayReady) return;
     setRelayStatus("waking", "Cold starting...");
@@ -675,7 +681,7 @@
       toast("Save the relay secret first.");
       return;
     }
-    const payload = { plan_id: state.planId, files: [] };
+    const payload = { plan_id: toWellFormedString(state.planId), files: [] };
     for (const f of files) {
       if (f.size > 1000000) {
         toast("File too large (max 1 MB): " + f.name);
@@ -683,7 +689,7 @@
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: f.name, content: text.slice(0, 1000000) });
+        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 1000000)) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -693,7 +699,7 @@
       const res = await fetchWithTimeout(RELAY_URL + "/plan/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
-        body: JSON.stringify(payload),
+        body: toWellFormedString(JSON.stringify(payload)),
       }, 60000);
       let data = {};
       try { data = await res.json(); } catch (_) {}
@@ -1152,7 +1158,7 @@
       toast("Save the relay secret first.");
       return;
     }
-    const payload = { upload_key: state.uploadKey || "", files: [] };
+    const payload = { upload_key: toWellFormedString(state.uploadKey || ""), files: [] };
     for (const f of files) {
       if (f.size > 1000000) {
         toast("File too large (max 1 MB): " + f.name);
@@ -1160,7 +1166,7 @@
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: f.name, content: text.slice(0, 1000000) });
+        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 1000000)) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -1170,7 +1176,7 @@
       const res = await fetchWithTimeout(RELAY_URL + "/project/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
-        body: JSON.stringify(payload),
+        body: toWellFormedString(JSON.stringify(payload)),
       }, 60000);
       let data = {};
       try { data = await res.json(); } catch (_) {}

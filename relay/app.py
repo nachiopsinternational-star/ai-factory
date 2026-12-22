@@ -371,7 +371,8 @@ def _github_headers() -> dict:
 
 
 def _safe_upload_name(name: str) -> str:
-    clean = str(name or "").replace("\\", "/").split("/")[-1].strip()
+    clean = str(name or "").encode("utf-8", "replace").decode("utf-8", "replace")
+    clean = clean.replace("\\", "/").split("/")[-1].strip()
     clean = clean.lstrip(".")
     if not clean or not PLAN_UPLOAD_NAME_RE.match(clean):
         raise HTTPException(status_code=422, detail=f"file name is not allowed: {str(name)[:60]}")
@@ -431,7 +432,7 @@ async def project_upload(
         )
         body = {
             "message": f"project upload {key}: {name}",
-            "content": base64.b64encode(item.content.encode("utf-8")).decode("ascii"),
+            "content": base64.b64encode(item.content.encode("utf-8", "replace")).decode("ascii"),
             "branch": PLANS_BRANCH,
         }
         if isinstance(existing, dict) and existing.get("sha"):
@@ -461,7 +462,7 @@ async def plan_upload(
         )
         body = {
             "message": f"plan {plan_id}: upload {name}",
-            "content": base64.b64encode(item.content.encode("utf-8")).decode("ascii"),
+            "content": base64.b64encode(item.content.encode("utf-8", "replace")).decode("ascii"),
             "branch": PLANS_BRANCH,
         }
         if isinstance(existing, dict) and existing.get("sha"):
@@ -477,7 +478,7 @@ async def plan_upload(
     if isinstance(index, dict) and "content" in index:
         index_sha = index.get("sha")
         try:
-            parsed = json.loads(base64.b64decode(index["content"]).decode("utf-8"))
+            parsed = json.loads(base64.b64decode(index["content"]).decode("utf-8", "replace"))
             if isinstance(parsed, list):
                 items = parsed
             elif isinstance(parsed, dict) and isinstance(parsed.get("plans"), list):
@@ -750,7 +751,7 @@ async def _collect_status() -> dict:
         errors.append("plans unavailable")
     elif isinstance(plans_res, dict) and "content" in plans_res:
         try:
-            raw_index = base64.b64decode(plans_res["content"]).decode("utf-8")
+            raw_index = base64.b64decode(plans_res["content"]).decode("utf-8", "replace")
             parsed_plans = json.loads(raw_index)
             if isinstance(parsed_plans, list):
                 for entry in parsed_plans[:20]:
@@ -812,7 +813,7 @@ async def _collect_status() -> dict:
                 try:
                     if isinstance(res, BaseException) or not res or "content" not in res:
                         continue
-                    raw = base64.b64decode(res["content"]).decode("utf-8")
+                    raw = base64.b64decode(res["content"]).decode("utf-8", "replace")
                     cp = json.loads(raw)
                     if isinstance(cp, dict):
                         commit = ((branch.get("commit") or {}).get("commit") or {})
