@@ -2,9 +2,9 @@
   {
     "plan_id": "plan-b45c61856a",
     "goal": "Highlight a research paper within KuzApp.",
-    "rev": 5,
-    "updated_at": "2026-12-22T14:27:26+00:00",
-    "summary": "## Goal Highlight a research paper within KuzApp. ## Features / Changes - Add a dedicated research/paper feature or showcase section in KuzApp - Link to the paper and display key details (title, abstract, authors) ## Subagents (optional) - frontend-agent: Build the UI component for the paper highlight - backend-agent: Add data model or API endpoint for paper details if needed ## Notes - Awaiting confirmation on where the paper should appear in the app.",
+    "rev": 6,
+    "updated_at": "2026-12-22T14:28:35+00:00",
+    "summary": "## Goal Highlight a research paper within KuzApp. ## Features / Changes - Add a research/paper highlight in KuzApp - Display key details (title, abstract, authors) and link to the paper ## Subagents (optional) - frontend-agent: Build the UI component for the paper highlight - backend-agent: Add data model or API endpoint for paper details if needed ## Notes - Awaiting confirmation on where the paper should appear in the app.",
     "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-b45c61856a.md",
     "thread_id": "plan-b45c61856a"
   }
