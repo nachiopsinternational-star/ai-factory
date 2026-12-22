@@ -1,5 +1,17 @@
 [
   {
+    "plan_id": "threes",
+    "goal": "",
+    "rev": 0,
+    "updated_at": "2026-12-22T16:15:34+00:00",
+    "summary": "",
+    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/threes.md",
+    "thread_id": "threes",
+    "uploads": [
+      "test.txt"
+    ]
+  },
+  {
     "plan_id": "plan-0fc336dcf5",
     "goal": "Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and merging core courses.",
     "rev": 1,
