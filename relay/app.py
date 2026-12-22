@@ -13,6 +13,7 @@ Security rules:
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import os
@@ -67,7 +68,7 @@ CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 IDEMPOTENCY_TTL_SECONDS = int(os.environ.get("IDEMPOTENCY_TTL_SECONDS", str(24 * 3600)))
 IDEMPOTENCY_MAX_ITEMS = 2000
-STATUS_CACHE_SECONDS = int(os.environ.get("STATUS_CACHE_SECONDS", "15"))
+STATUS_CACHE_SECONDS = int(os.environ.get("STATUS_CACHE_SECONDS", "4"))
 REPLY_MAX_ITEMS = 50
 BRIEF_MAX_ITEMS = 50
 
@@ -252,9 +253,12 @@ def _github_headers() -> dict:
     }
 
 
-async def _github_get(path: str, allow_404: bool = False):
+async def _github_get(path: str, allow_404: bool = False, client: httpx.AsyncClient | None = None):
     url = f"{GITHUB_API}{path}"
-    async with httpx.AsyncClient(timeout=20) as client:
+    if client is None:
+        async with httpx.AsyncClient(timeout=15) as own:
+            r = await own.get(url, headers=_github_headers())
+    else:
         r = await client.get(url, headers=_github_headers())
     if r.status_code == 404 and allow_404:
         return None
@@ -439,50 +443,69 @@ async def _collect_status() -> dict:
     errors: list[str] = []
     runs: list[dict] = []
     checkpoints: list[dict] = []
-    try:
-        data = await _github_get(f"/repos/{GITHUB_REPO}/actions/runs?per_page=25") or {}
-        runs = [_summarize_run(r) for r in (data.get("workflow_runs") or [])]
-    except HTTPException as exc:
-        errors.append(str(exc.detail))
-    except Exception:  # noqa: BLE001 - keep the status endpoint read-only and up
-        errors.append("workflow runs unavailable")
+    # One client = one TLS connection reused; the two reads run in parallel.
+    async with httpx.AsyncClient(timeout=15) as client:
+        runs_res, br_res = await asyncio.gather(
+            _github_get(f"/repos/{GITHUB_REPO}/actions/runs?per_page=12", client=client),
+            _github_get(f"/repos/{GITHUB_REPO}/branches?per_page=100", client=client),
+            return_exceptions=True,
+        )
+    if isinstance(runs_res, BaseException):
+        detail = getattr(runs_res, "detail", None)
+        errors.append(str(detail) if detail else "workflow runs unavailable")
+    else:
+        runs = [_summarize_run(r) for r in ((runs_res or {}).get("workflow_runs") or [])]
 
-    try:
-        branches = await _github_get(f"/repos/{GITHUB_REPO}/branches?per_page=100") or []
-        wip = [b for b in branches if str(b.get("name", "")).startswith("wip/chain/")]
-        for branch in wip[:6]:
+    if isinstance(br_res, BaseException):
+        detail = getattr(br_res, "detail", None)
+        errors.append(str(detail) if detail else "checkpoints unavailable")
+    else:
+        branches = br_res or []
+        wip_pairs: list[tuple[dict, str, str]] = []
+        for branch in branches:
+            if len(wip_pairs) >= 4:
+                break
             branch_name = str(branch.get("name") or "")
+            if not branch_name.startswith("wip/chain/"):
+                continue
             task_id = branch_name.split("wip/chain/", 1)[1]
             if not TASK_ID_RE.match(task_id):
                 continue
-            try:
-                res = await _github_get(
-                    f"/repos/{GITHUB_REPO}/contents/checkpoints/{task_id}.json?ref={branch_name}",
-                    allow_404=True,
+            wip_pairs.append((branch, branch_name, task_id))
+        if wip_pairs:
+            async with httpx.AsyncClient(timeout=15) as client:
+                cp_results = await asyncio.gather(
+                    *[
+                        _github_get(
+                            f"/repos/{GITHUB_REPO}/contents/checkpoints/{task_id}.json?ref={branch_name}",
+                            allow_404=True,
+                            client=client,
+                        )
+                        for _branch, branch_name, task_id in wip_pairs
+                    ],
+                    return_exceptions=True,
                 )
-                if not res or "content" not in res:
+            for (branch, branch_name, task_id), res in zip(wip_pairs, cp_results):
+                try:
+                    if isinstance(res, BaseException) or not res or "content" not in res:
+                        continue
+                    raw = base64.b64decode(res["content"]).decode("utf-8")
+                    cp = json.loads(raw)
+                    if isinstance(cp, dict):
+                        commit = ((branch.get("commit") or {}).get("commit") or {})
+                        checkpoints.append(
+                            _summarize_checkpoint(
+                                task_id, cp, branch_name, str(commit.get("committer", {}).get("date") or "")
+                            )
+                        )
+                except Exception:  # noqa: BLE001 - one bad checkpoint must not break status
                     continue
-                import base64
-
-                raw = base64.b64decode(res["content"]).decode("utf-8")
-                cp = json.loads(raw)
-                if isinstance(cp, dict):
-                    commit = ((branch.get("commit") or {}).get("commit") or {})
-                    checkpoints.append(
-                        _summarize_checkpoint(task_id, cp, branch_name, str(commit.get("committer", {}).get("date") or ""))
-                    )
-            except Exception:  # noqa: BLE001 - one bad checkpoint must not break status
-                continue
         checkpoints.sort(key=lambda c: c.get("updated_at") or "", reverse=True)
-    except HTTPException as exc:
-        errors.append(str(exc.detail))
-    except Exception:  # noqa: BLE001
-        errors.append("checkpoints unavailable")
 
     pipeline_runs = [r for r in runs if PIPELINE_WORKFLOW in (r.get("name") or "").lower() or r.get("event") in ("repository_dispatch", "workflow_dispatch")]
     latest_run = pipeline_runs[0] if pipeline_runs else (runs[0] if runs else None)
     briefs = list(_BRIEFS)
-    for run in runs[:8]:
+    for run in runs[:4]:
         if run.get("status") == "completed" and run.get("conclusion"):
             briefs.append(
                 {
@@ -505,7 +528,7 @@ async def _collect_status() -> dict:
         "latest_checkpoint": checkpoints[0] if checkpoints else None,
         "gated_checkpoint": gated_cp,
         "runs": runs[:12],
-        "checkpoints": checkpoints[:8],
+        "checkpoints": checkpoints[:6],
         "briefs": briefs[:12],
         "replies": list(_REPLIES)[:25],
         "dispatches": list(_DISPATCHES)[:20],

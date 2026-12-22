@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "litellm" / "config.yaml"
 
 # Per-role output budget. Keeps free-tier token spend bounded.
-ROLE_MAX_TOKENS = {"architect": 3000, "worker": 4000, "reviewer": 1500}
+ROLE_MAX_TOKENS = {"architect": 2000, "worker": 3000, "reviewer": 1000}
 
 # router_settings keys that the LiteLLM Router constructor accepts.
 ROUTER_KEYS = {

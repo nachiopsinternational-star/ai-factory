@@ -64,9 +64,10 @@ Phone PWA open (Projects tab + Chat tab)
        relay validates/normalizes, enforces allowlists, dedupes client_msg_id,
        then GitHub repository_dispatch (event: agent_command)
   -> pipeline.yml (repository_dispatch: agent_command)
-       prepare: normalize mode, schedule gate (Asia/Kolkata), load/create checkpoint
-       mode=chat    allowed -> single chat job -> orchestrator.chat -> POST /reply (no chaining)
-       mode=project allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
+       mode=chat    single fast job (no prepare, no pip install, standard library
+                    only) -> orchestrator.chat direct provider HTTP -> POST /reply
+       mode=project prepare: normalize mode, schedule gate, load/create checkpoint
+                    allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
                                finalize -> POST /notify -> Web Push to PWA
        denied       -> jobs skip, nothing runs
   -> run_task calls router ask(role, session=litellm_session_id)
@@ -180,9 +181,10 @@ only when there is a real message). Do not add external uptime monitors.
   `optional_pre_call_checks: ["session_affinity"]`, `deployment_affinity_ttl_seconds: 3600`,
   `session_affinity_repin_on_failover: true`. Pass `metadata.session_id`
   (SDK) or `x-litellm-session-id` (proxy).
-- Guards: per-deployment `rpm`/`tpm`, `default_max_parallel_requests: 2`,
-  `num_retries: 2`, `allowed_fails: 2`, `cooldown_time: 60`, `retry_policy`,
-  per-role `max_tokens` in `orchestrator/router.py`.
+- Speed guards: per-deployment `rpm`/`tpm`, `default_max_parallel_requests: 2`,
+  `num_retries: 1`, `timeout: 45`, `allowed_fails: 1`, `cooldown_time: 30`,
+  relaxed `retry_policy`, per-role `max_tokens` in `orchestrator/router.py`.
+  Chat skips the router and calls provider HTTP directly with a 20 s timeout.
 - Fallbacks: `architect <-> worker`, `reviewer -> architect`, plus context-window fallbacks.
 - Keys: `os.environ/<NAME>` only. Missing key = deployment skipped.
 - Model IDs are editable in one file if a provider renames one.

@@ -143,6 +143,7 @@
     state.queue.push(item);
     saveQueue();
     renderAll();
+    schedulePoll();
     if (state.relayReady) flushQueue();
     else {
       log("Queued while relay is waking: " + short(text, 40));
@@ -159,7 +160,7 @@
       let next;
       while ((next = state.queue.find((it) => it.state === "queued"))) {
         next.error = "";
-        const res = await fetch(RELAY_URL + "/command", {
+        const res = await fetchWithTimeout(RELAY_URL + "/command", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
           body: JSON.stringify({
@@ -168,7 +169,7 @@
             message: next.message,
             client_msg_id: next.id,
           }),
-        });
+        }, 20000);
         let bodyText = "";
         try { bodyText = await res.text(); } catch (_) {}
         let data = {};
@@ -203,6 +204,7 @@
       state.sending = false;
       saveQueue();
       renderAll();
+      schedulePoll();
     }
   }
 
@@ -210,7 +212,7 @@
 
   async function fetchWithTimeout(url, options, ms) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ms || 25000);
+    const timer = setTimeout(() => ctrl.abort(), ms || 12000);
     try {
       return await fetch(url, Object.assign({ cache: "no-store" }, options, { signal: ctrl.signal }));
     } finally {
@@ -224,7 +226,7 @@
     let attempt = 0;
     while (!state.relayReady) {
       try {
-        const res = await fetchWithTimeout(RELAY_URL + "/health", {}, 15000);
+        const res = await fetchWithTimeout(RELAY_URL + "/health", {}, 10000);
         if (res.ok) {
           state.relayReady = true;
           setRelayStatus("online", "Online");
@@ -236,7 +238,7 @@
       } catch (_) {}
       attempt += 1;
       setRelayStatus("waking", attempt < 3 ? "Waking relay..." : "Cold starting...");
-      await new Promise((r) => setTimeout(r, 4000));
+      await new Promise((r) => setTimeout(r, 1500));
     }
   }
 
@@ -275,7 +277,7 @@
           if (item.state !== "running") { item.state = "running"; changed = true; }
         } else if (run && run.status === "completed") {
           const age = (Date.now() - new Date(item.dispatched_at).getTime()) / 1000;
-          if (age > 45 && item.state !== "needs-approval") {
+          if (age > 20 && item.state !== "needs-approval") {
             item.state = "needs-approval";
             item.error = run.conclusion === "success" ? "No reply (schedule gate or provider issue)" : "Run ended: " + (run.conclusion || "unknown");
             changed = true;
@@ -322,7 +324,7 @@
     try {
       const res = await fetchWithTimeout(RELAY_URL + "/status", {
         headers: { "Authorization": "Bearer " + secret },
-      }, 25000);
+      }, 10000);
       let bodyText = "";
       try { bodyText = await res.text(); } catch (_) {}
       let data = {};
@@ -345,6 +347,8 @@
     } catch (err) {
       state.statusErrors = ["Network error: " + String(err && err.message ? err.message : err)];
       renderAll();
+    } finally {
+      schedulePoll();
     }
   }
 
@@ -641,19 +645,35 @@
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
-  renderAll();
-  wakeRelay();
-  // Poll status while the page is open (read-only; no keep-alive for Render).
-  setInterval(() => {
-    if (document.visibilityState === "visible") {
+  // Adaptive poll: fast while work is active, slow when idle. Read-only; no
+  // keep-alive for Render. schedulePoll() is safe to call from any handler.
+  let pollTimer = null;
+  function hasActiveWork() {
+    return state.queue.some((it) => it.state === "queued" || it.state === "dispatched" || it.state === "running");
+  }
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    const delay = hasActiveWork() ? 2500 : 15000;
+    pollTimer = setTimeout(() => {
+      if (document.visibilityState !== "visible") {
+        schedulePoll();
+        return;
+      }
       if (state.relayReady) {
         if (state.queue.some((it) => it.state === "queued")) flushQueue();
+        // refreshStatus() calls schedulePoll() in its finally block, so polls
+        // never overlap and the next delay uses the latest queue state.
         refreshStatus();
       } else {
         wakeRelay();
+        schedulePoll();
       }
-    }
-  }, 15000);
+    }, delay);
+  }
+
+  renderAll();
+  wakeRelay();
+  schedulePoll();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       if (state.relayReady) refreshStatus();

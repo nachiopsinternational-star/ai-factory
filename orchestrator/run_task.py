@@ -40,7 +40,7 @@ from orchestrator.handoff import (
 
 MAX_STEPS = 12
 MAX_CHAIN = int(os.environ.get("PIPELINE_MAX_CHAIN", "8") or "8")
-BACKOFF_SECONDS = (2, 5, 10)
+BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
 Turn the task command into a short plan and a list of concrete steps for the Worker.

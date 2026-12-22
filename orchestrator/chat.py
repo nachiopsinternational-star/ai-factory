@@ -1,9 +1,10 @@
 """Quick, non-chaining chat reply for mode="chat" commands.
 
-One prompt, one answer, one notify. There is no checkpoint, no artifact, no
-overflow continuation, and no repository_dispatch. If every provider is
-unavailable or rate limited, the error text is reported back to the PWA and
-the job stops.
+Fast path: calls provider HTTP APIs directly with the standard library only.
+No litellm import and no pip install are needed, so the chat job starts and
+answers in seconds. Providers are tried in order: Gemini -> Groq -> OpenRouter.
+Each call has one short attempt, so a slow or dead provider does not hold up
+the answer. If every provider fails, the error text is reported to the PWA.
 
 The reply is posted to the Render relay POST /reply endpoint (bearer
 RELAY_SECRET) so GET /status can show it and an optional Web Push can fire.
@@ -22,14 +23,103 @@ import sys
 import urllib.error
 import urllib.request
 
-from orchestrator import router
-
 CHAT_SYSTEM = """You are the quick-answer assistant in an autonomous software factory.
 Answer the user's question directly and briefly (at most 180 words unless code is needed).
 You cannot run tools, open pull requests, change files, or deploy anything.
 If the user asks for a code change or project work, say to send it as a project task.
 Never ask for or reveal secrets, tokens, or API keys.
 Reply with plain text only."""
+
+REQUEST_TIMEOUT_SECONDS = 20
+MAX_OUTPUT_TOKENS = 600
+
+# (env var, label, kind, model) in fastest-first order.
+PROVIDERS: tuple[tuple[str, str, str, str], ...] = (
+    ("GEMINI_API_KEY", "gemini-flash-lite", "gemini", "gemini-3.5-flash-lite"),
+    ("GEMINI_API_KEY_BACKUP", "gemini-flash-lite-2", "gemini", "gemini-3.5-flash-lite"),
+    ("GROQ_API_KEY", "groq-gpt-oss-120b", "groq", "openai/gpt-oss-120b"),
+    ("GROQ_API_KEY_BACKUP", "groq-gpt-oss-120b-2", "groq", "openai/gpt-oss-120b"),
+    ("OPENROUTER_API_KEY", "openrouter-nemotron", "openrouter", "nvidia/nemotron-3.5-lightning:free"),
+)
+
+
+def _post_json(url: str, headers: dict, body: dict, timeout: int = REQUEST_TIMEOUT_SECONDS) -> dict:
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST", headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    return json.loads(raw) if raw else {}
+
+
+def _ask_gemini(key: str, model: str, message: str) -> str:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    body = {
+        "systemInstruction": {"parts": [{"text": CHAT_SYSTEM}]},
+        "contents": [{"role": "user", "parts": [{"text": message}]}],
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": MAX_OUTPUT_TOKENS},
+    }
+    data = _post_json(url, {"Content-Type": "application/json"}, body)
+    candidate = (data.get("candidates") or [{}])[0] or {}
+    parts = ((candidate.get("content") or {}).get("parts")) or []
+    return "".join(str(p.get("text") or "") for p in parts).strip()
+
+
+def _ask_openai_compat(url: str, key: str, model: str, message: str, extra: dict | None = None) -> str:
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {key}",
+        "X-Title": "ai-factory",
+    }
+    if extra:
+        headers.update(extra)
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": CHAT_SYSTEM},
+            {"role": "user", "content": message},
+        ],
+        "temperature": 0.3,
+        "max_tokens": MAX_OUTPUT_TOKENS,
+    }
+    data = _post_json(url, headers, body)
+    choice = (data.get("choices") or [{}])[0] or {}
+    return str((choice.get("message") or {}).get("content") or "").strip()
+
+
+def answer(message: str, thread_id: str) -> dict:
+    """Ask the first working provider once. Returns {ok, text, model_id, error}."""
+    errors: list[str] = []
+    for env_name, label, kind, model in PROVIDERS:
+        key = os.environ.get(env_name, "").strip()
+        if not key:
+            continue
+        try:
+            if kind == "gemini":
+                text = _ask_gemini(key, model, message)
+            elif kind == "groq":
+                text = _ask_openai_compat(
+                    "https://api.groq.com/openai/v1/chat/completions", key, model, message
+                )
+            else:
+                text = _ask_openai_compat(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    key,
+                    model,
+                    message,
+                    extra={"HTTP-Referer": "https://ai-factory-pwa.onrender.com"},
+                )
+        except Exception as exc:  # noqa: BLE001 - try the next fast provider
+            errors.append(f"{env_name}:{type(exc).__name__}")
+            continue
+        if text:
+            return {"ok": True, "text": text, "model_id": f"chat-{label}", "error": ""}
+        errors.append(f"{env_name}:empty")
+    return {
+        "ok": False,
+        "text": "Could not get an answer now. Provider limit or outage. Try again later or send it as a project task.",
+        "model_id": "",
+        "error": "; ".join(errors)[:300] or "no provider key configured",
+    }
 
 
 def _post_reply(relay_url: str, secret: str, payload: dict) -> tuple[bool, str]:
@@ -46,38 +136,13 @@ def _post_reply(relay_url: str, secret: str, payload: dict) -> tuple[bool, str]:
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             raw = resp.read().decode("utf-8", "replace")
             return resp.status in (200, 201), raw[:200]
     except urllib.error.HTTPError as exc:
         return False, f"HTTP {exc.code}"
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         return False, str(exc)[:160]
-
-
-def answer(message: str, thread_id: str) -> dict:
-    """Ask the architect role once. Returns {ok, text, model_id, error}."""
-    session_id = f"chat-{thread_id}"[:80]
-    try:
-        result = router.ask_sync(
-            role="architect",
-            prompt=message,
-            session_id=session_id,
-            system=CHAT_SYSTEM,
-            temperature=0.3,
-            max_tokens=1200,
-        )
-        text = (result.get("content") or "").strip()
-        if not text:
-            return {"ok": False, "text": "The model returned an empty answer. Try again later.", "model_id": "", "error": "empty_answer"}
-        return {"ok": True, "text": text, "model_id": str(result.get("model_id") or ""), "error": ""}
-    except Exception as exc:  # noqa: BLE001 - keep chat non-fatal and short
-        return {
-            "ok": False,
-            "text": "Could not get an answer now. Provider limit or outage. Try again later or send it as a project task.",
-            "model_id": "",
-            "error": str(exc)[:200],
-        }
 
 
 def main(argv: list[str] | None = None) -> int:

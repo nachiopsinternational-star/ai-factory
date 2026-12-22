@@ -58,6 +58,8 @@ env:
 
 jobs:
   prepare:
+    # Project mode only. Chat runs in its own single job for speed.
+    if: ${{ github.event.client_payload.mode != 'chat' && inputs.mode != 'chat' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -76,7 +78,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install --quiet pyyaml litellm
+      - run: pip install --quiet pyyaml
 
       - name: Normalize request
         id: request
@@ -169,52 +171,57 @@ jobs:
           retention-days: 3
 
   chat:
-    needs: prepare
-    if: needs.prepare.outputs.allowed == 'true' && needs.prepare.outputs.mode == 'chat'
+    # Single fast job: no prepare dependency, no pip install, standard library only.
+    if: ${{ github.event.client_payload.mode == 'chat' || inputs.mode == 'chat' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install --quiet pyyaml litellm
-      - name: Prepare providers
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
-          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
-          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
-          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-        run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
       - name: Chat answer (single step, no chaining)
         env:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
-          THREAD_ID: ${{ needs.prepare.outputs.thread_id }}
-          CLIENT_MSG_ID: ${{ needs.prepare.outputs.client_msg_id }}
-          CHAT_MESSAGE: ${{ needs.prepare.outputs.command }}
+          IN_MESSAGE: ${{ github.event.client_payload.message || '' }}
+          IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
+          IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
+          IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY_BACKUP: ${{ secrets.GROQ_API_KEY_BACKUP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          GEMINI_API_KEY_BACKUP: ${{ secrets.GEMINI_API_KEY_BACKUP }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
-          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
-          FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
-          OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
         run: |
-          python -m orchestrator.chat --message "$CHAT_MESSAGE" \
-            --thread-id "$THREAD_ID" --client-msg-id "$CLIENT_MSG_ID" --github-output
+          python - <<'PY'
+          import os, re, sys
+
+          sys.path.insert(0, ".")
+          import orchestrator.chat
+
+          message = (os.environ.get("IN_MESSAGE") or os.environ.get("IN_COMMAND") or "").strip()
+          if message[:5].upper() == "CHAT:":
+              message = message[5:].strip()
+          if not message:
+              print("error: message is required")
+              sys.exit(1)
+          if len(message) > 4000:
+              print("error: message is longer than 4000 characters")
+              sys.exit(1)
+          thread = (os.environ.get("IN_THREAD") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", thread):
+              thread = "default-thread"
+          client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
+              client_id = ""
+          sys.exit(
+              orchestrator.chat.main(
+                  ["--message", message, "--thread-id", thread, "--client-msg-id", client_id, "--github-output"]
+              )
+          )
+          PY
 
   architect:
     needs: prepare
@@ -234,7 +241,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install --quiet pyyaml litellm
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      - run: pip install --quiet -r orchestrator/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           name: checkpoint
@@ -295,7 +304,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install --quiet pyyaml litellm
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      - run: pip install --quiet -r orchestrator/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           name: checkpoint
@@ -359,7 +370,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install --quiet pyyaml litellm
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      - run: pip install --quiet -r orchestrator/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           name: checkpoint

@@ -109,23 +109,23 @@ ROUTER_SETTINGS = {
     "session_affinity_repin_on_failover": True,
     "enable_pre_call_checks": True,
     "default_max_parallel_requests": 2,
-    "num_retries": 2,
-    "timeout": 120,
-    "allowed_fails": 2,
-    "cooldown_time": 60,
+    "num_retries": 1,
+    "timeout": 45,
+    "allowed_fails": 1,
+    "cooldown_time": 30,
     "retry_policy": {
-        "RateLimitErrorRetries": 1,
-        "TimeoutErrorRetries": 1,
-        "InternalServerErrorRetries": 2,
+        "RateLimitErrorRetries": 0,
+        "TimeoutErrorRetries": 0,
+        "InternalServerErrorRetries": 1,
         "AuthenticationErrorRetries": 0,
-        "DefaultRetries": 1,
+        "DefaultRetries": 0,
     },
 }
 
 LITELLM_SETTINGS = {
     "drop_params": True,
-    "request_timeout": 120,
-    "num_retries": 2,
+    "request_timeout": 45,
+    "num_retries": 1,
     "telemetry": False,
     "set_verbose": False,
 }
