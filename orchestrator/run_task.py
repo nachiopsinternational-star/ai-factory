@@ -28,9 +28,10 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from orchestrator import compact, notify, router
+from orchestrator import compact, notify, router, workspace
 from orchestrator.checkpoint import Checkpoint, TASK_ID_RE, load_checkpoint, now_iso, save_checkpoint
 from orchestrator.handoff import (
     GracefulStop,
@@ -40,12 +41,14 @@ from orchestrator.handoff import (
 )
 
 MAX_STEPS = 12
-MAX_CHAIN = int(os.environ.get("PIPELINE_MAX_CHAIN", "8") or "8")
+MAX_CHAIN = int(os.environ.get("PIPELINE_MAX_CHAIN", "500") or "500")
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
 Turn the task command into a short plan, a list of concrete steps, and optional subagents.
 Rules: each step is one self-contained unit of work (one file or one check). 3 to 12 main steps.
+The Worker applies file edits to the repository, commits them to an agent branch, and opens a pull request.
+Steps must be concrete: name the files to change, the behaviour to add, and the checks to run.
 Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
 Each subagent has a short name (lowercase letters, digits, dash), one specific task, and 1 to 4 concrete steps.
 Total steps across main and subagents must be 3 to 16. Steps are executed in order; keep dependencies ordered.
@@ -56,9 +59,16 @@ If no subagents are needed, use "subagents": []."""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
 Do only the current step. Follow the rolling summary for context.
-Write complete, small, readable code. Use only free tools and standard libraries.
-Never print or request secrets, tokens, API keys, or private keys.
-Never push to main. Reply with the result of the step only (code or a short report)."""
+The worker runtime applies your edits to the checked-out repository, commits them on a branch, and opens a pull request.
+Reply with ONE JSON object and nothing else:
+{"summary": "1-2 sentences about what this step did", "files": [{"path": "relative/path/from/repo/root", "content": "full file text"}], "deletes": ["relative/path"]}
+Rules:
+- "files" entries replace or create the whole file. Keep each file small and focused.
+- Use "files": [] for steps that only run a check or report.
+- Paths are relative to the repo root. Never use absolute paths, .., .git, or .env files.
+- Write complete, small, readable code. Use only standard libraries unless the repo already uses a package.
+- Never print or request secrets, tokens, API keys, or private keys.
+- Never push to main. Do not edit workflow secrets or deploy files."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, and the test status.
@@ -116,6 +126,7 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
                 temperature=temperature,
             )
             guard.check()
+            cp.quota_failures = 0
             return result
         except HandoffRequired:
             raise
@@ -132,11 +143,11 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
     raise HandoffRequired("provider_unavailable", f"{role}: {str(last_exc)[:200]}")
 
 
-def detect_files() -> list[str]:
+def detect_files(root: str = ".") -> list[str]:
     """Files changed in the working tree (if this is a git repo)."""
     try:
         proc = subprocess.run(
-            ["git", "status", "--porcelain"], capture_output=True, text=True, timeout=30
+            ["git", "-C", str(root), "status", "--porcelain"], capture_output=True, text=True, timeout=30
         )
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -152,9 +163,9 @@ def detect_files() -> list[str]:
     return files[:100]
 
 
-def run_tests(cmd: str) -> dict:
+def run_tests(cmd: str, cwd: str | None = None) -> dict:
     try:
-        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=300)
+        proc = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=600)
         tail = (proc.stdout + "\n" + proc.stderr).strip()[-1500:]
         return {"ran": True, "passed": proc.returncode == 0, "exit_code": proc.returncode, "output_tail": tail}
     except subprocess.TimeoutExpired:
@@ -208,12 +219,56 @@ def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
     return records, queue
 
 
+def _max_chain() -> int:
+    try:
+        return max(1, int(os.environ.get("PIPELINE_MAX_CHAIN", "500") or "500"))
+    except ValueError:
+        return 500
+
+
+def _auto_continue() -> bool:
+    return (os.environ.get("PIPELINE_AUTO_CONTINUE", "true") or "true").strip().lower() != "false"
+
+
+def _pause_until(minutes: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+
+
+def _pause_task(cp: Checkpoint, path: str, push_wip: bool, minutes: int, reason: str, detail: str) -> dict:
+    """Pause the task and save it. orchestrator.resume dispatches it later."""
+    cp.status = "paused"
+    cp.paused_until = _pause_until(minutes)
+    cp.last_failure = {
+        "phase": cp.phase,
+        "type": reason,
+        "message": detail[:900],
+        "model_id": None,
+        "at": now_iso(),
+    }
+    save_checkpoint(cp, path)
+    record = flush_checkpoint(cp, reason=reason, dispatch=False, detail=detail)
+    notify.notify(
+        "Task paused",
+        f"{cp.task_id} paused until {cp.paused_until} ({reason}). It resumes automatically when the pause ends.",
+        url="./#projects",
+        kind="pipeline",
+    )
+    return record
+
+
 def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> None:
     guard.check()
+    loop_note = ""
+    if cp.cycle_count or cp.chain_seq:
+        loop_note = (
+            f"This is a continuous project loop (cycle {cp.cycle_count + 1}, continuation {cp.chain_seq}). "
+            "Inspect the current repository state and plan the next useful improvements. Do not repeat work already done.\n\n"
+        )
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Target repository: {cp.target_repo or 'current repo'}\n\n"
         f"Existing summary (may be empty):\n{cp.summary or '(none)'}\n\n"
+        f"{loop_note}"
         "Produce the plan JSON now."
     )
     res = call_role(cp, guard, "architect", ARCHITECT_SYSTEM, prompt)
@@ -240,6 +295,17 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
 
 
 def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, test_cmd: str) -> None:
+    root = workspace.workspace_root()
+    if str(root) == "target" and not (root / ".git").exists():
+        raise TaskBlocked("target repo is not checked out at target/")
+    tok = workspace.token()
+    repo = workspace.repo_name()
+    branch = cp.target_branch or f"agent/{cp.task_id}"
+    cp.target_branch = branch
+    branch_info = workspace.ensure_branch(root, branch, tok)
+    if branch_info.get("error"):
+        cp.notes.append(f"[workspace] branch setup warning: {branch_info['error'][:300]}")
+
     while cp.remaining_steps:
         guard.check()
         step = cp.remaining_steps[0]
@@ -267,11 +333,48 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             f"Recent step notes:\n{recent}\n\n"
             f"{agent_block}"
             f"Current step:\n{step_text}\n\n"
-            "Do this step now. Reply with the result only."
+            "Do this step now. Reply with the JSON edit object only."
         )
         res = call_role(cp, guard, "worker", system, prompt)
         content = (res.get("content") or "").strip()
-        cp.notes.append(f"[{step}]\n{content[:4000]}")
+        data = extract_json(content)
+        edit_info: dict = {}
+        commit_info: dict = {}
+        pr_info: dict = {}
+        if isinstance(data, dict) and any(k in data for k in ("files", "deletes", "summary")):
+            edit_info = workspace.apply_edits(root, data)
+            if edit_info.get("changed"):
+                commit_info = workspace.commit_and_push(
+                    root, f"agent: {step_text[:72]} ({cp.task_id})", branch, tok
+                )
+                if commit_info.get("pushed"):
+                    body = (
+                        f"Task `{cp.task_id}` ({cp.target_repo or 'factory'})\n\n"
+                        f"Command:\n{cp.command[:1500]}\n\n"
+                        f"Summary:\n{cp.summary[:1500]}\n\n"
+                        f"Latest step: {step_text[:400]}\n"
+                    )
+                    pr_info = workspace.ensure_pr(
+                        repo, branch, tok, f"AI Factory: {cp.command[:80]}", body
+                    )
+                    if pr_info.get("url"):
+                        cp.pr_url = pr_info["url"]
+                    elif pr_info.get("error"):
+                        cp.notes.append(f"[workspace] PR warning: {pr_info['error'][:200]}")
+                elif commit_info.get("error"):
+                    cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
+            note_body = str(data.get("summary") or "").strip()[:1500]
+            if edit_info.get("changed"):
+                note_body += f"\nChanged files: {', '.join(edit_info['changed'][:20])}"
+            if edit_info.get("errors"):
+                note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
+            if commit_info:
+                note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
+            if pr_info.get("url"):
+                note_body += f"\nPR: {pr_info['url']}"
+        else:
+            note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
+        cp.notes.append(f"[{step}]\n{note_body[:4000]}")
         cp.completed_steps.append(step)
         cp.remaining_steps.pop(0)
         log_entry = {
@@ -293,9 +396,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
                     url="./#projects",
                     kind="pipeline",
                 )
-        cp.files_touched = detect_files()
+        cp.files_touched = detect_files(root)
         if test_cmd:
-            cp.test_status = run_tests(test_cmd)
+            cp.test_status = run_tests(test_cmd, cwd=str(root))
         cp.last_failure = None
         persist(cp, path, push_wip)
         if compact.should_compact(cp):
@@ -330,25 +433,58 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     cp.step_log.append({"step": "review", "role": "reviewer", "model_id": str(res.get("model_id") or ""), "chars": 0})
 
     if verdict == "approve":
+        root = workspace.workspace_root()
+        tok = workspace.token()
+        repo = workspace.repo_name()
+        if cp.target_branch and tok and repo and (str(root) == "." or (root / ".git").exists()):
+            body = (
+                f"Task `{cp.task_id}` ({cp.target_repo or 'factory'})\n\n"
+                f"Command:\n{cp.command[:1500]}\n\n"
+                f"Summary:\n{cp.summary[:1500]}\n\n"
+                + "\n".join(f"- {s}" for s in cp.completed_steps[:20])
+            )
+            pr_info = workspace.ensure_pr(repo, cp.target_branch, tok, f"AI Factory: {cp.command[:80]}", body)
+            if pr_info.get("url"):
+                cp.pr_url = pr_info["url"]
+        cp.last_failure = None
+        if _auto_continue():
+            cp.cycle_count += 1
+            if cp.chain_seq >= _max_chain():
+                _pause_task(cp, path, push_wip, 60, "chain_limit", f"continuous loop reached chain cap {_max_chain()}")
+                return "paused"
+            cp.chain_seq += 1
+            cp.phase = "plan"
+            cp.status = "handed_off"
+            cp.completed_steps = []
+            cp.remaining_steps = []
+            cp.subagents = []
+            cp.notes = []
+            cp.files_touched = []
+            cp.test_status = {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
+            note = (
+                f"\nCycle {cp.cycle_count} is in pull request {cp.pr_url or '(none)'}. "
+                "Start the next cycle: inspect the repo and plan the next useful improvements."
+            )
+            cp.summary = (cp.summary + note)[:7500]
+            save_checkpoint(cp, path)
+            record = flush_checkpoint(cp, reason="cycle_done", dispatch=push_wip and _can_dispatch())
+            notify.notify(
+                "Cycle done",
+                f"{cp.task_id}: cycle {cp.cycle_count} finished, PR {cp.pr_url or '(none)'}. Next cycle is starting.",
+                url="./#projects",
+                kind="pipeline",
+            )
+            return "cycle"
         cp.phase = "done"
         cp.status = "done"
-        cp.last_failure = None
         persist(cp, path, push_wip)
         return "done"
 
     steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()][:MAX_STEPS]
     if verdict == "revise" and steps:
-        if cp.chain_seq >= MAX_CHAIN:
-            cp.status = "blocked"
-            cp.last_failure = {
-                "phase": "review",
-                "type": "chain_limit",
-                "message": f"revise requested after {cp.chain_seq} continuations (max {MAX_CHAIN})",
-                "model_id": str(res.get("model_id") or ""),
-                "at": now_iso(),
-            }
-            persist(cp, path, push_wip)
-            return "blocked"
+        if cp.chain_seq >= _max_chain():
+            _pause_task(cp, path, push_wip, 60, "chain_limit", f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
+            return "paused"
         cp.phase = "execute"
         cp.remaining_steps = steps
         cp.summary = (cp.summary + "\nReviewer revise requests: " + "; ".join(reasons))[:6000]
@@ -412,6 +548,10 @@ def main(argv: list[str] | None = None) -> int:
                     save_checkpoint(cp, args.checkpoint)
                     flush_checkpoint(cp, reason="review_revise", dispatch=push_wip and _can_dispatch())
                     return finish(True)
+                if outcome == "cycle":
+                    return finish(True)
+                if outcome == "paused":
+                    return finish(False, "paused")
                 return finish(False, "done" if outcome == "done" else "blocked")
 
             # Stage finished cleanly: persist and push WIP snapshot (best effort).
@@ -419,10 +559,27 @@ def main(argv: list[str] | None = None) -> int:
             return finish(False)
 
         except HandoffRequired as stop:
+            # Rate limit or quota from every provider: pause with backoff and let
+            # scheduled_tick (orchestrator.resume) start the next try later.
+            if stop.reason == "rate_limit_or_quota":
+                cp.quota_failures += 1
+                minutes = min(30 * (2 ** (cp.quota_failures - 1)), 360)
+                record = _pause_task(
+                    cp, args.checkpoint, push_wip, minutes, stop.reason, stop.detail or stop.reason
+                )
+                print(json.dumps({"paused": record, "paused_until": cp.paused_until}, indent=2), file=sys.stderr)
+                return finish(False, "paused")
+
+            if cp.chain_seq >= _max_chain():
+                _pause_task(
+                    cp, args.checkpoint, push_wip, 60, "chain_limit",
+                    f"continuation cap {_max_chain()} reached ({stop.reason})",
+                )
+                return finish(False, "paused")
+
             # Graceful stop: flush state and dispatch the next job with the exact reference.
             cp.status = "handed_off"
-            if cp.chain_seq < MAX_CHAIN:
-                cp.chain_seq += 1
+            cp.chain_seq += 1
             cp.last_failure = {
                 "phase": cp.phase,
                 "type": stop.reason,
@@ -438,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
             if not record.get("dispatched") and push_wip:
                 print("error: continuation dispatch failed; checkpoint saved locally only", file=sys.stderr)
             notify.notify(
-                "Task paused",
+                "Task continued",
                 f"{cp.task_id} saved at {cp.phase} ({stop.reason}). It will continue automatically when the next job starts.",
                 url="./#projects",
                 kind="pipeline",

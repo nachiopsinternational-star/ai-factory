@@ -22,10 +22,12 @@ The Render relay still needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
 
 ## Target repositories
 
-`TARGET_REPO_TOKEN` is a fine-grained PAT with **Contents: read and write** on
-the target repositories (currently `Manueminence/kuzapp` and
-`nachiopsinternational-star/wewillwewill`). The pipeline checks a selected
-target repo out at `target/` for the architect, worker and reviewer jobs. The
+`TARGET_REPO_TOKEN` is a fine-grained PAT with **Contents: read and write** and
+**Pull requests: read and write** on the target repositories (currently
+`Manueminence/kuzapp` and `nachiopsinternational-star/wewillwewill`). The
+pipeline checks a selected target repo out at `target/` for the architect,
+worker and reviewer jobs. The worker commits on `agent/<task_id>` and opens a
+pull request; it never pushes to the default branch. The
 workflow still runs and commits checkpoints in the factory repo. Add the secret
 in GitHub → Settings → Secrets and variables → Actions, and deploy the updated
 relay with `ALLOWED_TARGET_REPOS` if you want extra repos beyond the defaults.

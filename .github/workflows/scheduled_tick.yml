@@ -13,7 +13,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # resume paused checkpoints on wip/chain/*
+  actions: write    # dispatch pipeline_continue when a pause ends
 
 concurrency:
   group: scheduled-tick
@@ -34,6 +35,12 @@ jobs:
       - name: Schedule gate
         id: gate
         run: python -m orchestrator.schedule check --action check --github-output --quiet
+
+      - name: Resume paused tasks
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -m orchestrator.resume scan
 
       - name: Poll (allowed window only)
         if: steps.gate.outputs.allowed == 'true'

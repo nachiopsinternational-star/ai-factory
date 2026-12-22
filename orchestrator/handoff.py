@@ -330,9 +330,9 @@ def _cmd_prepare(args) -> int:
     save_checkpoint(cp, args.file)
     done = cp.status in ("done", "blocked")
     write_github_outputs(
-        {"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "done": "true" if done else "false", "resumed": "true" if resumed else "false"}
+        {"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "done": "true" if done else "false", "resumed": "true" if resumed else "false", "target_repo": cp.target_repo}
     )
-    print(json.dumps({"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "resumed": resumed}))
+    print(json.dumps({"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "resumed": resumed, "target_repo": cp.target_repo}))
     return 0
 
 

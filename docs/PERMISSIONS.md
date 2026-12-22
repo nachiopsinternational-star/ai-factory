@@ -9,8 +9,8 @@ Use one credential per job. Never reuse a broad token where a narrow one works.
 | Workflow | Trigger | Token permissions | Secrets exposed | Runs PR code? |
 |---|---|---|---|---|
 | `pipeline.yml` prepare / finalize | `repository_dispatch`, `workflow_dispatch` | `contents: read` | `GITHUB_TOKEN` (WIP read), relay secrets in finalize | no |
-| `pipeline.yml` architect / worker / reviewer | `needs:` chain + continuation | `contents: write` (code-limited to WIP branch + dispatch) | provider keys, `GITHUB_TOKEN` | no |
-| `scheduled_tick.yml` | `schedule`, `workflow_dispatch` | `contents: read` | none | no |
+| `pipeline.yml` architect / worker / reviewer | `needs:` chain + continuation | `contents: write`, worker/reviewer also `pull-requests: write` | provider keys, `GITHUB_TOKEN`, `TARGET_REPO_TOKEN` (worker/reviewer) | no |
+| `scheduled_tick.yml` | `schedule`, `workflow_dispatch` | `contents: write` (WIP checkpoint resume), `actions: write` (dispatch) | `GITHUB_TOKEN` | no |
 | `review.yml` | `pull_request_target` | `contents: read`, `pull-requests: write` | `GITHUB_TOKEN`, provider keys | **no** (base sha only) |
 | `tool_registry.yml` | `pull_request` | `contents: read` | **none** | yes, sandboxed |
 | `deploy.yml` | `workflow_dispatch` + env `production` | `contents: read` | `RENDER_API_KEY` | no |
@@ -22,6 +22,7 @@ Use one credential per job. Never reuse a broad token where a narrow one works.
 |---|---|---|---|
 | `GITHUB_TOKEN` (relay) | Render relay `/command` | only this repo | **Contents: Read and write** (needed for `repository_dispatch`) |
 | PR agent token | Codespace / local `control/github_ops.py` | only this repo | Contents: read, Pull requests: write |
+| `TARGET_REPO_TOKEN` | worker/reviewer on target repos | `kuzapp`, `wewillwewill` | Contents: read and write, Pull requests: read and write |
 | Owner review/merge | human | this repo | normal owner access |
 
 Branch protection rules to enable on `main`:

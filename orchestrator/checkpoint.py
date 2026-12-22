@@ -17,7 +17,7 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$")
 PHASES = ("plan", "execute", "review", "done", "blocked")
-STATUSES = ("running", "handed_off", "done", "blocked")
+STATUSES = ("running", "handed_off", "done", "blocked", "paused")
 MAX_SUMMARY_CHARS = 8000
 
 
@@ -37,6 +37,11 @@ class Checkpoint:
     schema_version: int = SCHEMA_VERSION
     chain_id: str = ""
     chain_seq: int = 0
+    cycle_count: int = 0
+    quota_failures: int = 0
+    paused_until: str = ""
+    target_branch: str = ""
+    pr_url: str = ""
     phase: str = "plan"
     status: str = "running"
     completed_steps: list[str] = field(default_factory=list)
@@ -92,6 +97,9 @@ def validate_checkpoint(data: dict) -> None:
             problems.append(f"{key} is missing or has an invalid format")
     if not isinstance(data.get("chain_seq"), int) or data.get("chain_seq", -1) < 0:
         problems.append("chain_seq must be a non-negative integer")
+    for key in ("cycle_count", "quota_failures"):
+        if key in data and (not isinstance(data.get(key), int) or data.get(key, -1) < 0):
+            problems.append(f"{key} must be a non-negative integer")
     if data.get("phase") not in PHASES:
         problems.append(f"phase must be one of {PHASES}")
     if data.get("status") not in STATUSES:
@@ -117,7 +125,7 @@ def validate_checkpoint(data: dict) -> None:
     subagents = data.get("subagents", [])
     if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
         problems.append("subagents must be a list of objects")
-    for key in ("command", "target_repo", "created_at", "updated_at"):
+    for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "created_at", "updated_at"):
         value = data.get(key, "" if key == "target_repo" else None)
         if not isinstance(value, str):
             problems.append(f"{key} must be a string")

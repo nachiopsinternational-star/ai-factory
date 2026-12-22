@@ -76,7 +76,7 @@ jobs:
       thread_id: ${{ steps.request.outputs.thread_id }}
       client_msg_id: ${{ steps.request.outputs.client_msg_id }}
       plan_id: ${{ steps.request.outputs.plan_id }}
-      target_repo: ${{ steps.request.outputs.target_repo }}
+      target_repo: ${{ steps.load.outputs.target_repo || steps.request.outputs.target_repo }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -422,6 +422,7 @@ jobs:
     timeout-minutes: 270
     permissions:
       contents: write
+      pull-requests: write
       actions: write
     outputs:
       handed_off: ${{ steps.stage.outputs.handed_off }}
@@ -474,6 +475,8 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: execute
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
@@ -509,6 +512,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      pull-requests: write
       actions: write
     outputs:
       handed_off: ${{ steps.stage.outputs.handed_off }}
@@ -560,6 +564,8 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: review
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}

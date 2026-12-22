@@ -83,7 +83,9 @@ Phone PWA open (Projects tab + Chat tab)
        handoff.py -> save checkpoint to wip/chain/<task_id> -> repository_dispatch
        (pipeline_continue), with workflow_dispatch (continuation=true) fallback
        -> new run resumes from the checkpoint, same concurrency group
-  -> agent opens PR (never pushes to main)
+  -> worker applies JSON edits, commits to agent/<task_id>, pushes, opens PR (never pushes to main)
+  -> reviewer approves -> next cycle starts via pipeline_continue (continuous loop)
+  -> quota exhausted -> paused with backoff -> scheduled_tick resume scan dispatches again
   -> tool_registry.yml (sandbox, no secrets) + review.yml (Reviewer AI gate, trusted base code)
   -> CODEOWNERS + branch protection: human approval -> merge
   -> deploy.yml / supabase_migration.yml: workflow_dispatch + production environment approval
@@ -98,7 +100,35 @@ repo plus `Manueminence/kuzapp` and `nachiopsinternational-star/wewillwewill`
 The workflow still runs in the factory repo, stores `target_repo` in the
 checkpoint, and the architect, worker and reviewer jobs check the target repo
 out at `target/` using the `TARGET_REPO_TOKEN` Actions secret (Contents write
-on the target repo). Continuation dispatches keep the same `target_repo`.
+and Pull requests write on the target repo). Continuation dispatches keep the
+same `target_repo`.
+
+## Worker commits, pull requests and the continuous loop
+
+The Worker replies with a JSON edit object
+(`{"summary", "files": [{"path", "content"}], "deletes": [...]}`).
+`orchestrator/workspace.py` applies the edits to the workspace root (`target/`
+for a target repo, else the factory repo), refuses unsafe paths (absolute, `..`,
+`.git`, `.env`), commits each step on branch `agent/<task_id>`, pushes the
+branch, and opens (or reuses) a pull request. The PR URL is stored in the
+checkpoint (`pr_url`). Nothing is pushed to the default branch; a human merges
+the PR.
+
+After the Reviewer approves, the factory does not stop: it starts the next
+cycle of the same task (`cycle_count` + 1, phase back to `plan`, summary kept)
+and dispatches `pipeline_continue` with reason `cycle_done`. The Architect then
+plans the next useful improvements against the current repo state. In this way
+the project keeps working until the provider quota is used up or the chain cap
+(`PIPELINE_MAX_CHAIN`, default 500) is hit; set repo variable
+`PIPELINE_AUTO_CONTINUE=false` to stop after one cycle.
+
+When every provider reports rate limit or quota, the task is paused
+(`status=paused`, `paused_until` = now + 30/60/120/240/360 min backoff,
+`quota_failures` resets on the next successful call) instead of spinning.
+`scheduled_tick.yml` runs `python -m orchestrator.resume scan` on every tick:
+it finds paused checkpoints on `wip/chain/*` whose pause ended, sets them back
+to `handed_off` and dispatches `pipeline_continue`. A chain-cap pause also uses
+the same resume window.
 
 ## Schedule enforcement
 
@@ -193,7 +223,9 @@ artifact (inside a run) and on branch `wip/chain/<task_id>` at
 | Field | Meaning |
 |---|---|
 | `task_id`, `chain_id` | stable id across all continuation jobs; also the concurrency group key |
-| `chain_seq` | continuation count; capped by `PIPELINE_MAX_CHAIN` (default 8) |
+| `chain_seq` | continuation count; capped by `PIPELINE_MAX_CHAIN` (default 500) |
+| `cycle_count`, `quota_failures`, `paused_until` | continuous loop cycles, quota pause backoff, resume time |
+| `target_branch`, `pr_url` | worker branch and open pull request |
 | `phase` | `plan` -> `execute` -> `review` -> `done` or `blocked` |
 | `status` | `running`, `handed_off`, `done`, `blocked` |
 | `completed_steps` / `remaining_steps` | Worker queue; remaining is popped after each saved step |
