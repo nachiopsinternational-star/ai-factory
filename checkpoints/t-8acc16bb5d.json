@@ -14,10 +14,10 @@
   "status": "running",
   "completed_steps": [
     "Add a migration verification script (scripts/verify-migrations.ts) that runs all DB migrations on a fresh SQLite DB and on the current DB, logging any errors.",
-    "Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors."
+    "Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.",
+    "[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold)."
   ],
   "remaining_steps": [
-    "[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold).",
     "[subagent:backend] Update src/routes/shorts.ts to import the grading service, compute scores on progress updates, and persist checkpointScore and overallScore in the ShortCourseProgress model.",
     "[subagent:backend] Create tests/services/shortsGrading.test.ts covering various checkpoint/result scenarios and asserting correct overall scores.",
     "[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.",
@@ -32,8 +32,8 @@
       "name": "backend",
       "task": "Implement grading algorithms and integrate them with the Shorts API.",
       "total": 3,
-      "done": 0,
-      "status": "pending"
+      "done": 1,
+      "status": "working"
     },
     {
       "name": "frontend",
@@ -69,7 +69,8 @@
   "summary": "Finalize Project Threes by implementing grading logic, wiring it into the Shorts routes, polishing UI components, adding integration tests, fixing CI, and confirming migrations run cleanly. All changes keep existing tests green and avoid redoing work already present.",
   "notes": [
     "[Add a migration verification script (scripts/verify-migrations.ts) that runs all DB migrations on a fresh SQLite DB and on the current DB, logging any errors.]\nNo file edits applied (worker reply was not edit JSON).\nI need to look at the existing database setup to understand the migration structure before writing the verification script.\n\n<tool_call>\n<function=Bash>\n<parameter=command>\nls -la target/ 2>/dev/null && echo \"---\" && ls -la target/src/ 2>/dev/null && echo \"---migrations---\" && ls -la target/src/migrations/ 2>/dev/null\n</parameter>\n<parameter=description>\nList target repo structure and migrations\n</parameter>\n</function>\n</tool_call>",
-    "[Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && cat package.json 2>/dev/null | head -60; echo \"---\"; ls scripts 2>/dev/null; echo \"---src---\"; ls src 2>/dev/null; echo \"---routes---\"; cat src/routes/shorts.ts 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target package.json and shorts route\n</parameter>\n</function>\n</tool_call>"
+    "[Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && cat package.json 2>/dev/null | head -60; echo \"---\"; ls scripts 2>/dev/null; echo \"---src---\"; ls src 2>/dev/null; echo \"---routes---\"; cat src/routes/shorts.ts 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target package.json and shorts route\n</parameter>\n</function>\n</tool_call>",
+    "[[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold).]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/services/shortsGrading.ts; echo \"===MODEL===\"; cat src/models/ShortCourse.ts | head -120</arg_value><arg_key>description</arg_key><arg_value>Read shortsGrading service and ShortCourse model</arg_value></tool_call>"
   ],
   "compaction_count": 9,
   "step_log": [
@@ -481,8 +482,15 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 364
+    },
+    {
+      "step": "[subagent:backend] Complete computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with realistic scoring (e.g., sum of checkpoint results, apply passThreshold).",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 286,
+      "agent": "backend"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:24:10+00:00"
+  "updated_at": "2026-12-22T14:24:18+00:00"
 }
