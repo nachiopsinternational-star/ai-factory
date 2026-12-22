@@ -31,10 +31,10 @@
     "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.",
     "Enhance UI components:",
     "- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.",
-    "- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle."
+    "- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.",
+    "Write new tests:"
   ],
   "remaining_steps": [
-    "Write new tests:",
     "- tests/models/ShortCourse.test.ts for validation of new fields.",
     "- tests/services/shortsGrading.test.ts covering scoring logic and edge cases.",
     "- tests/integration/shortsFlow.test.ts to verify feed integration, playback, progress updates, and TTS fallback.",
@@ -82,7 +82,8 @@
   "summary": "**Task Goal**  \nLaunch Project\u202fThrees (KuzApp) with a full course model and standalone \u201cDid you know\u201d mini\u2011courses (shorts). Required: authored beats, checkpoint grading, progress tracking, feed integration, offline/algorithmic TTS, and alignment with the wewillwewill animator.\n\n**Decisions Made**  \n- Commit\u202f8f14b9f already provides ShortCourse, ShortCourseProgress, /shorts routes, seeded mini\u2011courses, feed sync, TTS fallback, and passing tests.  \n- Extend the ShortCourse model to include author, tags, passThreshold, maxScore.  \n- Add a grading service to compute checkpoint and overall scores.  \n- Enhance UI (FeedCard thumbnail/offline badge; ShortsPlayer timestamps, pass/fail icons, offline\u2011play toggle).  \n- Add migrations and new tests; keep existing tests green; never commit secrets.\n\n**Files Changed**  \n- **src/models/ShortCourse.ts** \u2013 added `author?: string`, `tags?: string[]`, `passThreshold?: number`, `maxScore?: number`; updated DTOs/validation. (commit\u202f7de481c)  \n- **src/migrations/2024-12-22-add-shortcourse-fields.sql** \u2013 added columns `author` (VARCHAR), `tags` (JSON), `passThreshold` (INT default\u202f0), `maxScore` (INT default\u202f100). (commit\u202f0e0dadc)  \n- **src/services/shortsGrading.ts** \u2013 placeholder created; functions `computeCheckpointScore`, `computeOverallScore` not yet implemented.  \n- **src/routes/shorts.ts** \u2013 planned update to invoke grading service on progress updates (not yet applied).  \n- **src/components/FeedCard.tsx** \u2013 UI enhancements planned (thumbnail, offline badge).  \n- **src/components/ShortsPlayer.tsx** \u2013 UI enhancements planned (timestamps, pass/fail icons, offline toggle).  \n- **tests/models/ShortCourse.test.ts**, **tests/services/shortsGrading.test.ts**, **tests/integration/shortsFlow.test.ts**, **tests/integration/offlinePlayback.test.ts** \u2013 test files outlined but not yet added.\n\n**Current Test Results**  \n- `npm start` launches app; feed shows short courses; `/shorts` loads seeded mini\u2011courses without errors.  \n- Existing test suite passes after model extension commits.  \n- New tests for grading, UI, and offline playback are missing; pipeline currently fails on unrelated missing file (`smoke_test.py`) after attempted changes.\n\n**Open Problems / Gaps**  \n1. Grading service logic not implemented; routes not updated to store checkpoint/overall scores.  \n2. UI component enhancements not applied.  \n3. New test files not created; existing baseline must stay green while adding them.  \n4. CI pipeline broken due to missing `smoke_test.py`; needs fixing before new tests run.  \n5. Verify that added columns integrate with existing DB schema and migrations run cleanly.\n\n**Next Step**  \n- Implement `shortsGrading.ts` with scoring algorithms and export functions.  \n- Update `src/routes/shorts.ts` to call grading service, store scores in `ShortCourseProgress`, and compute overall score respecting `passThreshold`/`maxScore`.  \n- Add UI changes in `FeedCard.tsx` and `ShortsPlayer.tsx` (thumbnails, offline badge, timestamps, pass/fail icons, offline toggle).  \n- Write the pending test suites (model validation, grading service, integration flow, offline playback).  \n- Fix CI pipeline missing `smoke_test.py` or adjust test command.  \n- Run full test suite after each logical change to keep baseline green.  \n- Ensure no secrets are committed.",
   "notes": [
     "[- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect current FeedCard.tsx, ShortCourse model, and related types to implement thumbnail and offline badge correctly.\",\" \"files\": [{\"path\": \"target/src/components/FeedCard.tsx\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}] }",
-    "[- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.]\nUpdated ShortsPlayer.tsx to display beat timestamps, pass/fail icons per checkpoint, and an offline-play toggle.\nChanged files: target/src/components/ShortsPlayer.tsx\nCommit: 5db2675 pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1"
+    "[- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.]\nUpdated ShortsPlayer.tsx to display beat timestamps, pass/fail icons per checkpoint, and an offline-play toggle.\nChanged files: target/src/components/ShortsPlayer.tsx\nCommit: 5db2675 pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
+    "[Write new tests:]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing tests to write new test files for model validation, grading service, integration flow, and offline playback.\",\" \"files\": [{\"path\": \"target/tests\"}, {\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}]}"
   ],
   "compaction_count": 7,
   "step_log": [
@@ -422,8 +423,14 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 5193
+    },
+    {
+      "step": "Write new tests:",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 346
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:18:24+00:00"
+  "updated_at": "2026-12-22T14:18:33+00:00"
 }
