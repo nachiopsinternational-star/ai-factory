@@ -39,10 +39,10 @@
     "- tests/integration/offlinePlayback.test.ts to simulate offline mode and ensure cached playback works.",
     "Implement `computeCheckpointScore` and `computeOverallScore` in `src/services/shortsGrading.ts` with proper algorithms and edge\u2011case handling.",
     "Update `src/routes/shorts.ts` to invoke the grading service on progress updates, store checkpoint scores and overall score in `ShortCourseProgress`, and return the results to the client.",
-    "Complete UI changes in `src/components/FeedCard.tsx` to display a thumbnail (first beat image or fallback) and an offline\u2011indicator badge that checks Service Worker cache."
+    "Complete UI changes in `src/components/FeedCard.tsx` to display a thumbnail (first beat image or fallback) and an offline\u2011indicator badge that checks Service Worker cache.",
+    "Enhance `src/components/ShortsPlayer.tsx` to show beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle that forces cached playback."
   ],
   "remaining_steps": [
-    "Enhance `src/components/ShortsPlayer.tsx` to show beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle that forces cached playback.",
     "Create the missing test files:",
     "- `tests/services/shortsGrading.test.ts` covering normal and edge cases for scoring.",
     "- `tests/integration/shortsFlow.test.ts` verifying feed integration, mini\u2011course playback, progress updates, and TTS fallback.",
@@ -95,7 +95,8 @@
   "notes": [
     "[Implement `computeCheckpointScore` and `computeOverallScore` in `src/services/shortsGrading.ts` with proper algorithms and edge\u2011case handling.]\nImplemented computeCheckpointScore and computeOverallScore in src/services/shortsGrading.ts with proper algorithms and edge-case handling.\nChanged files: src/services/shortsGrading.ts\nCommit: 88d5e59 pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
     "[Update `src/routes/shorts.ts` to invoke the grading service on progress updates, store checkpoint scores and overall score in `ShortCourseProgress`, and return the results to the client.]\nUpdated src/routes/shorts.ts to import and invoke the grading service on progress updates, persisting checkpoint and overall scores to ShortCourseProgress and returning them in the response.\nChanged files: src/routes/shorts.ts\nCommit: 76643ca pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
-    "[Complete UI changes in `src/components/FeedCard.tsx` to display a thumbnail (first beat image or fallback) and an offline\u2011indicator badge that checks Service Worker cache.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect FeedCard.tsx, ShortCourse model, and service worker cache logic before editing.\",\" \"files\": [{\"path\": \"target/src/components/FeedCard.tsx\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}, {\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/routes/shorts.ts\"}] \"deletes\": []}"
+    "[Complete UI changes in `src/components/FeedCard.tsx` to display a thumbnail (first beat image or fallback) and an offline\u2011indicator badge that checks Service Worker cache.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect FeedCard.tsx, ShortCourse model, and service worker cache logic before editing.\",\" \"files\": [{\"path\": \"target/src/components/FeedCard.tsx\"}, {\"path\": \"target/src/models/ShortCourse.ts\"}, {\"path\": \"target/src/models/ShortCourseProgress.ts\"}, {\"path\": \"target/src/services/shortsGrading.ts\"}, {\"path\": \"target/src/routes/shorts.ts\"}] \"deletes\": []}",
+    "[Enhance `src/components/ShortsPlayer.tsx` to show beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle that forces cached playback.]\nEnhanced ShortsPlayer.tsx to display beat timestamps, pass/fail icons per checkpoint, and an offline-play toggle that forces cached playback.\nChanged files: target/src/components/ShortsPlayer.tsx\nCommit: 04e1662 pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1"
   ],
   "compaction_count": 9,
   "step_log": [
@@ -489,8 +490,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 366
+    },
+    {
+      "step": "Enhance `src/components/ShortsPlayer.tsx` to show beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle that forces cached playback.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 5592
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:22:03+00:00"
+  "updated_at": "2026-12-22T14:22:10+00:00"
 }
