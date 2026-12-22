@@ -1,11 +1,1 @@
-[
-  {
-    "plan_id": "plan-smoke",
-    "goal": "Create and style a Hello World page with a dark background and a subtitle.",
-    "rev": 1,
-    "updated_at": "2026-12-22T10:43:58+00:00",
-    "summary": "## Goal Create and style a Hello World page with a dark background and a subtitle. ## Features / Changes - Add a dark background color to the main page. - Add a subtitle below the main Hello World heading. ## Subagents (optional) - frontend-agent: Implement styling changes on the Hello World page. ## Notes - Keep styling clean and minimal.",
-    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-smoke.md",
-    "thread_id": "plan-smoke"
-  }
-]
+[]
