@@ -4,13 +4,13 @@
   "target_repo": "Manueminence/kuzapp",
   "schema_version": 1,
   "chain_id": "t-8acc16bb5d",
-  "chain_seq": 6,
+  "chain_seq": 7,
   "cycle_count": 0,
   "quota_failures": 0,
   "paused_until": "",
   "target_branch": "agent/t-8acc16bb5d",
   "pr_url": "https://github.com/Manueminence/kuzapp/pull/1",
-  "phase": "review",
+  "phase": "execute",
   "status": "running",
   "completed_steps": [
     "Run the application locally (npm start) and verify that the app starts, the feed displays short courses, and the /shorts route loads the seeded mini\u2011courses.",
@@ -38,7 +38,20 @@
     "- tests/integration/shortsFlow.test.ts to verify feed integration, playback, progress updates, and TTS fallback.",
     "- tests/integration/offlinePlayback.test.ts to simulate offline mode and ensure cached playback works."
   ],
-  "remaining_steps": [],
+  "remaining_steps": [
+    "Implement `computeCheckpointScore` and `computeOverallScore` in `src/services/shortsGrading.ts` with proper algorithms and edge\u2011case handling.",
+    "Update `src/routes/shorts.ts` to invoke the grading service on progress updates, store checkpoint scores and overall score in `ShortCourseProgress`, and return the results to the client.",
+    "Complete UI changes in `src/components/FeedCard.tsx` to display a thumbnail (first beat image or fallback) and an offline\u2011indicator badge that checks Service Worker cache.",
+    "Enhance `src/components/ShortsPlayer.tsx` to show beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle that forces cached playback.",
+    "Create the missing test files:",
+    "- `tests/services/shortsGrading.test.ts` covering normal and edge cases for scoring.",
+    "- `tests/integration/shortsFlow.test.ts` verifying feed integration, mini\u2011course playback, progress updates, and TTS fallback.",
+    "- `tests/integration/offlinePlayback.test.ts` simulating offline mode and confirming cached playback works.",
+    "Add any necessary mock utilities for Service Worker and TTS in the tests.",
+    "Restore the `smoke_test.py` script (or adjust CI configuration) so the CI pipeline can run without error.",
+    "Run the migration `2024-12-22-add-shortcourse-fields.sql` on a fresh database and on the existing development DB to ensure no schema conflicts.",
+    "After implementing the above, run `npm start` to confirm the app launches, the feed shows short courses, and the `/shorts` route loads and plays the seeded mini\u2011courses correctly."
+  ],
   "subagents": [
     {
       "name": "models",
@@ -78,7 +91,7 @@
   },
   "litellm_session_id": "sid-28282c5cb9e04038bd53da889a860bea",
   "last_failure": null,
-  "summary": "**Task Goal**  \nLaunch Project\u202fThrees (KuzApp) with a full course model and standalone \u201cDid you know\u201d mini\u2011courses (shorts). Required: authored beats, checkpoint grading, progress tracking, feed integration, offline/algorithmic TTS, alignment with the wewillwewill animator. Do not redo work already in commit\u202f8f14b9f (adds ShortCourse, ShortCourseProgress, /shorts routes, 5 seeded mini\u2011courses, feed sync, TTS fallback, passing tests).\n\n**Decisions Made**  \n- Extend ShortCourse schema with `author`, `tags`, `passThreshold`, `maxScore`.  \n- Create grading service (`shortsGrading.ts`) with `computeCheckpointScore` and `computeOverallScore`.  \n- UI updates: FeedCard thumbnail + offline badge; ShortsPlayer timestamps, pass/fail icons, offline\u2011play toggle.  \n- Add migrations for new fields, write tests, keep existing suite green, never commit secrets.\n\n**Files Changed / Added**  \n- `src/models/ShortCourse.ts` \u2013 new optional fields (commit\u202f7de481c).  \n- `src/migrations/2024-12-22-add-shortcourse-fields.sql` \u2013 DB columns for new fields (commit\u202f0e0dadc).  \n- `src/services/shortsGrading.ts` \u2013 placeholder service with function signatures.  \n- `src/components/ShortsPlayer.tsx` \u2013 UI now shows timestamps, checkpoint icons, offline toggle (commit\u202f5db2675).  \n- `tests/models/ShortCourse.test.ts` \u2013 validates new fields.  \n- Planned (not yet applied): UI changes in `src/components/FeedCard.tsx`; route updates in `src/routes/shorts.ts` to invoke grading; test files `tests/services/shortsGrading.test.ts`, `tests/integration/shortsFlow.test.ts`, `tests/integration/offlinePlayback.test.ts`.\n\n**Current Test Results**  \n- `npm start` launches; feed shows short courses; `/shorts` loads seeded mini\u2011courses without errors.  \n- Existing test suite passes after model extension.  \n- New ShortCourse model test passes.  \n- CI fails due to missing `smoke_test.py`; new grading/integration tests not yet present, so pipeline cannot run them.\n\n**Open Problems / Gaps**  \n1. Grading logic unimplemented; routes don\u2019t store checkpoint/overall scores.  \n2. FeedCard UI enhancements not coded.  \n3. Pending test files for grading, integration flow, offline playback are missing.  \n4. CI breakage from absent `smoke_test.py` must be fixed before adding new tests.  \n5. Verify migrations run cleanly and integrate with existing DB data.\n\n**Next Steps**  \n- Implement scoring algorithms in `src/services/shortsGrading.ts` and export them.  \n- Update `src/routes/shorts.ts` to call grading service on progress updates and persist scores.  \n- Complete FeedCard UI changes (thumbnail, offline badge).  \n- Add missing test files and ensure they pass.  \n- Restore `smoke_test.py` or adjust CI to run existing tests.  \n- Run migrations on a fresh DB and on existing data to confirm no errors.  \n- Verify app start, mini\u2011courses play in feed and `/shorts`, and TTS fallback works.",
+  "summary": "**Task Goal**  \nLaunch Project\u202fThrees (KuzApp) with a full course model and standalone \u201cDid you know\u201d mini\u2011courses (shorts). Required: authored beats, checkpoint grading, progress tracking, feed integration, offline/algorithmic TTS, alignment with the wewillwewill animator. Do not redo work already in commit\u202f8f14b9f (adds ShortCourse, ShortCourseProgress, /shorts routes, 5 seeded mini\u2011courses, feed sync, TTS fallback, passing tests).\n\n**Decisions Made**  \n- Extend ShortCourse schema with `author`, `tags`, `passThreshold`, `maxScore`.  \n- Create grading service (`shortsGrading.ts`) with `computeCheckpointScore` and `computeOverallScore`.  \n- UI updates: FeedCard thumbnail + offline badge; ShortsPlayer timestamps, pass/fail icons, offline\u2011play toggle.  \n- Add migrations for new fields, write tests, keep existing suite green, never commit secrets.\n\n**Files Changed / Added**  \n- `src/models/ShortCourse.ts` \u2013 new optional fields (commit\u202f7de481c).  \n- `src/migrations/2024-12-22-add-shortcourse-fields.sql` \u2013 DB columns for new fields (commit\u202f0e0dadc).  \n- `src/services/shortsGrading.ts` \u2013 placeholder service with function signatures.  \n- `src/components/ShortsPlayer.tsx` \u2013 UI now shows timestamps, checkpoint icons, offline toggle (commit\u202f5db2675).  \n- `tests/models/ShortCourse.test.ts` \u2013 validates new fields.  \n- Planned (not yet applied): UI changes in `src/components/FeedCard.tsx`; route updates in `src/routes/shorts.ts` to invoke grading; test files `tests/services/shortsGrading.test.ts`, `tests/integration/shortsFlow.test.ts`, `tests/integration/offlinePlayback.test.ts`.\n\n**Current Test Results**  \n- `npm start` launches; feed shows short courses; `/shorts` loads seeded mini\u2011courses without errors.  \n- Existing test suite passes after model extension.  \n- New ShortCourse model test passes.  \n- CI fails due to missing `smoke_test.py`; new grading/integration tests not yet present, so pipeline cannot run them.\n\n**Open Problems / Gaps**  \n1. Grading logic unimplemented; routes don\u2019t store checkpoint/overall scores.  \n2. FeedCard UI enhancements not coded.  \n3. Pending test files for grading, integration flow, offline playback are missing.  \n4. CI breakage from absent `smoke_test.py` must be fixed before adding new tests.  \n5. Verify migrations run cleanly and integrate with existing DB data.\n\n**Next Steps**  \n- Implement scoring algorithms in `src/services/shortsGrading.ts` and export them.  \n- Update `src/routes/shorts.ts` to call grading service on progress updates and persist scores.  \n- Complete FeedCard UI changes (thumbnail, offline badge).  \n- Add missing test files and ensure they pass.  \n- Restore `smoke_test.py` or adjust CI to run existing tests.  \n- Run migrations on a fresh DB and on existing data to confirm no errors.  \n- Verify app start, mini\u2011courses play in feed and `/shorts`, and TTS fallback works.\nReviewer revise requests: Grading service functions are only placeholders; scoring logic is not implemented.; Routes (/shorts) do not call the grading service nor persist checkpoint/overall scores.; FeedCard UI enhancements (thumbnail, offline badge) are still missing.; Integration and service tests for grading, flow, and offline playback have not been added.; CI pipeline fails because the expected `smoke_test.py` script is absent.; Migrations for new ShortCourse fields have not been verified against existing data.",
   "notes": [],
   "compaction_count": 9,
   "step_log": [
@@ -448,8 +461,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 431
+    },
+    {
+      "step": "review",
+      "role": "reviewer",
+      "model_id": "reviewer-groq-1",
+      "chars": 0
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:19:59+00:00"
+  "updated_at": "2026-12-22T14:20:03+00:00"
 }
