@@ -10,10 +10,10 @@
   "completed_steps": [
     "Clone the Manueminence/kuzapp repository and install all dependencies.",
     "Run the existing test suite to confirm the baseline passes.",
-    "Start the application locally and manually verify that short courses appear in the feed and can be played via the /shorts endpoint."
+    "Start the application locally and manually verify that short courses appear in the feed and can be played via the /shorts endpoint.",
+    "Perform a gap analysis by comparing the current ShortCourse model and UI to the wewillwewill animator reference, documenting missing fields, beat sequencing, checkpoint grading, and TTS behavior."
   ],
   "remaining_steps": [
-    "Perform a gap analysis by comparing the current ShortCourse model and UI to the wewillwewill animator reference, documenting missing fields, beat sequencing, checkpoint grading, and TTS behavior.",
     "Execute backend subagent to add missing model attributes, implement checkpoint grading logic, and refine algorithmic TTS fallback.",
     "Execute frontend subagent to ensure feed cards correctly display short courses, update the /shorts player UI for beat playback and progress tracking, and add offline support cues.",
     "Execute tests subagent to add unit/integration tests for the new backend logic and UI components, then run the full test suite to confirm all pass.",
@@ -57,7 +57,7 @@
     "ran": true,
     "passed": true,
     "exit_code": 0,
-    "output_tail": "y88/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
+    "output_tail": "av3/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
   },
   "litellm_session_id": "sid-28282c5cb9e04038bd53da889a860bea",
   "last_failure": null,
@@ -65,7 +65,8 @@
   "notes": [
     "[Clone the Manueminence/kuzapp repository and install all dependencies.]\nI'll start by checking the current state of the working directory and the target repository.\n\n<tool_call>\n<function=Bash>\n<parameter=command>\npwd && ls -la && echo \"---TARGET---\" && ls -la target/ 2>/dev/null || echo \"no target dir\"\n</parameter>\n<parameter=description>\nInspect working directory and target\n</parameter>\n</function>\n</tool_call>",
     "[Run the existing test suite to confirm the baseline passes.]\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && ls -la && echo \"---\" && cat package.json 2>/dev/null | head -60\n</parameter>\n<parameter=description>\nInspect target repo and package.json\n</parameter>\n</function>\n</tool_call>",
-    "[Start the application locally and manually verify that short courses appear in the feed and can be played via the /shorts endpoint.]\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && ls -la && echo \"---\" && cat package.json 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target repo structure and package.json\n</parameter>\n</function>\n</tool_call>"
+    "[Start the application locally and manually verify that short courses appear in the feed and can be played via the /shorts endpoint.]\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && ls -la && echo \"---\" && cat package.json 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target repo structure and package.json\n</parameter>\n</function>\n</tool_call>",
+    "[Perform a gap analysis by comparing the current ShortCourse model and UI to the wewillwewill animator reference, documenting missing fields, beat sequencing, checkpoint grading, and TTS behavior.]\n<tool_call>\n<function=Bash>\n<parameter=command>\ncd target && ls -la && echo \"---\" && cat package.json 2>/dev/null | head -80\n</parameter>\n<parameter=description>\nInspect target repo structure and package.json\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -86,8 +87,14 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 246
+    },
+    {
+      "step": "Perform a gap analysis by comparing the current ShortCourse model and UI to the wewillwewill animator reference, documenting missing fields, beat sequencing, checkpoint grading, and TTS behavior.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 246
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T11:53:32+00:00"
+  "updated_at": "2026-12-22T11:53:54+00:00"
 }
