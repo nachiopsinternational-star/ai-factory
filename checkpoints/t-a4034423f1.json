@@ -8,10 +8,10 @@
   "status": "running",
   "completed_steps": [
     "Define the ShortCourse SQLAlchemy model and Alembic migration.",
-    "Implement backend API endpoints for listing, retrieving, creating, updating, and deleting short courses, including checkpoint answer validation."
+    "Implement backend API endpoints for listing, retrieving, creating, updating, and deleting short courses, including checkpoint answer validation.",
+    "Update project documentation to describe the new short-course entity and its usage."
   ],
   "remaining_steps": [
-    "Update project documentation to describe the new short-course entity and its usage.",
     "[subagent:backend] Add ShortCourse model with fields: title, hook, summary, subject, board, grade, concept, beats (JSON), takeaway, checkpoint (question, answer_key), estimated_seconds, status, author_id, parent_course_id.",
     "[subagent:backend] Generate Alembic migration to create the short_courses table and related constraints.",
     "[subagent:backend] Implement FastAPI routers: GET /shorts (published), GET /shorts/{id}, POST /shorts, PATCH /shorts/{id}, DELETE /shorts/{id}. Ensure answer keys are never returned.",
@@ -52,14 +52,15 @@
     "ran": true,
     "passed": true,
     "exit_code": 0,
-    "output_tail": "yaw/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
+    "output_tail": "2ki/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
   },
   "litellm_session_id": "sid-ee3b3596e1a040bb829da8bf9c33744b",
   "last_failure": null,
   "summary": "Add a reusable short-course model with full CRUD APIs, create standalone 'Did you know' mini\u2011courses, and build learner and authoring UI components while seeding starter data and updating tests and docs.",
   "notes": [
     "[Define the ShortCourse SQLAlchemy model and Alembic migration.]\nI'll start by exploring the repository structure to understand the existing codebase, models, and conventions.\n\n<tool_call>\n<function=Bash>\n<parameter=command>\nls -la && echo \"---\" && git log --oneline -5\n</parameter>\n<parameter=description>\nList repo root and recent commits\n</parameter>\n</function>\n</tool_call>",
-    "[Implement backend API endpoints for listing, retrieving, creating, updating, and deleting short courses, including checkpoint answer validation.]\n<tool_call>Bash<arg_key>command</arg_key><arg_value>ls -la && echo \"---\" && git log --oneline -5 2>/dev/null | head -20</arg_value><arg_key>description</arg_key><arg_value>List repo root and recent commits</arg_value></tool_call>"
+    "[Implement backend API endpoints for listing, retrieving, creating, updating, and deleting short courses, including checkpoint answer validation.]\n<tool_call>Bash<arg_key>command</arg_key><arg_value>ls -la && echo \"---\" && git log --oneline -5 2>/dev/null | head -20</arg_value><arg_key>description</arg_key><arg_value>List repo root and recent commits</arg_value></tool_call>",
+    "[Update project documentation to describe the new short-course entity and its usage.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nls -la && echo \"---\" && find . -name \"README*\" -o -name \"*.md\" | grep -v node_modules | grep -v .git | head -30\n</parameter>\n<parameter=description>\nList repo root and find markdown docs\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -74,8 +75,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 229
+    },
+    {
+      "step": "Update project documentation to describe the new short-course entity and its usage.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 272
     }
   ],
   "created_at": "2026-12-22T10:57:10+00:00",
-  "updated_at": "2026-12-22T10:59:36+00:00"
+  "updated_at": "2026-12-22T10:59:52+00:00"
 }
