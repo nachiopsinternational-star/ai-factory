@@ -21,10 +21,10 @@
     "[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.",
     "[subagent:frontend] Update src/components/ShortsPlayer.tsx to show checkpoint timestamps, pass/fail icons, and an offline\u2011play toggle control.",
     "[subagent:tests] Create tests/integration/shortsFlow.test.ts that simulates a user opening the feed, playing a short, completing checkpoints, and verifies scores are stored in the DB.",
-    "[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used."
+    "[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used.",
+    "[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status."
   ],
   "remaining_steps": [
-    "[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status.",
     "[subagent:ci] Update .github/workflows/ci.yml to execute python smoke_test.py after installing dependencies and running migrations."
   ],
   "subagents": [
@@ -53,8 +53,8 @@
       "name": "ci",
       "task": "Repair CI pipeline and add missing smoke test script.",
       "total": 2,
-      "done": 0,
-      "status": "pending"
+      "done": 1,
+      "status": "working"
     }
   ],
   "files_touched": [],
@@ -76,7 +76,8 @@
     "[[subagent:frontend] Modify src/components/FeedCard.tsx to display a thumbnail image and an offline badge when a short course is marked offline.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n{\"command\": \"cd target && cat src/components/FeedCard.tsx 2>/dev/null; echo '---'; ls src/components 2>/dev/null; echo '---'; find . -name 'FeedCard*' -not -path '*/node_modules/*' 2>/dev/null\"}\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:frontend] Update src/components/ShortsPlayer.tsx to show checkpoint timestamps, pass/fail icons, and an offline\u2011play toggle control.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/components/ShortsPlayer.tsx</arg_value><arg_key>description</arg_key><arg_value>Read full ShortsPlayer component</arg_value></tool_call><tool_call>Bash<arg_key>command</arg_key><arg_value>cd target && cat src/models/ShortCourse.ts src/models/ShortCourseProgress.ts 2>/dev/null</arg_value><arg_key>description</arg_key><arg_value>Read short course models</arg_value></tool_call>",
     "[[subagent:tests] Create tests/integration/shortsFlow.test.ts that simulates a user opening the feed, playing a short, completing checkpoints, and verifies scores are stored in the DB.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>Bash<arg_key>command</arg_key><arg_value>pwd; ls -la; echo '==='; ls -la target 2>/dev/null | head -50</arg_value><arg_key>description</arg_key><arg_value>Inspect repo root and target directory</arg_value></tool_call>",
-    "[[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n{\"command\": \"cd target && cat src/models/ShortCourse.ts src/models/ShortCourseProgress.ts 2>/dev/null; echo '---'; cat src/routes/shorts.ts 2>/dev/null; echo '---'; cat src/services/shortsGrading.ts 2>/dev/null; echo '---'; cat tests/models/ShortCourse.test.ts 2>/dev/null; echo '---'; ls tests 2>/dev/null; ls tests/integration 2>/dev/null\"}\n</parameter>\n</function>\n</tool_call>"
+    "[[subagent:tests] Create tests/integration/offlinePlayback.test.ts that forces offline mode, plays a short, and asserts the algorithmic TTS fallback is used.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n{\"command\": \"cd target && cat src/models/ShortCourse.ts src/models/ShortCourseProgress.ts 2>/dev/null; echo '---'; cat src/routes/shorts.ts 2>/dev/null; echo '---'; cat src/services/shortsGrading.ts 2>/dev/null; echo '---'; cat tests/models/ShortCourse.test.ts 2>/dev/null; echo '---'; ls tests 2>/dev/null; ls tests/integration 2>/dev/null\"}\n</parameter>\n</function>\n</tool_call>",
+    "[[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n{\"command\": \"cat .github/workflows/ci.yml\", \"description\": \"Read CI workflow\"}\n</tool_call>\n<tool_call>\n{\"command\": \"cat kuzapp-frontend/package.json | head -40\", \"description\": \"Check frontend test script\"}\n</tool_call>\n<tool_call>\n{\"command\": \"cat kuzapp-backend/pytest.ini 2>/dev/null; echo '---'; ls kuzapp-backend/tests | head\", \"description\": \"Check backend test config\"}\n</tool_call>"
   ],
   "compaction_count": 9,
   "step_log": [
@@ -537,8 +538,15 @@
       "model_id": "worker-groq-1",
       "chars": 392,
       "agent": "tests"
+    },
+    {
+      "step": "[subagent:ci] Add a root\u2011level smoke_test.py that runs npm test and exits with the test process status.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 402,
+      "agent": "ci"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:25:47+00:00"
+  "updated_at": "2026-12-22T14:25:49+00:00"
 }
