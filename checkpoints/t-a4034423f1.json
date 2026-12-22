@@ -4,8 +4,8 @@
   "schema_version": 1,
   "chain_id": "t-a4034423f1",
   "chain_seq": 1,
-  "phase": "review",
-  "status": "running",
+  "phase": "done",
+  "status": "done",
   "completed_steps": [
     "Define the ShortCourse SQLAlchemy model and Alembic migration.",
     "Implement backend API endpoints for listing, retrieving, creating, updating, and deleting short courses, including checkpoint answer validation.",
@@ -201,8 +201,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 340
+    },
+    {
+      "step": "review",
+      "role": "reviewer",
+      "model_id": "reviewer-groq-1",
+      "chars": 0
     }
   ],
   "created_at": "2026-12-22T10:57:10+00:00",
-  "updated_at": "2026-12-22T11:12:02+00:00"
+  "updated_at": "2026-12-22T11:12:04+00:00"
 }
