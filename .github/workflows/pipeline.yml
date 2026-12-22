@@ -110,8 +110,8 @@ jobs:
           command = (os.environ.get("IN_COMMAND") or os.environ.get("IN_MESSAGE") or "").strip()
           if mode == "project" and command and not re.match(r"^(TASK:|TASK\s)", command, re.I):
               command = "TASK: " + command
-          if len(command) > 10000:
-              print("error: command is longer than 10000 characters")
+          if len(command) > 65535:
+              print("error: command is longer than 65535 characters")
               sys.exit(1)
 
           thread = (os.environ.get("IN_THREAD") or "").strip()
@@ -314,8 +314,8 @@ jobs:
           if not message:
               print("error: message is required")
               sys.exit(1)
-          if len(message) > 10000:
-              print("error: message is longer than 10000 characters")
+          if len(message) > 65535:
+              print("error: message is longer than 65535 characters")
               sys.exit(1)
           thread = (os.environ.get("IN_THREAD") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", thread):
@@ -370,8 +370,8 @@ jobs:
           if not message:
               print("error: message is required")
               sys.exit(1)
-          if len(message) > 10000:
-              print("error: message is longer than 10000 characters")
+          if len(message) > 65535:
+              print("error: message is longer than 65535 characters")
               sys.exit(1)
           plan_id = (os.environ.get("IN_PLAN_ID") or os.environ.get("IN_THREAD") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$", plan_id):
