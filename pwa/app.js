@@ -48,6 +48,7 @@
     planLabel: $("planLabel"), planLog: $("planLog"), planInput: $("planInput"),
     sendPlan: $("sendPlan"), newPlan: $("newPlan"), exportPlan: $("exportPlan"),
     planList: $("planList"), planQueue: $("planQueue"), voiceStatus: $("voiceStatus"),
+    planUpload: $("planUpload"), planUploads: $("planUploads"),
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
   };
@@ -627,6 +628,9 @@
       head.appendChild(right);
       item.appendChild(head);
       if (p.summary) item.appendChild(el("div", "body small muted", short(p.summary, 220)));
+      if (Array.isArray(p.uploads) && p.uploads.length) {
+        item.appendChild(el("div", "small muted", "Files: " + p.uploads.join(", ")));
+      }
       const actions = el("div", "row");
       actions.style.marginTop = "8px";
       const open = el("button", "secondary small", p.plan_id === state.planId ? "Open (current)" : "Open");
@@ -649,8 +653,69 @@
     }
   }
 
+  function currentPlanUploads() {
+    const plan = savedPlans().find((p) => p.plan_id === state.planId);
+    return plan && Array.isArray(plan.uploads) ? plan.uploads : [];
+  }
+
+  async function uploadPlanFiles(fileList) {
+    const files = Array.from(fileList || []).slice(0, 5);
+    if (!files.length) return;
+    const secret = getSecret();
+    if (!secret) {
+      toast("Save the relay secret first.");
+      return;
+    }
+    const payload = { plan_id: state.planId, files: [] };
+    for (const f of files) {
+      if (f.size > 120000) {
+        toast("File too large (max 120 KB): " + f.name);
+        continue;
+      }
+      try {
+        const text = await f.text();
+        payload.files.push({ name: f.name, content: text.slice(0, 120000) });
+      } catch (_) {
+        toast("Could not read file: " + f.name);
+      }
+    }
+    if (!payload.files.length) return;
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/plan/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+        body: JSON.stringify(payload),
+      }, 30000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail || res.statusText || "upload failed";
+        toast("Upload failed: " + detail);
+        log("Plan upload failed: HTTP " + res.status + " " + detail);
+        return;
+      }
+      const names = Array.isArray(data.uploaded) ? data.uploaded : payload.files.map((f) => f.name);
+      toast("Uploaded " + names.length + " file(s) to this plan.");
+      log("Plan uploads: " + names.join(", "));
+      refreshStatus();
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Upload failed: " + msg);
+      log("Plan upload failed: " + msg);
+    }
+  }
+
+  function renderPlanUploads() {
+    if (!els.planUploads) return;
+    const names = currentPlanUploads();
+    els.planUploads.textContent = names.length
+      ? "Uploaded files: " + names.join(", ") + " (they are sent to the plan architect and to the linked project task)"
+      : "No uploaded files for this plan yet. Upload docs, notes, or code as reference.";
+  }
+
   function renderPlan() {
     els.planLabel.textContent = state.planId;
+    renderPlanUploads();
     const logBox = els.planLog;
     logBox.textContent = "";
     const nodes = planNodeList();
@@ -1046,6 +1111,13 @@
   });
   els.newPlan.onclick = startNewPlan;
   els.exportPlan.onclick = () => exportPlan(state.planId);
+  if (els.planUpload) {
+    els.planUpload.addEventListener("change", async () => {
+      const chosen = els.planUpload.files;
+      await uploadPlanFiles(chosen);
+      els.planUpload.value = "";
+    });
+  }
   els.micBtn.onclick = () => {
     if (voice.listening) stopListening();
     else startListening(false);

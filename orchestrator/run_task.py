@@ -28,6 +28,8 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -284,9 +286,63 @@ def _pause_task(cp: Checkpoint, path: str, push_wip: bool, minutes: int, reason:
     return record
 
 
+def _fetch_plan(repo: str, plan_id: str) -> tuple[int, str]:
+    """Read plans/<plan_id>.md from the factory-plans branch: (rev, plan_markdown)."""
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not repo or not tok or not plan_id:
+        return 0, ""
+    url = f"https://api.github.com/repos/{repo}/contents/plans/{plan_id}.md?ref=factory-plans"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ai-factory-pipeline",
+        },
+    )
+    try:
+        import base64
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.load(resp)
+        text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - missing plan must not block the task
+        return 0, ""
+    rev_match = re.search(r"^- Revision:\s*(\d+)", text, re.M)
+    rev = int(rev_match.group(1)) if rev_match else 0
+    start, end = text.find("<!-- PLAN:START -->"), text.find("<!-- PLAN:END -->")
+    plan = text[start + len("<!-- PLAN:START -->") : end].strip() if start != -1 and end > start else text.strip()
+    return rev, plan[:4000]
+
+
+def _refresh_plan(cp: Checkpoint) -> bool:
+    """True when the linked plan has a newer revision than this task has applied."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not cp.plan_id or not repo:
+        return False
+    rev, plan = _fetch_plan(repo, cp.plan_id)
+    if rev and rev > cp.plan_rev:
+        cp.plan_rev = rev
+        cp.phase = "plan"
+        cp.remaining_steps = []
+        cp.notes.append(f"[plan] {cp.plan_id} updated to rev {rev}")
+        cp.summary = (
+            cp.summary
+            + f"\nPlan {cp.plan_id} updated to rev {rev}. Re-plan and apply the plan changes:\n{plan[:2500]}"
+        )[:7500]
+        return True
+    return False
+
+
 def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> None:
     guard.check()
     loop_note = ""
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if cp.plan_id and repo:
+        rev, plan_text = _fetch_plan(repo, cp.plan_id)
+        if rev:
+            cp.plan_rev = max(cp.plan_rev, rev)
+            loop_note += f"Linked plan {cp.plan_id} revision {rev}:\n{plan_text}\n\n"
     if cp.cycle_count or cp.chain_seq:
         loop_note = (
             f"This is a continuous project loop (cycle {cp.cycle_count + 1}, continuation {cp.chain_seq}). "
@@ -380,6 +436,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
 
     while cp.remaining_steps:
         guard.check()
+        if _refresh_plan(cp):
+            persist(cp, path, push_wip)
+            raise HandoffRequired("plan_updated", f"plan {cp.plan_id} moved to rev {cp.plan_rev}")
         step = cp.remaining_steps[0]
         agent_name, step_text = split_agent_step(step)
         agent_record = None

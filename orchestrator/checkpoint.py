@@ -42,6 +42,8 @@ class Checkpoint:
     paused_until: str = ""
     target_branch: str = ""
     pr_url: str = ""
+    plan_id: str = ""
+    plan_rev: int = 0
     phase: str = "plan"
     status: str = "running"
     completed_steps: list[str] = field(default_factory=list)
@@ -97,7 +99,7 @@ def validate_checkpoint(data: dict) -> None:
             problems.append(f"{key} is missing or has an invalid format")
     if not isinstance(data.get("chain_seq"), int) or data.get("chain_seq", -1) < 0:
         problems.append("chain_seq must be a non-negative integer")
-    for key in ("cycle_count", "quota_failures"):
+    for key in ("cycle_count", "quota_failures", "plan_rev"):
         if key in data and (not isinstance(data.get(key), int) or data.get(key, -1) < 0):
             problems.append(f"{key} must be a non-negative integer")
     if data.get("phase") not in PHASES:
@@ -125,7 +127,7 @@ def validate_checkpoint(data: dict) -> None:
     subagents = data.get("subagents", [])
     if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
         problems.append("subagents must be a list of objects")
-    for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "created_at", "updated_at"):
+    for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "plan_id", "created_at", "updated_at"):
         value = data.get(key, "" if key == "target_repo" else None)
         if not isinstance(value, str):
             problems.append(f"{key} must be a string")

@@ -35,6 +35,8 @@
     "paused_until": { "type": "string", "description": "ISO UTC time when a paused task may resume." },
     "target_branch": { "type": "string", "description": "Branch used for worker commits and the pull request in the workspace repo." },
     "pr_url": { "type": "string", "description": "Open pull request URL for the worker changes." },
+    "plan_id": { "type": "string", "description": "Plan this task was exported from (plans/<plan_id>.md)." },
+    "plan_rev": { "type": "integer", "minimum": 0, "description": "Last plan revision applied to this task." },
     "phase": { "enum": ["plan", "execute", "review", "done", "blocked"] },
     "status": { "enum": ["running", "handed_off", "done", "blocked", "paused"] },
     "command": { "type": "string" },

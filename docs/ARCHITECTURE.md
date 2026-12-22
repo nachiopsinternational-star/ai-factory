@@ -163,8 +163,20 @@ provider HTTP, 25 s timeout, 900 token cap). The Plan id is the chat
    missing). The workflow token never writes to protected `main`.
 4. POST `/reply` with `kind=plan`, `plan_id`, `plan_rev`, `goal`.
 
+Plans accept file uploads from the PWA (`POST /plan/upload` on the relay):
+text files (max 5 files, 120 KB each) are saved on `factory-plans` at
+`plans/<plan_id>/uploads/<name>` and listed in `plans/index.json`. Uploaded
+excerpts are added to every plan-chat prompt and appended to an exported
+task's command by the prepare job.
+
+Each saved plan revision also updates linked project tasks: idle or paused
+checkpoints with `plan_id` (or "plan <id>" in the command) are reset to the
+`plan` phase and dispatched, and a running task checks the plan revision at each
+step (`plan_rev`) and hands off to re-plan when the plan changes. The new plan
+text is added to the checkpoint summary and command.
+
 `GET /status` reads `plans/index.json` from `factory-plans` in parallel with runs/branches, so the
-PWA can list saved plans. The PWA Plan tab can be used at the start of a new
+PWA can list saved plans and their uploaded files. The PWA Plan tab can be used at the start of a new
 project, or mid-project while a task runs; talking more updates the same plan.
 "Start coding" queues a project task:
 `TASK: Start coding plan <plan_id> (rev <n>): <goal>` with `plan_id` in the

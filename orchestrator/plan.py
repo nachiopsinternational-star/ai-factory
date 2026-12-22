@@ -30,6 +30,9 @@ from datetime import datetime, timezone
 from orchestrator import chat
 
 PLAN_START = "<!-- PLAN:START -->"
+WIP_PREFIX = "wip/chain/"
+MAX_UPLOAD_FILES = 4
+MAX_UPLOAD_CHARS = 1500
 PLAN_END = "<!-- PLAN:END -->"
 PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
 # Plans live on their own branch so the workflow token never writes to main
@@ -232,17 +235,153 @@ def render_doc(plan_id: str, rev: int, updated_at: str, goal: str, plan: str, co
     )
 
 
-def build_prompt(plan_id: str, goal: str, plan: str, conversation: str, message: str) -> str:
+def build_prompt(plan_id: str, goal: str, plan: str, conversation: str, message: str, uploads: str = "") -> str:
     recent = conversation[-MAX_CONVERSATION_CHARS:] if conversation else "(none)"
+    upload_block = f"Uploaded project files (reference):\n{uploads}\n\n" if uploads.strip() else ""
     return (
         f"Plan id: {plan_id}\n"
         f"Goal: {goal or '(not set yet)'}\n\n"
         f"Current plan markdown:\n{plan or '(empty)'}\n\n"
+        f"{upload_block}"
         f"Recent conversation:\n{recent}\n\n"
         f"User's new message:\n{message}\n\n"
+        "Use the uploaded files as reference and include their important details in the plan. "
         "Reply to the user and output the complete updated plan between the "
         f"{PLAN_START} and {PLAN_END} markers now."
     )
+
+
+def _list_upload_names(repo: str, plan_id: str) -> list[str]:
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return []
+    url = f"https://api.github.com/repos/{repo}/contents/plans/{plan_id}/uploads?ref={PLANS_BRANCH}"
+    try:
+        items = _gh_request("GET", url)
+    except Exception:  # noqa: BLE001 - missing folder is normal
+        return []
+    if not isinstance(items, list):
+        return []
+    return [str(it.get("name") or "") for it in items if isinstance(it, dict) and it.get("name")][:MAX_UPLOAD_FILES]
+
+
+def load_uploads(repo: str, plan_id: str) -> str:
+    """Return text excerpts of uploaded plan files for the Architect prompt."""
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return ""
+    url = f"https://api.github.com/repos/{repo}/contents/plans/{plan_id}/uploads?ref={PLANS_BRANCH}"
+    try:
+        items = _gh_request("GET", url)
+    except Exception:  # noqa: BLE001
+        return ""
+    parts: list[str] = []
+    for item in (items if isinstance(items, list) else [])[:MAX_UPLOAD_FILES]:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "")
+        download = str(item.get("download_url") or "")
+        if not name or not download:
+            continue
+        try:
+            req = urllib.request.Request(
+                download,
+                headers={
+                    "Authorization": f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",
+                    "User-Agent": "ai-factory-plan",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                body = resp.read().decode("utf-8", "replace")[:MAX_UPLOAD_CHARS]
+        except Exception:  # noqa: BLE001
+            continue
+        parts.append(f"--- {name} ---\n{body}")
+    return "\n\n".join(parts)[:6000]
+
+
+def _push_plan_change_to_projects(repo: str, plan_id: str, rev: int, aim: str, plan: str) -> list[str]:
+    """Apply a new plan revision to linked project checkpoints.
+
+    Idle/paused tasks are reset to the plan phase and dispatched now. If a task
+    is running, its stage detects the newer plan rev and hands off to re-plan.
+    """
+    if not repo or not os.environ.get("GITHUB_TOKEN"):
+        return []
+    try:
+        refs = _gh_request("GET", f"https://api.github.com/repos/{repo}/git/matching-refs/heads/{WIP_PREFIX}")
+    except Exception:  # noqa: BLE001
+        return []
+    updated: list[str] = []
+    for ref in refs if isinstance(refs, list) else []:
+        full = str(ref.get("ref") or "").replace("refs/heads/", "", 1)
+        if not full.startswith(WIP_PREFIX):
+            continue
+        task_id = full[len(WIP_PREFIX):]
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$", task_id):
+            continue
+        path = f"checkpoints/{task_id}.json"
+        try:
+            item = _gh_request("GET", f"https://api.github.com/repos/{repo}/contents/{path}?ref={full}")
+            cp = json.loads(base64.b64decode(item.get("content") or "").decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(cp, dict):
+            continue
+        linked = str(cp.get("plan_id") or "") == plan_id or f"plan {plan_id}" in str(cp.get("command") or "")
+        if not linked:
+            continue
+        if str(cp.get("status") or "") == "running":
+            continue  # running stage watches the plan revision itself
+        cp["plan_id"] = plan_id
+        cp["plan_rev"] = rev
+        cp["phase"] = "plan"
+        cp["status"] = "handed_off"
+        cp["completed_steps"] = []
+        cp["remaining_steps"] = []
+        cp["subagents"] = []
+        cp["notes"] = []
+        cp["files_touched"] = []
+        cp["paused_until"] = ""
+        cp["last_failure"] = None
+        cp["chain_seq"] = int(cp.get("chain_seq") or 0) + 1
+        cp["test_status"] = {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
+        marker = f"Latest plan {plan_id} rev {rev}"
+        command = str(cp.get("command") or "")
+        if marker not in command:
+            cp["command"] = (command + f"\n\n{marker}:\n{plan[:2500]}").strip()
+        summary = str(cp.get("summary") or "")
+        cp["summary"] = (summary + f"\nPlan {plan_id} updated to rev {rev}. Re-plan and apply the plan changes.")[:7500]
+        try:
+            put = _gh_request(
+                "PUT",
+                f"https://api.github.com/repos/{repo}/contents/{path}",
+                {
+                    "message": f"plan {plan_id} rev {rev}: update running task {task_id}",
+                    "content": base64.b64encode(json.dumps(cp, indent=2).encode("utf-8")).decode("ascii"),
+                    "branch": full,
+                    "sha": item.get("sha"),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"warn: update task {task_id} failed: {type(exc).__name__}", file=sys.stderr)
+            continue
+        commit = ((put or {}).get("commit") or {}).get("sha", "")
+        payload = {
+            "task_id": task_id,
+            "chain_id": cp.get("chain_id", task_id),
+            "seq": cp.get("chain_seq", 0),
+            "phase": "plan",
+            "reason": "plan_updated",
+            "detail": f"plan {plan_id} rev {rev}",
+            "checkpoint_ref": {"branch": full, "path": path, "artifact": "checkpoint", "commit": commit},
+            "litellm_session_id": cp.get("litellm_session_id", ""),
+            "target_repo": cp.get("target_repo", ""),
+            "dispatched_at": _now(),
+        }
+        try:
+            _gh_request("POST", f"https://api.github.com/repos/{repo}/dispatches", {"event_type": "pipeline_continue", "client_payload": payload})
+            updated.append(task_id)
+        except Exception as exc:  # noqa: BLE001
+            print(f"warn: dispatch task {task_id} failed: {type(exc).__name__}", file=sys.stderr)
+    return updated
 
 
 def _post_reply(relay_url: str, secret: str, payload: dict) -> tuple[bool, str]:
@@ -300,7 +439,8 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
         print(f"warn: plans branch ensure failed: {type(exc).__name__}", file=sys.stderr)
     doc_text, doc_sha = _get_repo_file(repo, f"plans/{plan_id}.md")
     doc = parse_doc(doc_text)
-    prompt = build_prompt(plan_id, doc["goal"], doc["plan"], doc["conversation"], message)
+    uploads = load_uploads(repo, plan_id)
+    prompt = build_prompt(plan_id, doc["goal"], doc["plan"], doc["conversation"], message, uploads=uploads)
 
     result = chat.ask(
         prompt,
@@ -334,6 +474,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
         f"chore: update plan {plan_id} rev {rev}",
         sha=doc_sha,
     )
+    updated_tasks: list[str] = []
     if saved:
         summary = " ".join(plan.replace(PLAN_START, "").replace(PLAN_END, "").split())[:500]
         _update_index(
@@ -346,8 +487,10 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
                 "summary": summary,
                 "url": f"https://github.com/{repo}/blob/{PLANS_BRANCH}/plans/{plan_id}.md",
                 "thread_id": plan_id,
+                "uploads": _list_upload_names(repo, plan_id),
             },
         )
+        updated_tasks = _push_plan_change_to_projects(repo, plan_id, rev, goal, plan)
     model = str(result.get("model_id") or "")
     return {
         "ok": True,
@@ -358,6 +501,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
         "rev": rev,
         "goal": goal,
         "saved": saved,
+        "projects_updated": updated_tasks,
     }
 
 

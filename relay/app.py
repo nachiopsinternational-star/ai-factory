@@ -187,6 +187,29 @@ class PushPayload(BaseModel):
     kind: str = Field(default="notice", max_length=20)
 
 
+PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
+PLAN_UPLOAD_MAX_FILES = 5
+PLAN_UPLOAD_MAX_CHARS = 120000
+
+
+class PlanUploadFile(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    content: str = Field(max_length=PLAN_UPLOAD_MAX_CHARS)
+
+
+class PlanUploadRequest(BaseModel):
+    plan_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
+    files: list[PlanUploadFile] = Field(min_length=1, max_length=PLAN_UPLOAD_MAX_FILES)
+
+    @field_validator("plan_id")
+    @classmethod
+    def _plan_id(cls, value: str) -> str:
+        plan_id = (value or "").strip()
+        if not THREAD_ID_RE.match(plan_id):
+            raise ValueError("plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
+        return plan_id
+
+
 class ReplyPayload(BaseModel):
     thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
@@ -322,6 +345,118 @@ def _github_headers() -> dict:
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "ai-factory-relay",
     }
+
+
+def _safe_upload_name(name: str) -> str:
+    clean = str(name or "").replace("\\", "/").split("/")[-1].strip()
+    clean = clean.lstrip(".")
+    if not clean or not PLAN_UPLOAD_NAME_RE.match(clean):
+        raise HTTPException(status_code=422, detail=f"file name is not allowed: {str(name)[:60]}")
+    return clean[:90]
+
+
+async def _github_put(path: str, body: dict, allow_404_body: bool = False):
+    url = f"{GITHUB_API}{path}"
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.put(url, headers=_github_headers(), json=body)
+    if r.status_code in (200, 201):
+        return r.json() if r.content else None
+    if allow_404_body and r.status_code == 404:
+        return None
+    detail = r.text[:200]
+    raise HTTPException(status_code=502, detail=f"GitHub write failed: {r.status_code} {detail}")
+
+
+async def _ensure_plans_branch() -> None:
+    ref = await _github_get(f"/repos/{GITHUB_REPO}/git/ref/heads/{PLANS_BRANCH}", allow_404=True)
+    if ref:
+        return
+    main_ref = await _github_get(f"/repos/{GITHUB_REPO}/git/ref/heads/main")
+    sha = ((main_ref or {}).get("object") or {}).get("sha")
+    if not sha:
+        raise HTTPException(status_code=502, detail="cannot resolve main head for plans branch")
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.post(
+                f"{GITHUB_API}/repos/{GITHUB_REPO}/git/refs",
+                headers=_github_headers(),
+                json={"ref": f"refs/heads/{PLANS_BRANCH}", "sha": sha},
+            )
+        if r.status_code not in (201, 422):
+            raise HTTPException(status_code=502, detail=f"plans branch create failed: {r.status_code}")
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"plans branch create failed: {type(exc).__name__}") from None
+
+
+@app.post("/plan/upload")
+async def plan_upload(
+    payload: PlanUploadRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Save files uploaded in the Plan tab to plans/<plan_id>/uploads/ on factory-plans."""
+    verify_auth(authorization)
+    plan_id = payload.plan_id
+    await _ensure_plans_branch()
+    saved: list[str] = []
+    for item in payload.files:
+        name = _safe_upload_name(item.name)
+        path = f"plans/{plan_id}/uploads/{name}"
+        existing = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
+        )
+        body = {
+            "message": f"plan {plan_id}: upload {name}",
+            "content": base64.b64encode(item.content.encode("utf-8")).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        }
+        if isinstance(existing, dict) and existing.get("sha"):
+            body["sha"] = existing["sha"]
+        await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+        saved.append(name)
+    # Record upload names on the plans index entry for /status and the PWA.
+    index = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref={PLANS_BRANCH}", allow_404=True
+    )
+    items: list = []
+    index_sha = None
+    if isinstance(index, dict) and "content" in index:
+        index_sha = index.get("sha")
+        try:
+            parsed = json.loads(base64.b64decode(index["content"]).decode("utf-8"))
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict) and isinstance(parsed.get("plans"), list):
+                items = parsed["plans"]
+        except Exception:  # noqa: BLE001
+            items = []
+    entry = next((it for it in items if isinstance(it, dict) and it.get("plan_id") == plan_id), None)
+    if entry is None:
+        entry = {
+            "plan_id": plan_id,
+            "goal": "",
+            "rev": 0,
+            "updated_at": _now_iso(),
+            "summary": "",
+            "url": f"https://github.com/{GITHUB_REPO}/blob/{PLANS_BRANCH}/plans/{plan_id}.md",
+            "thread_id": plan_id,
+        }
+        items.insert(0, entry)
+    existing_names = [str(x) for x in (entry.get("uploads") or []) if isinstance(x, str)]
+    entry["uploads"] = sorted(set(existing_names + saved))
+    entry["updated_at"] = _now_iso()
+    index_body = {
+        "message": f"plan {plan_id}: record uploads ({', '.join(saved)[:80]})",
+        "content": base64.b64encode(json.dumps(items[:30], indent=2).encode("utf-8")).decode("ascii"),
+        "branch": PLANS_BRANCH,
+    }
+    if index_sha:
+        index_body["sha"] = index_sha
+    await _github_put(f"/repos/{GITHUB_REPO}/contents/plans/index.json", index_body)
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+    return {"uploaded": saved, "plan_id": plan_id, "at": _now_iso()}
 
 
 async def _github_get(path: str, allow_404: bool = False, client: httpx.AsyncClient | None = None):
@@ -578,6 +713,7 @@ async def _collect_status() -> dict:
                             "summary": str(entry.get("summary") or "")[:500],
                             "url": str(entry.get("url") or "")[:300],
                             "thread_id": pid,
+                            "uploads": [str(x) for x in (entry.get("uploads") or []) if isinstance(x, str)][:10],
                         }
                     )
         except Exception:  # noqa: BLE001 - bad index must not break status

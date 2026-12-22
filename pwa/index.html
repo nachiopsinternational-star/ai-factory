@@ -216,8 +216,11 @@
         <div class="row" style="margin-bottom:10px">
           <button id="newPlan" class="secondary small" type="button">New plan</button>
           <button id="exportPlan" class="small" type="button">Start coding this plan</button>
+          <label class="secondary small" for="planUpload" style="cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid var(--border,#333)">Upload files</label>
+          <input id="planUpload" type="file" multiple hidden>
           <span id="voiceStatus" class="small muted"></span>
         </div>
+        <div id="planUploads" class="small muted" style="margin-bottom:10px"></div>
         <div id="planLog" class="chat"><div class="empty">Describe your project idea or the next change. The architect plans with you. Talk or type.</div></div>
       </div>
       <div class="card">
@@ -262,6 +265,6 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=7" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </body>
 </html>

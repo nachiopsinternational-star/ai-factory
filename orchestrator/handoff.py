@@ -327,12 +327,14 @@ def _cmd_prepare(args) -> int:
             cp.status = "running"
     if getattr(args, "target_repo", "") and not cp.target_repo:
         cp.target_repo = args.target_repo
+    if getattr(args, "plan_id", "") and not cp.plan_id:
+        cp.plan_id = args.plan_id
     save_checkpoint(cp, args.file)
     done = cp.status in ("done", "blocked")
     write_github_outputs(
-        {"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "done": "true" if done else "false", "resumed": "true" if resumed else "false", "target_repo": cp.target_repo}
+        {"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "done": "true" if done else "false", "resumed": "true" if resumed else "false", "target_repo": cp.target_repo, "plan_id": cp.plan_id}
     )
-    print(json.dumps({"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "resumed": resumed, "target_repo": cp.target_repo}))
+    print(json.dumps({"task_id": cp.task_id, "phase": cp.phase, "status": cp.status, "resumed": resumed, "target_repo": cp.target_repo, "plan_id": cp.plan_id}))
     return 0
 
 
@@ -388,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--command", default="")
     p.add_argument("--task-id", default="")
     p.add_argument("--target-repo", default="")
+    p.add_argument("--plan-id", default="")
     p.add_argument("--file", required=True)
     p.add_argument("--github-output", action="store_true")
 

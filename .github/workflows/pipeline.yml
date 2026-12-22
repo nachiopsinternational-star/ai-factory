@@ -206,13 +206,31 @@ jobs:
               print(f"warn: plan {plan_id} load failed: {type(exc).__name__}", file=sys.stderr)
           if text.strip():
               print(f"Plan reference ({plan_id}):\n\n{text.strip()[:8000]}")
+          # Uploaded plan files are reference material for the task.
+          uploads_dir = f"https://api.github.com/repos/{repo}/contents/plans/{plan_id}/uploads?ref=factory-plans"
+          try:
+              with urllib.request.urlopen(urllib.request.Request(uploads_dir, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ai-factory-pipeline"}), timeout=20) as resp:
+                  items = json.load(resp)
+              parts = []
+              for item in (items if isinstance(items, list) else [])[:4]:
+                  name = str(item.get("name") or "")
+                  dl = str(item.get("download_url") or "")
+                  if not name or not dl:
+                      continue
+                  with urllib.request.urlopen(urllib.request.Request(dl, headers={"Authorization": f"Bearer {token}", "User-Agent": "ai-factory-pipeline"}), timeout=20) as r2:
+                      body = r2.read().decode("utf-8", "replace")[:1500]
+                  parts.append(f"--- uploaded file: {name} ---\n{body}")
+              if parts:
+                  print("Uploaded plan files:\n\n" + "\n\n".join(parts))
+          except Exception as exc:
+              print(f"warn: plan uploads load failed: {type(exc).__name__}", file=sys.stderr)
           PY
             if [ -s plan_context.txt ]; then
               CMD="$CMD"$'\n\n'"$(cat plan_context.txt)"
             fi
           fi
           python -m orchestrator.handoff prepare --command "$CMD" --task-id "$TASK_ID" \
-            --target-repo "$TARGET_REPO" --file "$CHECKPOINT_FILE" --github-output
+            --target-repo "$TARGET_REPO" --plan-id "$PLAN_ID" --file "$CHECKPOINT_FILE" --github-output
 
       - uses: actions/upload-artifact@v4
         if: steps.decide.outputs.allowed == 'true' && steps.request.outputs.mode == 'project'
