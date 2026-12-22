@@ -21,10 +21,10 @@
     "[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`.",
     "[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`.",
     "[subagent:ui] Update src/components/ShortsPlayer.tsx: show beat timestamps, render pass/fail icons for each checkpoint, and add an offline\u2011play toggle that forces playback using cached assets.",
-    "[subagent:tests] Create tests/models/ShortCourse.test.ts to verify validation of `author`, `tags`, `passThreshold`, and `maxScore` fields."
+    "[subagent:tests] Create tests/models/ShortCourse.test.ts to verify validation of `author`, `tags`, `passThreshold`, and `maxScore` fields.",
+    "[subagent:tests] Create tests/services/shortsGrading.test.ts with cases for checkpoint scoring and overall score calculation, including edge cases around pass thresholds."
   ],
   "remaining_steps": [
-    "[subagent:tests] Create tests/services/shortsGrading.test.ts with cases for checkpoint scoring and overall score calculation, including edge cases around pass thresholds.",
     "[subagent:tests] Add tests/integration/shortsFlow.test.ts that renders the feed, clicks a short\u2011course card, asserts the /shorts page loads correct beats, progress updates after playback, and TTS fallback is used when a beat lacks audio.",
     "[subagent:tests] Add tests/integration/offlinePlayback.test.ts that simulates offline mode (using `serviceWorker` mock), checks that assets are cached, and confirms playback proceeds without network errors."
   ],
@@ -54,7 +54,7 @@
       "name": "tests",
       "task": "Add unit and integration tests for new model fields, grading logic, UI flow, and offline support.",
       "total": 4,
-      "done": 1,
+      "done": 2,
       "status": "working"
     }
   ],
@@ -77,7 +77,8 @@
     "[[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | head -60\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"FeedCard*\" -o -name \"ShortsPlayer*\" 2>/dev/null\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:ui] Update src/components/ShortsPlayer.tsx: show beat timestamps, render pass/fail icons for each checkpoint, and add an offline\u2011play toggle that forces playback using cached assets.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"ShortsPlayer*\" 2>/dev/null; find target/src -type f -name \"FeedCard*\" 2>/dev/null\n</parameter>\n</function>\n</tool_call>",
-    "[[subagent:tests] Create tests/models/ShortCourse.test.ts to verify validation of `author`, `tags`, `passThreshold`, and `maxScore` fields.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | grep -i \"short\\|course\\|model\" | head -30\n</parameter>\n</function>\n</tool_call>"
+    "[[subagent:tests] Create tests/models/ShortCourse.test.ts to verify validation of `author`, `tags`, `passThreshold`, and `maxScore` fields.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | grep -i \"short\\|course\\|model\" | head -30\n</parameter>\n</function>\n</tool_call>",
+    "[[subagent:tests] Create tests/services/shortsGrading.test.ts with cases for checkpoint scoring and overall score calculation, including edge cases around pass thresholds.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f \\( -name \"*.ts\" -o -name \"*.tsx\" \\) | grep -iE \"short|grade|score|checkpoint|progress\" | head -40\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 5,
   "step_log": [
@@ -348,8 +349,15 @@
       "model_id": "worker-groq-1",
       "chars": 166,
       "agent": "tests"
+    },
+    {
+      "step": "[subagent:tests] Create tests/services/shortsGrading.test.ts with cases for checkpoint scoring and overall score calculation, including edge cases around pass thresholds.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 207,
+      "agent": "tests"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:14:32+00:00"
+  "updated_at": "2026-12-22T14:14:34+00:00"
 }
