@@ -163,6 +163,13 @@ provider HTTP, 25 s timeout, 900 token cap). The Plan id is the chat
    missing). The workflow token never writes to protected `main`.
 4. POST `/reply` with `kind=plan`, `plan_id`, `plan_rev`, `goal`.
 
+Projects also accept file uploads from the PWA (`POST /project/upload` on
+the relay). Text files are saved on `factory-plans` at `uploads/<upload_key>/`,
+the upload key travels with the project command, the prepare job appends
+excerpts to the task command, and the architect and worker prompts get the
+uploaded reference text. The project worker still commits its code changes on
+`agent/<task_id>` and opens a pull request.
+
 Plans accept file uploads from the PWA (`POST /plan/upload` on the relay):
 text files (max 5 files, 120 KB each) are saved on `factory-plans` at
 `plans/<plan_id>/uploads/<name>` and listed in `plans/index.json`. Uploaded

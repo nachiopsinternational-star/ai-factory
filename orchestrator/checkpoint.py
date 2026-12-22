@@ -44,6 +44,7 @@ class Checkpoint:
     pr_url: str = ""
     plan_id: str = ""
     plan_rev: int = 0
+    uploads_key: str = ""
     phase: str = "plan"
     status: str = "running"
     completed_steps: list[str] = field(default_factory=list)
@@ -127,7 +128,7 @@ def validate_checkpoint(data: dict) -> None:
     subagents = data.get("subagents", [])
     if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
         problems.append("subagents must be a list of objects")
-    for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "plan_id", "created_at", "updated_at"):
+    for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "plan_id", "uploads_key", "created_at", "updated_at"):
         value = data.get(key, "" if key == "target_repo" else None)
         if not isinstance(value, str):
             problems.append(f"{key} must be a string")

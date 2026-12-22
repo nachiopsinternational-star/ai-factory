@@ -315,6 +315,37 @@ def _fetch_plan(repo: str, plan_id: str) -> tuple[int, str]:
     return rev, plan[:4000]
 
 
+def _fetch_uploads(repo: str, key: str) -> str:
+    """Read project upload excerpts from uploads/<key>/ on the factory-plans branch."""
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not repo or not tok or not key:
+        return ""
+    url = f"https://api.github.com/repos/{repo}/contents/uploads/{key}?ref=factory-plans"
+    headers = {
+        "Authorization": f"Bearer {tok}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ai-factory-pipeline",
+    }
+    parts: list[str] = []
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as resp:
+            items = json.load(resp)
+        for item in (items if isinstance(items, list) else [])[:4]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "")
+            dl = str(item.get("download_url") or "")
+            if not name or not dl:
+                continue
+            with urllib.request.urlopen(urllib.request.Request(dl, headers={"Authorization": f"Bearer {tok}", "User-Agent": "ai-factory-pipeline"}), timeout=20) as r2:
+                body = r2.read().decode("utf-8", "replace")[:1500]
+            parts.append(f"--- uploaded file: {name} ---\n{body}")
+    except Exception:  # noqa: BLE001 - uploads are optional reference
+        return ""
+    return "\n\n".join(parts)[:6000]
+
+
 def _refresh_plan(cp: Checkpoint) -> bool:
     """True when the linked plan has a newer revision than this task has applied."""
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -343,6 +374,10 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
         if rev:
             cp.plan_rev = max(cp.plan_rev, rev)
             loop_note += f"Linked plan {cp.plan_id} revision {rev}:\n{plan_text}\n\n"
+    if cp.uploads_key and repo:
+        upload_text = _fetch_uploads(repo, cp.uploads_key)
+        if upload_text:
+            loop_note += f"Uploaded project files (reference):\n{upload_text}\n\n"
     if cp.cycle_count or cp.chain_seq:
         loop_note = (
             f"This is a continuous project loop (cycle {cp.cycle_count + 1}, continuation {cp.chain_seq}). "
@@ -433,6 +468,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
     branch_info = workspace.ensure_branch(root, branch, tok)
     if branch_info.get("error"):
         cp.notes.append(f"[workspace] branch setup warning: {branch_info['error'][:300]}")
+    uploads_text = ""
+    if cp.uploads_key:
+        uploads_text = _fetch_uploads(os.environ.get("GITHUB_REPOSITORY", "").strip(), cp.uploads_key)
 
     while cp.remaining_steps:
         guard.check()
@@ -463,7 +501,8 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
             f"Recent step notes:\n{recent}\n\n"
             f"{agent_block}"
-            f"Current step:\n{step_text}\n\n"
+            + (f"Uploaded project files (reference):\n{uploads_text}\n\n" if uploads_text else "")
+            + f"Current step:\n{step_text}\n\n"
             f"{repo_context(root, step_text)}\n\n"
             "Do this step now. Reply with the JSON edit object only."
         )

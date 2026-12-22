@@ -329,6 +329,8 @@ def _cmd_prepare(args) -> int:
         cp.target_repo = args.target_repo
     if getattr(args, "plan_id", "") and not cp.plan_id:
         cp.plan_id = args.plan_id
+    if getattr(args, "uploads_key", "") and not cp.uploads_key:
+        cp.uploads_key = args.uploads_key
     save_checkpoint(cp, args.file)
     done = cp.status in ("done", "blocked")
     write_github_outputs(
@@ -391,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--task-id", default="")
     p.add_argument("--target-repo", default="")
     p.add_argument("--plan-id", default="")
+    p.add_argument("--uploads-key", default="")
     p.add_argument("--file", required=True)
     p.add_argument("--github-output", action="store_true")
 

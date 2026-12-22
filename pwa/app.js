@@ -19,6 +19,8 @@
     voice: "af_voice_on",
     live: "af_live_on",
     targetRepo: "af_target_repo",
+    uploadKey: "af_upload_key",
+    uploadNames: "af_upload_names",
   };
   const QUEUE_LIMIT = 60;
   const STATES = ["queued", "dispatched", "running", "needs-approval", "done"];
@@ -31,8 +33,11 @@
     planId: localStorage.getItem(STORE.planId) || newPlanId(),
     sending: false,
     statusErrors: [],
+    uploadKey: localStorage.getItem(STORE.uploadKey) || "",
+    uploadNames: loadJson(STORE.uploadNames, []),
   };
   if (!Array.isArray(state.queue)) state.queue = [];
+  if (!Array.isArray(state.uploadNames)) state.uploadNames = [];
   localStorage.setItem(STORE.thread, state.threadId);
   localStorage.setItem(STORE.planId, state.planId);
 
@@ -51,6 +56,8 @@
     planUpload: $("planUpload"), planUploads: $("planUploads"),
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
+    projectUpload: $("projectUpload"), projectUploads: $("projectUploads"),
+    clearProjectUploads: $("clearProjectUploads"),
   };
   if (els.targetRepo) {
     const savedRepo = localStorage.getItem(STORE.targetRepo);
@@ -159,6 +166,7 @@
       mode,
       thread_id: thread,
       plan_id: planId,
+      upload_key: opts.upload_key || (mode === "project" ? state.uploadKey : ""),
       target_repo: opts.target_repo || (els.targetRepo ? els.targetRepo.value : ""),
       message: text,
       state: "queued",
@@ -200,6 +208,7 @@
               client_msg_id: next.id,
             },
             next.plan_id ? { plan_id: next.plan_id } : {},
+            next.upload_key ? { upload_key: next.upload_key } : {},
             next.target_repo ? { target_repo: next.target_repo } : {}
           )),
         }, 20000);
@@ -1127,7 +1136,69 @@
     }
   }
 
+  function renderProjectUploads() {
+    if (!els.projectUploads) return;
+    const names = state.uploadNames || [];
+    els.projectUploads.textContent = names.length
+      ? "Uploaded files for project tasks: " + names.join(", ") + " (sent as reference to the planner and worker)"
+      : "No uploaded files for project tasks yet. Upload docs, notes, or code as reference.";
+  }
+
+  async function uploadProjectFiles(fileList) {
+    const files = Array.from(fileList || []).slice(0, 5);
+    if (!files.length) return;
+    const secret = getSecret();
+    if (!secret) {
+      toast("Save the relay secret first.");
+      return;
+    }
+    const payload = { upload_key: state.uploadKey || "", files: [] };
+    for (const f of files) {
+      if (f.size > 120000) {
+        toast("File too large (max 120 KB): " + f.name);
+        continue;
+      }
+      try {
+        const text = await f.text();
+        payload.files.push({ name: f.name, content: text.slice(0, 120000) });
+      } catch (_) {
+        toast("Could not read file: " + f.name);
+      }
+    }
+    if (!payload.files.length) return;
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/project/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+        body: JSON.stringify(payload),
+      }, 30000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail || res.statusText || "upload failed";
+        toast("Upload failed: " + detail);
+        log("Project upload failed: HTTP " + res.status + " " + detail);
+        return;
+      }
+      if (data.upload_key) {
+        state.uploadKey = data.upload_key;
+        localStorage.setItem(STORE.uploadKey, state.uploadKey);
+      }
+      const names = Array.isArray(data.uploaded) ? data.uploaded : payload.files.map((f) => f.name);
+      state.uploadNames = Array.from(new Set((state.uploadNames || []).concat(names)));
+      try { localStorage.setItem(STORE.uploadNames, JSON.stringify(state.uploadNames)); } catch (_) {}
+      renderProjectUploads();
+      toast("Uploaded " + names.length + " file(s) for project tasks.");
+      log("Project uploads: " + names.join(", "));
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Upload failed: " + msg);
+      log("Project upload failed: " + msg);
+    }
+  }
+
   function renderAll() {
+    renderProjectUploads();
     renderActiveRun();
     renderCheckpoint();
     renderBriefs();
@@ -1179,9 +1250,26 @@
   els.sendProject.onclick = () => {
     const input = els.projectInput;
     if (!input.value.trim()) return;
-    enqueue("project", input.value);
+    enqueue("project", input.value, { upload_key: state.uploadKey });
     input.value = "";
   };
+  if (els.projectUpload) {
+    els.projectUpload.addEventListener("change", async () => {
+      const chosen = els.projectUpload.files;
+      await uploadProjectFiles(chosen);
+      els.projectUpload.value = "";
+    });
+  }
+  if (els.clearProjectUploads) {
+    els.clearProjectUploads.onclick = () => {
+      state.uploadKey = "";
+      state.uploadNames = [];
+      localStorage.removeItem(STORE.uploadKey);
+      localStorage.removeItem(STORE.uploadNames);
+      renderProjectUploads();
+      toast("Project uploads cleared for the next task.");
+    };
+  }
   els.projectInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) els.sendProject.click();
   });

@@ -123,7 +123,16 @@ class CommandRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
     plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    upload_key: str = Field(default="", max_length=50)
     target_repo: str = Field(default="", max_length=120)
+
+    @field_validator("upload_key")
+    @classmethod
+    def _upload_key(cls, value: str) -> str:
+        key = (value or "").strip()
+        if key and not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{4,49}$", key):
+            raise ValueError("upload_key has an invalid format")
+        return key
 
     @field_validator("target_repo")
     @classmethod
@@ -208,6 +217,19 @@ class PlanUploadRequest(BaseModel):
         if not THREAD_ID_RE.match(plan_id):
             raise ValueError("plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
         return plan_id
+
+
+class ProjectUploadRequest(BaseModel):
+    upload_key: str = Field(default="", max_length=50)
+    files: list[PlanUploadFile] = Field(min_length=1, max_length=PLAN_UPLOAD_MAX_FILES)
+
+    @field_validator("upload_key")
+    @classmethod
+    def _upload_key(cls, value: str) -> str:
+        key = (value or "").strip()
+        if key and not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{4,49}$", key):
+            raise ValueError("upload_key has an invalid format")
+        return key
 
 
 class ReplyPayload(BaseModel):
@@ -296,6 +318,7 @@ def normalize_command(raw: dict) -> dict:
         "task_id": task_id,
         "client_msg_id": req.client_msg_id,
         "plan_id": plan_id,
+        "upload_key": req.upload_key if req.mode == "project" else "",
         "target_repo": req.target_repo,
     }
 
@@ -388,6 +411,36 @@ async def _ensure_plans_branch() -> None:
         raise
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"plans branch create failed: {type(exc).__name__}") from None
+
+
+@app.post("/project/upload")
+async def project_upload(
+    payload: ProjectUploadRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Save files uploaded in the Projects tab to uploads/<key>/ on factory-plans."""
+    verify_auth(authorization)
+    key = payload.upload_key or ("up-" + uuid.uuid4().hex[:16])
+    await _ensure_plans_branch()
+    saved: list[str] = []
+    for item in payload.files:
+        name = _safe_upload_name(item.name)
+        path = f"uploads/{key}/{name}"
+        existing = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
+        )
+        body = {
+            "message": f"project upload {key}: {name}",
+            "content": base64.b64encode(item.content.encode("utf-8")).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        }
+        if isinstance(existing, dict) and existing.get("sha"):
+            body["sha"] = existing["sha"]
+        await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+        saved.append(name)
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+    return {"upload_key": key, "uploaded": saved, "at": _now_iso()}
 
 
 @app.post("/plan/upload")
@@ -521,6 +574,8 @@ async def send_command(
         client_payload["plan_id"] = item["plan_id"]
     if item.get("target_repo"):
         client_payload["target_repo"] = item["target_repo"]
+    if item.get("upload_key"):
+        client_payload["upload_key"] = item["upload_key"]
 
     url = f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches"
     body = {"event_type": event_type, "client_payload": client_payload}

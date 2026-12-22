@@ -29,6 +29,11 @@ class PlanCheckpointFieldsTest(unittest.TestCase):
         cp.plan_rev = 3
         validate_checkpoint(cp.to_dict())
 
+    def test_uploads_key_validates(self) -> None:
+        cp = Checkpoint(task_id="t-up-1", command="TASK: add feature")
+        cp.uploads_key = "up-abc123"
+        validate_checkpoint(cp.to_dict())
+
     def test_negative_plan_rev_rejected(self) -> None:
         cp = Checkpoint(task_id="t-plan-2", command="TASK: x")
         data = cp.to_dict()
