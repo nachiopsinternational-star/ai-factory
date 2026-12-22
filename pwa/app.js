@@ -505,7 +505,50 @@
     if (item.phase) meta.push("phase " + item.phase);
     if (item.error) meta.push(item.error);
     if (meta.length) node.appendChild(el("div", "small muted", short(meta.join(" · "), 180)));
+    if (item.state === "needs-approval" && item.mode === "project" && item.task_id) {
+      const btn = el("button", "secondary small", "Approve task");
+      btn.type = "button";
+      btn.style.marginTop = "6px";
+      btn.onclick = () => approveTask(item);
+      node.appendChild(btn);
+    }
     return node;
+  }
+
+  async function approveTask(item) {
+    if (!item || !item.task_id) return;
+    const secret = getSecret();
+    if (!secret) {
+      toast("Save the relay secret first.");
+      return;
+    }
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+        body: JSON.stringify({ task_id: item.task_id }),
+      }, 30000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail;
+        const msg = Array.isArray(detail) ? detail.map((d) => d.msg || d).join("; ") : (detail || res.statusText || "approve failed");
+        toast("Approve failed: " + msg);
+        log("Approve failed: " + msg);
+        return;
+      }
+      item.state = "running";
+      item.error = "";
+      saveQueue();
+      renderAll();
+      toast("Task approved. Worker will continue.");
+      log("Approved task " + item.task_id);
+      refreshStatus();
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Approve failed: " + msg);
+      log("Approve failed: " + msg);
+    }
   }
 
   function renderQueue() {

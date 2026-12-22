@@ -246,6 +246,18 @@ class ProjectUploadRequest(BaseModel):
         return key
 
 
+class ApproveRequest(BaseModel):
+    task_id: str = Field(min_length=3, max_length=60)
+
+    @field_validator("task_id")
+    @classmethod
+    def _task_id(cls, value: str) -> str:
+        tid = (value or "").strip()
+        if not TASK_ID_RE.match(tid):
+            raise ValueError("task_id is not valid")
+        return tid
+
+
 class ReplyPayload(BaseModel):
     thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
@@ -539,6 +551,85 @@ async def _github_get(path: str, allow_404: bool = False, client: httpx.AsyncCli
     if r.status_code not in (200, 201, 204):
         raise HTTPException(status_code=502, detail=f"GitHub read failed: {r.status_code}")
     return r.json() if r.content else None
+
+
+@app.post("/approve")
+async def approve_task(
+    payload: ApproveRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Approve a blocked project task and resume its worker chain."""
+    verify_auth(authorization)
+    task_id = payload.task_id
+    branch = f"wip/chain/{task_id}"
+    path = f"checkpoints/{task_id}.json"
+    async with httpx.AsyncClient(timeout=20) as client:
+        ref_resp = await client.get(
+            f"{GITHUB_API}/repos/{GITHUB_REPO}/git/ref/heads/{branch}",
+            headers=_github_headers(),
+        )
+        if ref_resp.status_code == 404:
+            raise HTTPException(status_code=404, detail="task checkpoint not found")
+        if ref_resp.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"GitHub read failed: {ref_resp.status_code}")
+        content_resp = await client.get(
+            f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/{path}?ref={branch}",
+            headers=_github_headers(),
+        )
+        if content_resp.status_code == 404:
+            raise HTTPException(status_code=404, detail="checkpoint not found")
+        if content_resp.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"GitHub read failed: {content_resp.status_code}")
+        data = content_resp.json()
+        try:
+            cp = json.loads(base64.b64decode(data["content"]).decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail="checkpoint unreadable") from None
+        if not isinstance(cp, dict):
+            raise HTTPException(status_code=502, detail="checkpoint unreadable")
+        if cp.get("status") != "blocked":
+            # Allow re-approve only when blocked; otherwise just report.
+            return {"approved": False, "status": cp.get("status"), "at": _now_iso()}
+        cp["status"] = "handed_off"
+        cp.setdefault("notes", []).append(f"[approve] human approved at {_now_iso()}")
+        encoded = base64.b64encode(json.dumps(cp, indent=2).encode("utf-8")).decode("ascii")
+        put_body = {
+            "message": f"approve {task_id}",
+            "content": encoded,
+            "branch": branch,
+            "sha": data.get("sha"),
+        }
+        put_resp = await client.put(
+            f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/{path}",
+            headers=_github_headers(),
+            json=put_body,
+        )
+        if put_resp.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"GitHub write failed: {put_resp.status_code}")
+        put_data = put_resp.json() if put_resp.content else {}
+        commit_sha = ((put_data.get("commit") or {}).get("sha") or "")
+        payload = {
+            "task_id": cp.get("task_id", task_id),
+            "chain_id": cp.get("chain_id", ""),
+            "seq": cp.get("chain_seq", 0),
+            "phase": cp.get("phase", ""),
+            "reason": "human_approval",
+            "detail": "approved via PWA",
+            "checkpoint_ref": {"branch": branch, "path": path, "artifact": "checkpoint", "commit": commit_sha},
+            "litellm_session_id": cp.get("litellm_session_id", ""),
+            "target_repo": cp.get("target_repo", ""),
+            "dispatched_at": _now_iso(),
+        }
+        dispatch_resp = await client.post(
+            f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches",
+            headers=_github_headers(),
+            json={"event_type": "pipeline_continue", "client_payload": payload},
+        )
+        if dispatch_resp.status_code not in (200, 201, 204):
+            raise HTTPException(status_code=502, detail=f"dispatch failed: {dispatch_resp.status_code}")
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+    return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
 @app.get("/health")
