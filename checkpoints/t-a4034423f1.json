@@ -14,10 +14,10 @@
     "[subagent:backend] Generate Alembic migration to create the short_courses table and related constraints.",
     "[subagent:backend] Implement FastAPI routers: GET /shorts (published), GET /shorts/{id}, POST /shorts, PATCH /shorts/{id}, DELETE /shorts/{id}. Ensure answer keys are never returned.",
     "[subagent:backend] Add server\u2011side checkpoint validation endpoint that receives learner answer and returns pass/fail without exposing the answer key.",
-    "[subagent:frontend] Create ShortsList component that fetches published short courses and displays them in the existing feed."
+    "[subagent:frontend] Create ShortsList component that fetches published short courses and displays them in the existing feed.",
+    "[subagent:frontend] Develop ShortsPlayer component to play ordered narration beats with captions, track watch progress via local storage/API, and submit checkpoint answers."
   ],
   "remaining_steps": [
-    "[subagent:frontend] Develop ShortsPlayer component to play ordered narration beats with captions, track watch progress via local storage/API, and submit checkpoint answers.",
     "[subagent:frontend] Extend the admin studio with ShortCourseEditor allowing beat editing, checkpoint question/answer entry, status changes, and publish/unpublish actions.",
     "[subagent:tests] Write backend tests for model validation, migration, and each API endpoint, including checkpoint answer verification.",
     "[subagent:tests] Create frontend tests that verify ShortsList rendering, ShortsPlayer beat sequencing, progress saving, and checkpoint grading.",
@@ -36,7 +36,7 @@
       "name": "frontend",
       "task": "Build learner and admin UI for short courses",
       "total": 3,
-      "done": 1,
+      "done": 2,
       "status": "working"
     },
     {
@@ -52,7 +52,7 @@
     "ran": true,
     "passed": true,
     "exit_code": 0,
-    "output_tail": "t2c/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
+    "output_tail": "m98/init.json\"}\nPASS  handoff: init creates a checkpoint\nPASS  litellm: explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 3/4 set\n\n49/49 checks passed."
   },
   "litellm_session_id": "sid-ee3b3596e1a040bb829da8bf9c33744b",
   "last_failure": null,
@@ -65,7 +65,8 @@
     "[[subagent:backend] Generate Alembic migration to create the short_courses table and related constraints.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nls -la && echo \"=== STRUCTURE ===\" && find . -type f -name \"*.py\" | grep -v node_modules | grep -v .git | grep -v __pycache__ | head -50\n</parameter>\n<parameter=description>\nList repo structure and Python files\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:backend] Implement FastAPI routers: GET /shorts (published), GET /shorts/{id}, POST /shorts, PATCH /shorts/{id}, DELETE /shorts/{id}. Ensure answer keys are never returned.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind . -type f -name \"*.py\" | grep -v node_modules | grep -v .git | grep -v __pycache__ | head -60\n</parameter>\n<parameter=description>\nList Python files in repo\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:backend] Add server\u2011side checkpoint validation endpoint that receives learner answer and returns pass/fail without exposing the answer key.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind . -type f -name \"*.py\" | grep -v node_modules | grep -v .git | grep -v __pycache__ | sort\n</parameter>\n<parameter=description>\nList all Python files in the repo\n</parameter>\n</function>\n</tool_call>",
-    "[[subagent:frontend] Create ShortsList component that fetches published short courses and displays them in the existing feed.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind . -type f \\( -name \"*.astro\" -o -name \"*.tsx\" -o -name \"*.ts\" -o -name \"*.jsx\" -o -name \"*.js\" \\) | grep -v node_modules | grep -v .git | grep -v dist | sort\n</parameter>\n<parameter=description>\nList frontend files in the repo\n</parameter>\n</function>\n</tool_call>"
+    "[[subagent:frontend] Create ShortsList component that fetches published short courses and displays them in the existing feed.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind . -type f \\( -name \"*.astro\" -o -name \"*.tsx\" -o -name \"*.ts\" -o -name \"*.jsx\" -o -name \"*.js\" \\) | grep -v node_modules | grep -v .git | grep -v dist | sort\n</parameter>\n<parameter=description>\nList frontend files in the repo\n</parameter>\n</function>\n</tool_call>",
+    "[[subagent:frontend] Develop ShortsPlayer component to play ordered narration beats with captions, track watch progress via local storage/API, and submit checkpoint answers.]\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind . -type f \\( -name \"*.astro\" -o -name \"*.tsx\" -o -name \"*.ts\" -o -name \"*.jsx\" -o -name \"*.js\" \\) | grep -v node_modules | grep -v .git | grep -v dist | sort\n</parameter>\n<parameter=description>\nList frontend files in the repo\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -121,8 +122,15 @@
       "model_id": "worker-groq-1",
       "chars": 317,
       "agent": "frontend"
+    },
+    {
+      "step": "[subagent:frontend] Develop ShortsPlayer component to play ordered narration beats with captions, track watch progress via local storage/API, and submit checkpoint answers.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 317,
+      "agent": "frontend"
     }
   ],
   "created_at": "2026-12-22T10:57:10+00:00",
-  "updated_at": "2026-12-22T11:02:13+00:00"
+  "updated_at": "2026-12-22T11:03:26+00:00"
 }
