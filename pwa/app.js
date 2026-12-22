@@ -677,13 +677,13 @@
     }
     const payload = { plan_id: state.planId, files: [] };
     for (const f of files) {
-      if (f.size > 120000) {
-        toast("File too large (max 120 KB): " + f.name);
+      if (f.size > 1000000) {
+        toast("File too large (max 1 MB): " + f.name);
         continue;
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: f.name, content: text.slice(0, 120000) });
+        payload.files.push({ name: f.name, content: text.slice(0, 1000000) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -694,7 +694,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
         body: JSON.stringify(payload),
-      }, 30000);
+      }, 60000);
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (!res.ok) {
@@ -1154,13 +1154,13 @@
     }
     const payload = { upload_key: state.uploadKey || "", files: [] };
     for (const f of files) {
-      if (f.size > 120000) {
-        toast("File too large (max 120 KB): " + f.name);
+      if (f.size > 1000000) {
+        toast("File too large (max 1 MB): " + f.name);
         continue;
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: f.name, content: text.slice(0, 120000) });
+        payload.files.push({ name: f.name, content: text.slice(0, 1000000) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -1171,7 +1171,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
         body: JSON.stringify(payload),
-      }, 30000);
+      }, 60000);
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (!res.ok) {

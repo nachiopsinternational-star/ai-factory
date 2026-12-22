@@ -331,7 +331,7 @@ def _fetch_uploads(repo: str, key: str) -> str:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as resp:
             items = json.load(resp)
-        for item in (items if isinstance(items, list) else [])[:4]:
+        for item in (items if isinstance(items, list) else [])[:8]:
             if not isinstance(item, dict):
                 continue
             name = str(item.get("name") or "")
@@ -339,11 +339,11 @@ def _fetch_uploads(repo: str, key: str) -> str:
             if not name or not dl:
                 continue
             with urllib.request.urlopen(urllib.request.Request(dl, headers={"Authorization": f"Bearer {tok}", "User-Agent": "ai-factory-pipeline"}), timeout=20) as r2:
-                body = r2.read().decode("utf-8", "replace")[:1500]
+                body = r2.read().decode("utf-8", "replace")[:4000]
             parts.append(f"--- uploaded file: {name} ---\n{body}")
     except Exception:  # noqa: BLE001 - uploads are optional reference
         return ""
-    return "\n\n".join(parts)[:6000]
+    return "\n\n".join(parts)[:16000]
 
 
 def _refresh_plan(cp: Checkpoint) -> bool:

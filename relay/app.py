@@ -198,7 +198,7 @@ class PushPayload(BaseModel):
 
 PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
 PLAN_UPLOAD_MAX_FILES = 5
-PLAN_UPLOAD_MAX_CHARS = 120000
+PLAN_UPLOAD_MAX_CHARS = 1000000
 
 
 class PlanUploadFile(BaseModel):

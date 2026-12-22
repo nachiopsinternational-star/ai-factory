@@ -31,8 +31,8 @@ from orchestrator import chat
 
 PLAN_START = "<!-- PLAN:START -->"
 WIP_PREFIX = "wip/chain/"
-MAX_UPLOAD_FILES = 4
-MAX_UPLOAD_CHARS = 1500
+MAX_UPLOAD_FILES = 8
+MAX_UPLOAD_CHARS = 4000
 PLAN_END = "<!-- PLAN:END -->"
 PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
 # Plans live on their own branch so the workflow token never writes to main

@@ -169,7 +169,7 @@ uploaded reference text. The project worker now commits its code changes directl
 (main).
 
 Plans accept file uploads from the PWA (`POST /plan/upload` on the relay):
-text files (max 5 files, 120 KB each) are saved on `factory-plans` at
+text files (max 5 files, 1 MB each) are saved on `factory-plans` at
 `plans/<plan_id>/uploads/<name>` and listed in `plans/index.json`. Uploaded
 excerpts are added to every plan-chat prompt and appended to an exported
 task's command by the prepare job.
