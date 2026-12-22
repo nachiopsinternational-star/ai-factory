@@ -1,7 +1,7 @@
 # Plan plan-0fc336dcf5
 
-- Revision: 1
-- Updated: 2026-12-22T15:46:31+00:00
+- Revision: 2
+- Updated: 2026-12-22T16:25:18+00:00
 - Goal: Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and merging core courses.
 
 ## Plan
@@ -12,7 +12,7 @@ Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and m
 
 ## Features / Changes
 - Integrate Text-to-Speech (TTS) for lesson audio playback.
-- Implement the AI EdTech tutor feature based on your idea.
+- Implement the AI EdTech tutor feature based on your uploaded idea.
 - Merge your primary courses into the main KuzApp course catalog.
 
 ## Subagents (optional)
@@ -22,6 +22,7 @@ Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and m
 
 ## Notes
 - Ensure smooth user experience across web and mobile views.
+- Incorporate specific requirements from the uploaded reference document.
 <!-- PLAN:END -->
 
 ## Conversation
@@ -33,3 +34,9 @@ MAKE MY EDTECH APP KUZAPP BETTR ANDD BUILD THISS TTS AND EDTECH TUTOR THAT I HAV
 Let us upgrade KuzApp! We will integrate your Text-to-Speech and AI EdTech tutor features, and merge your primary courses so they are front and center in the app. 
 
 Since I cannot see any attached files directly, could you briefly describe what the AI tutor should do when interacting with students?
+
+### User
+?
+
+### Architect
+Could you briefly summarize the main points from your uploaded document about the AI tutor so we can add them to the plan?
