@@ -87,6 +87,8 @@ def apply_edits(root: Path | str, data: object) -> dict:
         if not rel:
             errors.append(f"unsafe path: {str(item.get('path'))[:80]}")
             continue
+        if base.name == "target" and rel.startswith("target/"):
+            rel = rel[len("target/"):]
         dest = (base / rel).resolve()
         if base not in dest.parents:
             errors.append(f"{rel}: escapes repo root")

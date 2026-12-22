@@ -75,6 +75,13 @@ class WorkspaceEditsTest(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertFalse((self.root / "a.ts").exists())
 
+    def test_target_prefix_is_stripped_inside_target_root(self) -> None:
+        target = self.root / "target"
+        target.mkdir()
+        res = workspace.apply_edits(target, {"files": [{"path": "target/src/x.ts", "content": "x"}]})
+        self.assertTrue(res["ok"])
+        self.assertTrue((target / "src/x.ts").exists())
+
     def test_rejects_too_many_files(self) -> None:
         files = [{"path": f"f{i}.txt", "content": "x"} for i in range(workspace.MAX_FILES + 1)]
         res = workspace.apply_edits(self.root, {"files": files})

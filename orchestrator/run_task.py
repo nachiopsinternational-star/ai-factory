@@ -411,6 +411,17 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         res = call_role(cp, guard, "worker", system, prompt)
         content = (res.get("content") or "").strip()
         data = extract_json(content)
+        edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
+        if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
+            retry_prompt = (
+                prompt
+                + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
+                "You cannot read files yourself; use the repo context above. "
+                "Reply with ONLY the JSON edit object now."
+            )
+            res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
+            content = (res.get("content") or "").strip()
+            data = extract_json(content)
         edit_info: dict = {}
         commit_info: dict = {}
         pr_info: dict = {}
