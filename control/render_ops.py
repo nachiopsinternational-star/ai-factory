@@ -127,7 +127,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.clear_cache:
                 body["clearCache"] = "clear"
             res = call("POST", f"/services/{args.service_id}/deploys", body)
-            print(json.dumps({"deploy_id": res.get("id"), "status": res.get("status")}))
+            res = res if isinstance(res, dict) else {}
+            print(json.dumps({"deploy_id": res.get("id"), "status": res.get("status") or "requested"}))
     elif args.cmd == "set-env":
         value = os.environ.get(args.from_env)
         if not value:
