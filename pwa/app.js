@@ -683,13 +683,13 @@
     }
     const payload = { plan_id: toWellFormedString(state.planId), files: [] };
     for (const f of files) {
-      if (f.size > 1000000) {
-        toast("File too large (max 1 MB): " + f.name);
+      if (f.size > 10000000) {
+        toast("File too large (max 10 MB): " + f.name);
         continue;
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 1000000)) });
+        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 10000000)) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -700,7 +700,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
         body: toWellFormedString(JSON.stringify(payload)),
-      }, 60000);
+      }, 300000);
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (!res.ok) {
@@ -1160,13 +1160,13 @@
     }
     const payload = { upload_key: toWellFormedString(state.uploadKey || ""), files: [] };
     for (const f of files) {
-      if (f.size > 1000000) {
-        toast("File too large (max 1 MB): " + f.name);
+      if (f.size > 10000000) {
+        toast("File too large (max 10 MB): " + f.name);
         continue;
       }
       try {
         const text = await f.text();
-        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 1000000)) });
+        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 10000000)) });
       } catch (_) {
         toast("Could not read file: " + f.name);
       }
@@ -1177,7 +1177,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
         body: toWellFormedString(JSON.stringify(payload)),
-      }, 60000);
+      }, 300000);
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (!res.ok) {

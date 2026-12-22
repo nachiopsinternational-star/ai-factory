@@ -212,7 +212,7 @@ class PushPayload(BaseModel):
 
 PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
 PLAN_UPLOAD_MAX_FILES = 5
-PLAN_UPLOAD_MAX_CHARS = 1000000
+PLAN_UPLOAD_MAX_CHARS = 10000000
 
 
 class PlanUploadFile(BaseModel):
@@ -395,7 +395,7 @@ def _safe_upload_name(name: str) -> str:
 
 async def _github_put(path: str, body: dict, allow_404_body: bool = False):
     url = f"{GITHUB_API}{path}"
-    async with httpx.AsyncClient(timeout=20) as client:
+    async with httpx.AsyncClient(timeout=120) as client:
         r = await client.put(url, headers=_github_headers(), json=body)
     if r.status_code in (200, 201):
         return r.json() if r.content else None
