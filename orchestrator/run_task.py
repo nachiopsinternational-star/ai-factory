@@ -58,15 +58,19 @@ Reply with ONE JSON object and nothing else:
 If no subagents are needed, use "subagents": []."""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
-Do only the current step. Follow the rolling summary for context.
+Do only the current step. Follow the rolling summary and the repo file list in the prompt.
 The worker runtime applies your edits to the checked-out repository, commits them on a branch, and opens a pull request.
-Reply with ONE JSON object and nothing else:
-{"summary": "1-2 sentences about what this step did", "files": [{"path": "relative/path/from/repo/root", "content": "full file text"}], "deletes": ["relative/path"]}
+Reply with ONE JSON object and nothing else. No prose before or after it.
+{"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
+Each entry in "files" is ONE of:
+- {"path": "rel/path", "content": "full file text"} to create or replace a whole file
+- {"path": "rel/path", "find": "exact existing text", "replace": "new text"} to patch an existing file (prefer this for small changes; "find" must match the current file text exactly)
+- {"path": "rel/path", "append": "text for the end of the file"}
+- {"path": "rel/path", "delete": true}
 Rules:
-- "files" entries replace or create the whole file. Keep each file small and focused.
-- Use "files": [] for steps that only run a check or report.
 - Paths are relative to the repo root. Never use absolute paths, .., .git, or .env files.
-- Write complete, small, readable code. Use only standard libraries unless the repo already uses a package.
+- Only touch files related to the current step. Use existing language, style, and imports.
+- If no file change is needed, reply {"summary": "...", "files": [], "deletes": []}.
 - Never print or request secrets, tokens, API keys, or private keys.
 - Never push to main. Do not edit workflow secrets or deploy files."""
 
@@ -333,6 +337,35 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     notify.notify("Plan ready", body, url="./#projects", kind="pipeline")
 
 
+def repo_context(root: Path, step_text: str) -> str:
+    """Compact repo file list plus snippets of files named in the step."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "ls-files"], capture_output=True, text=True, timeout=30
+        )
+        files = [f for f in proc.stdout.splitlines() if f.strip()][:400]
+    except (OSError, subprocess.TimeoutExpired):
+        files = []
+    if not files:
+        return "Repo file list: (not available)"
+    parts = ["Repo file list:", "\n".join(files)]
+    picked: list[tuple[str, str]] = []
+    allowed_ext = (".py", ".ts", ".tsx", ".js", ".jsx", ".astro", ".md", ".json", ".sql", ".css", ".html")
+    for rel in files:
+        p = Path(rel)
+        if p.name and p.suffix.lower() in allowed_ext and p.name in step_text:
+            try:
+                text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            picked.append((rel, text[:2500]))
+    if picked:
+        parts.append("\nRelevant file contents:")
+        for rel, text in picked[:5]:
+            parts.append(f"--- {rel} ---\n{text}")
+    return "\n".join(parts)[:9000]
+
+
 def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, test_cmd: str) -> None:
     root = workspace.workspace_root()
     if str(root) == "target" and not (root / ".git").exists():
@@ -372,6 +405,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             f"Recent step notes:\n{recent}\n\n"
             f"{agent_block}"
             f"Current step:\n{step_text}\n\n"
+            f"{repo_context(root, step_text)}\n\n"
             "Do this step now. Reply with the JSON edit object only."
         )
         res = call_role(cp, guard, "worker", system, prompt)

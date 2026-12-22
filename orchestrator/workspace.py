@@ -67,8 +67,8 @@ def apply_edits(root: Path | str, data: object) -> dict:
     """Apply {"files": [{"path", "content"}], "deletes": ["path"]} under root."""
     if not isinstance(data, dict):
         return {"ok": False, "changed": [], "errors": ["edits must be a JSON object"]}
-    if "path" in data and "content" in data and not data.get("files"):
-        data = {"files": [{"path": data.get("path"), "content": data.get("content")}], "deletes": data.get("deletes")}
+    if not data.get("files") and not data.get("edits") and any(k in data for k in ("path", "content", "find", "replace", "append")):
+        data = {"files": [{k: data[k] for k in ("path", "content", "find", "replace", "append", "delete") if k in data}], "deletes": data.get("deletes")}
     files = data.get("files") or data.get("edits") or []
     deletes = data.get("deletes") or []
     if not isinstance(files, list) or not isinstance(deletes, list):
@@ -84,25 +84,53 @@ def apply_edits(root: Path | str, data: object) -> dict:
             errors.append("file entry is not an object")
             continue
         rel = _safe_rel(item.get("path"))
-        content = item.get("content")
         if not rel:
             errors.append(f"unsafe path: {str(item.get('path'))[:80]}")
-            continue
-        if not isinstance(content, str):
-            errors.append(f"{rel}: content must be a string")
-            continue
-        if len(content) > MAX_FILE_CHARS:
-            errors.append(f"{rel}: content too large")
             continue
         dest = (base / rel).resolve()
         if base not in dest.parents:
             errors.append(f"{rel}: escapes repo root")
             continue
+        content = item.get("content")
+        find = item.get("find")
+        replace = item.get("replace")
+        append = item.get("append")
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(content, encoding="utf-8")
-            if rel not in changed:
-                changed.append(rel)
+            if item.get("delete") is True:
+                if dest.is_file():
+                    dest.unlink()
+                    if rel not in changed:
+                        changed.append(rel)
+            elif isinstance(content, str):
+                if len(content) > MAX_FILE_CHARS:
+                    errors.append(f"{rel}: content too large")
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content, encoding="utf-8")
+                if rel not in changed:
+                    changed.append(rel)
+            elif isinstance(find, str) and isinstance(replace, str):
+                if not dest.is_file():
+                    errors.append(f"{rel}: file does not exist for find/replace")
+                    continue
+                current = dest.read_text(encoding="utf-8", errors="replace")
+                if find not in current:
+                    errors.append(f"{rel}: find text not found in current file")
+                    continue
+                dest.write_text(current.replace(find, replace, 1), encoding="utf-8")
+                if rel not in changed:
+                    changed.append(rel)
+            elif isinstance(append, str):
+                if len(append) > MAX_FILE_CHARS:
+                    errors.append(f"{rel}: append text too large")
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with open(dest, "a", encoding="utf-8") as fh:
+                    fh.write(append)
+                if rel not in changed:
+                    changed.append(rel)
+            else:
+                errors.append(f"{rel}: give content, find+replace, append, or delete")
         except OSError as exc:
             errors.append(f"{rel}: {exc}")
 

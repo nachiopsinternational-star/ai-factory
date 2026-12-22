@@ -58,6 +58,23 @@ class WorkspaceEditsTest(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertTrue((self.root / "two.txt").exists())
 
+    def test_find_replace_append_and_delete_flag(self) -> None:
+        (self.root / "a.ts").write_text("const a = 1;\n", encoding="utf-8")
+        res = workspace.apply_edits(
+            self.root,
+            {"files": [{"path": "a.ts", "find": "const a = 1;", "replace": "const a = 2;"}]},
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual((self.root / "a.ts").read_text(encoding="utf-8"), "const a = 2;\n")
+        res = workspace.apply_edits(self.root, {"files": [{"path": "a.ts", "append": "// end\n"}]})
+        self.assertTrue(res["ok"])
+        self.assertTrue((self.root / "a.ts").read_text(encoding="utf-8").endswith("// end\n"))
+        res = workspace.apply_edits(self.root, {"files": [{"path": "a.ts", "find": "missing", "replace": "x"}]})
+        self.assertFalse(res["ok"])
+        res = workspace.apply_edits(self.root, {"files": [{"path": "a.ts", "delete": True}]})
+        self.assertTrue(res["ok"])
+        self.assertFalse((self.root / "a.ts").exists())
+
     def test_rejects_too_many_files(self) -> None:
         files = [{"path": f"f{i}.txt", "content": "x"} for i in range(workspace.MAX_FILES + 1)]
         res = workspace.apply_edits(self.root, {"files": files})
