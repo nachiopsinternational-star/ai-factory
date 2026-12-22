@@ -11,7 +11,7 @@
   "target_branch": "agent/t-8acc16bb5d",
   "pr_url": "",
   "phase": "review",
-  "status": "paused",
+  "status": "handed_off",
   "completed_steps": [
     "Add a migration verification script (scripts/verify-migrations.ts) that runs all DB migrations on a fresh SQLite DB and on the current DB, logging any errors.",
     "Add a startup sanity script (scripts/check-startup.ts) that launches the server, hits the /shorts endpoint, and confirms seeded mini\u2011courses are returned without errors.",
