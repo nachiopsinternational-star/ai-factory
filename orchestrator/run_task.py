@@ -84,18 +84,42 @@ class TaskBlocked(Exception):
 
 def extract_json(text: str) -> dict | None:
     text = (text or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.startswith("json"):
-            text = text[4:]
+    if not text:
+        return None
+    candidates = [text]
+    if "```" in text:
+        for block in re.findall(r"```(?:json)?\s*(.*?)```", text, flags=re.S | re.I):
+            candidates.append(block.strip())
     start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end <= start:
-        return None
-    try:
-        data = json.loads(text[start : end + 1])
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError:
+            data = None
+        if isinstance(data, dict):
+            return data
+    # Last resort: find any balanced {...} object inside the text.
+    depth = 0
+    begin = -1
+    for i, ch in enumerate(text):
+        if ch == "{":
+            if depth == 0:
+                begin = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0 and begin != -1:
+                try:
+                    data = json.loads(text[begin : i + 1])
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(data, dict):
+                    return data
+    return None
 
 
 def handoff_reason(exc: Exception) -> str | None:
@@ -274,7 +298,22 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     res = call_role(cp, guard, "architect", ARCHITECT_SYSTEM, prompt)
     data = extract_json(res.get("content", ""))
     if not data or not isinstance(data.get("steps"), list) or not data["steps"]:
-        raise TaskBlocked("architect returned no usable plan JSON")
+        # One strict retry, then a safe fallback plan so file work can start.
+        retry = prompt + "\n\nYour last reply was not valid plan JSON. Reply with ONLY the JSON object now."
+        res = call_role(cp, guard, "architect", ARCHITECT_SYSTEM, retry, temperature=0.0)
+        data = extract_json(res.get("content", ""))
+    if not data or not isinstance(data.get("steps"), list) or not data["steps"]:
+        data = {
+            "summary": (cp.command[:600] or "Project task").strip()
+            + " — inspect the repo, make the next small file changes, then check tests.",
+            "steps": [
+                "Inspect the repository files and list the most important missing piece for the task.",
+                "Implement that missing piece as small file changes in the repo.",
+                "Run the tests or a syntax check for the changed files and fix failures.",
+                "Update the docs or README for the change if needed.",
+            ],
+            "subagents": [],
+        }
     steps = [str(s).strip() for s in data["steps"] if str(s).strip()][:MAX_STEPS]
     if not steps:
         raise TaskBlocked("architect plan had no steps")
@@ -341,7 +380,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         edit_info: dict = {}
         commit_info: dict = {}
         pr_info: dict = {}
-        if isinstance(data, dict) and any(k in data for k in ("files", "deletes", "summary")):
+        if isinstance(data, dict) and (
+            any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content"))
+        ):
             edit_info = workspace.apply_edits(root, data)
             if edit_info.get("changed"):
                 commit_info = workspace.commit_and_push(

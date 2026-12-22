@@ -7,6 +7,7 @@ from pathlib import Path
 
 from orchestrator import workspace
 from orchestrator.checkpoint import Checkpoint, validate_checkpoint
+from orchestrator.run_task import extract_json
 
 
 class WorkspaceEditsTest(unittest.TestCase):
@@ -50,10 +51,25 @@ class WorkspaceEditsTest(unittest.TestCase):
         self.assertGreaterEqual(len(res["errors"]), 4)
         self.assertFalse((self.root.parent / "escape.txt").exists())
 
+    def test_single_file_and_edits_alias(self) -> None:
+        res = workspace.apply_edits(self.root, {"path": "one.txt", "content": "1"})
+        self.assertTrue(res["ok"])
+        res = workspace.apply_edits(self.root, {"edits": [{"path": "two.txt", "content": "2"}]})
+        self.assertTrue(res["ok"])
+        self.assertTrue((self.root / "two.txt").exists())
+
     def test_rejects_too_many_files(self) -> None:
         files = [{"path": f"f{i}.txt", "content": "x"} for i in range(workspace.MAX_FILES + 1)]
         res = workspace.apply_edits(self.root, {"files": files})
         self.assertFalse(res["ok"])
+
+
+class ExtractJsonTest(unittest.TestCase):
+    def test_plain_and_fenced_and_prose(self) -> None:
+        self.assertEqual(extract_json('{"steps": ["a"]}'), {"steps": ["a"]})
+        self.assertEqual(extract_json('Here:\n```json\n{"files": []}\n```\nDone'), {"files": []})
+        self.assertEqual(extract_json('Plan: {"summary": "s", "steps": ["a"]} end'), {"summary": "s", "steps": ["a"]})
+        self.assertIsNone(extract_json("no json here"))
 
 
 class CheckpointLoopFieldsTest(unittest.TestCase):

@@ -67,7 +67,9 @@ def apply_edits(root: Path | str, data: object) -> dict:
     """Apply {"files": [{"path", "content"}], "deletes": ["path"]} under root."""
     if not isinstance(data, dict):
         return {"ok": False, "changed": [], "errors": ["edits must be a JSON object"]}
-    files = data.get("files") or []
+    if "path" in data and "content" in data and not data.get("files"):
+        data = {"files": [{"path": data.get("path"), "content": data.get("content")}], "deletes": data.get("deletes")}
+    files = data.get("files") or data.get("edits") or []
     deletes = data.get("deletes") or []
     if not isinstance(files, list) or not isinstance(deletes, list):
         return {"ok": False, "changed": [], "errors": ["files and deletes must be lists"]}
