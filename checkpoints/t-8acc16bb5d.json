@@ -28,10 +28,10 @@
     "Implement the ShortCourse model extensions (author, tags, passThreshold, maxScore) and update related DTOs/validation.",
     "Create the migration file src/migrations/2024-12-22-add-shortcourse-fields.sql with appropriate column definitions and defaults.",
     "Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them.",
-    "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score."
+    "Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.",
+    "Enhance UI components:"
   ],
   "remaining_steps": [
-    "Enhance UI components:",
     "- src/components/FeedCard.tsx: add thumbnail from first beat image and offline\u2011indicator badge.",
     "- src/components/ShortsPlayer.tsx: display beat timestamps, pass/fail icons per checkpoint, and an offline\u2011play toggle.",
     "Write new tests:",
@@ -84,7 +84,8 @@
     "[Implement the ShortCourse model extensions (author, tags, passThreshold, maxScore) and update related DTOs/validation.]\nExtended ShortCourse model with author, tags, passThreshold, and maxScore fields, updated DTOs and validation logic, and added a migration file for the new database columns.\nChanged files: src/models/ShortCourse.ts, src/migrations/2024-12-22-add-shortcourse-fields.sql\nCommit: 7de481c pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
     "[Create the migration file src/migrations/2024-12-22-add-shortcourse-fields.sql with appropriate column definitions and defaults.]\nCreated the migration file to add author, tags, passThreshold, and maxScore columns to the ShortCourse table.\nChanged files: src/migrations/2024-12-22-add-shortcourse-fields.sql\nCommit: 0e0dadc pushed=True\nPR: https://github.com/Manueminence/kuzapp/pull/1",
     "[Develop src/services/shortsGrading.ts with computeCheckpointScore and computeOverallScore functions and export them.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}] , \"files\": [], \"deletes\": []}",
-    "[Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}, {\"path\": \"src/services/shortsGrading.ts\"}, {\"path\": \"tests/services/shortsGrading.test.ts\"}, {\"path\": \"tests/models/ShortCourse.test.ts\"}] , \"files\": [], \"deletes\": []}"
+    "[Update src/routes/shorts.ts to use the grading service when updating progress, storing checkpoint scores and overall score.]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}, {\"path\": \"src/services/shortsGrading.ts\"}, {\"path\": \"tests/services/shortsGrading.test.ts\"}, {\"path\": \"tests/models/ShortCourse.test.ts\"}] , \"files\": [], \"deletes\": []}",
+    "[Enhance UI components:]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\":\"Inspect repo structure and existing ShortCourse model, progress model, and routes to design the grading service correctly.\",\" \"files\": [{\"path\": \"src/models/ShortCourse.ts\"}, {\"path\": \"src/models/ShortCourseProgress.ts\"}, {\"path\": \"src/routes/shorts.ts\"}, {\"path\": \"src/components/FeedCard.tsx\"}, {\"path\": \"src/components/ShortsPlayer.tsx\"}, {\"path\": \"src/services/shortsGrading.ts\"}, {\"path\": \"src/migrations/2024-12-22-add-shortcourse-fields.sql\"}] , \"files\": [], \"deletes\": []}"
   ],
   "compaction_count": 6,
   "step_log": [
@@ -406,8 +407,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 436
+    },
+    {
+      "step": "Enhance UI components:",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 492
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:17:55+00:00"
+  "updated_at": "2026-12-22T14:18:06+00:00"
 }
