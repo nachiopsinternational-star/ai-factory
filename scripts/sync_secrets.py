@@ -55,6 +55,9 @@ GROUPS: dict[str, list[str]] = {
         "FREEBUFF_API_KEY",
         "OPENCODEINTERPRETER_API_KEY",
         "OPENCODE_API_KEY",
+        "ZAI_API_KEY",
+        "ZAI_API_KEY_BACKUP",
+        "CLOUDFLARE_API_KEY",
     ],
     "cli": ["CLI_OAUTH_JSON"],
     "relay": [

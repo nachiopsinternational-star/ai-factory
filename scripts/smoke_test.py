@@ -180,7 +180,8 @@ def offline_checks() -> None:
     sentinel = "SENTINEL_DO_NOT_PRINT_9f3a"
     provider_keys = [
         "CEREBRAS_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
-        "MISTRAL_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "CLI_OAUTH_JSON",
+        "MISTRAL_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP",
+        "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_BASE", "CLI_OAUTH_JSON",
         "LITELLM_PROXY_URL", "LITELLM_CONFIG", "AGENT_AUTH_DIR",
     ]
     clean_env = {k: v for k, v in os.environ.items() if k not in provider_keys}
@@ -365,7 +366,7 @@ def offline_checks() -> None:
     # 6. Env presence (names only)
     groups = {
         "relay (Render)": ["PWA_ORIGIN", "GITHUB_REPO", "GITHUB_TOKEN", "RELAY_SECRET", "VAPID_PRIVATE_KEY"],
-        "at least one provider": ["GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY"],
+        "at least one provider": ["GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "ZAI_API_KEY", "CLOUDFLARE_API_KEY"],
     }
     for group, names in groups.items():
         if group.startswith("at least one"):

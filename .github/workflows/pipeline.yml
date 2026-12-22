@@ -367,6 +367,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
       - name: Check out target repo
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
@@ -395,6 +400,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
           LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
         run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes "$SOFT_LIMIT_MINUTES" --github-output
       - uses: actions/upload-artifact@v4
@@ -441,6 +451,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
           CLI_OAUTH_JSON: ${{ secrets.CLI_OAUTH_JSON }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --materialize-cli-auth --github-env
       - name: Check out target repo
@@ -472,6 +487,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
           LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
         run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes "$SOFT_LIMIT_MINUTES" --github-output
       - uses: actions/upload-artifact@v4
@@ -518,6 +538,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
       - name: Check out target repo
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
@@ -547,6 +572,11 @@ jobs:
           FREEBUFF_API_KEY: ${{ secrets.FREEBUFF_API_KEY }}
           OPENCODEINTERPRETER_API_KEY: ${{ secrets.OPENCODEINTERPRETER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_API_KEY_BACKUP: ${{ secrets.ZAI_API_KEY_BACKUP }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
           LITELLM_CONFIG: ${{ github.workspace }}/litellm/runtime_config.yaml
         run: python -m orchestrator.run_task --checkpoint "$CHECKPOINT_FILE" --stage "$STAGE" --soft-limit-minutes 20 --github-output
       - uses: actions/upload-artifact@v4

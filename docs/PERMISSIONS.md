@@ -120,6 +120,9 @@ Rules:
 | `NVIDIA_NIM_API_KEY` | router (architect, worker) | same |
 | `OPENROUTER_API_KEY` | router (all roles) | same |
 | `MISTRAL_API_KEY` | router (worker) | same |
+| `ZAI_API_KEY`, `ZAI_API_KEY_BACKUP` | router (all roles, Z.ai GLM free `glm-4.5-flash`) | GitHub Secrets, local `.env` |
+| `CLOUDFLARE_API_KEY` | router (all roles, Cloudflare Workers AI) | GitHub Secrets, local `.env` |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_BASE` | non-secret companion to `CLOUDFLARE_API_KEY`; LiteLLM builds the Workers AI URL from them | GitHub Actions variables/secrets, local `.env` |
 | `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY` | CLI agents only (not routed by LiteLLM) | same |
 | `CLI_OAUTH_JSON` | CLI agents; worker job writes it to `/tmp/agent-auth/cli_oauth.json` (0600) | GitHub Secrets only; never in artifacts, checkpoints, or Render |
 | `LITELLM_MASTER_KEY` | LiteLLM proxy only | optional; not needed for SDK router |

@@ -166,8 +166,11 @@ Each stage job (architect, worker, reviewer) runs `scripts/prepare_providers.py`
 before `run_task`. It reads whichever provider keys exist
 (`GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_NIM_API_KEY`,
 `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `OPENCODE_API_KEY` (OpenCode Zen),
-`FREEBUFF_API_KEY` (OpenAI-compatible at `https://api.freebuff.page/v1`);
-`OPENCODEINTERPRETER_API_KEY` is CLI-only), skips missing ones, and writes
+`ZAI_API_KEY` / `ZAI_API_KEY_BACKUP` (Z.ai GLM free `glm-4.5-flash`), `CLOUDFLARE_API_KEY`
+(Cloudflare Workers AI; also needs `CLOUDFLARE_ACCOUNT_ID` or
+`CLOUDFLARE_API_BASE`), `FREEBUFF_API_KEY` (OpenAI-compatible at
+`https://api.freebuff.page/v1`); `OPENCODEINTERPRETER_API_KEY` is CLI-only),
+skips missing ones, and writes
 `litellm/runtime_config.yaml` (git-ignored) with role groups, ordered fallback
 chains, session-sticky routing, and `os.environ/<NAME>` references only.
 `LITELLM_CONFIG` points `orchestrator/router.py` at that file.
@@ -246,5 +249,11 @@ only when there is a real message). Do not add external uptime monitors.
   relaxed `retry_policy`, per-role `max_tokens` in `orchestrator/router.py`.
   Chat skips the router and calls provider HTTP directly with a 20 s timeout.
 - Fallbacks: `architect <-> worker`, `reviewer -> architect`, plus context-window fallbacks.
+- Z.ai GLM: `openai/glm-4.5-flash` at `https://api.z.ai/api/paas/v4` on every
+  role as the second-to-last fallback, with `extra_body.thinking.type: disabled`
+  so the role token budgets are not spent on reasoning.
+- Cloudflare Workers AI: `cloudflare/@cf/zai-org/glm-4.7-flash` on every role
+  as the last fallback; uses `CLOUDFLARE_API_KEY` plus `CLOUDFLARE_ACCOUNT_ID`
+  (or `CLOUDFLARE_API_BASE`) to reach `/client/v4/accounts/<id>/ai/v1`.
 - Keys: `os.environ/<NAME>` only. Missing key = deployment skipped.
 - Model IDs are editable in one file if a provider renames one.

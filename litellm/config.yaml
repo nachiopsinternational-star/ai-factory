@@ -15,10 +15,15 @@
 # model group. The same id is carried in the checkpoint across jobs.
 
 model_list:
-  # OpenCode Zen (opencode/<model>) and Freebuff (OpenAI-compatible at
-  # https://api.freebuff.page/v1) are optional: active only when OPENCODE_API_KEY
-  # or FREEBUFF_API_KEY is set. Key pages: https://opencode.ai/auth and
-  # https://freebuff.com/account/api.
+  # OpenCode Zen (opencode/<model>), Freebuff (OpenAI-compatible at
+  # https://api.freebuff.page/v1), Z.ai GLM (OpenAI-compatible at
+  # https://api.z.ai/api/paas/v4) and Cloudflare Workers AI (cloudflare/<@cf/model>)
+  # are optional: active only when OPENCODE_API_KEY, FREEBUFF_API_KEY,
+  # ZAI_API_KEY or CLOUDFLARE_API_KEY is set. Key pages: https://opencode.ai/auth,
+  # https://freebuff.com/account/api, https://z.ai/manage-apikey/apikey-list and
+  # dash.cloudflare.com/profile/api-tokens.
+  # Cloudflare Workers AI also needs CLOUDFLARE_ACCOUNT_ID (or CLOUDFLARE_API_BASE)
+  # in the environment; LiteLLM builds the /client/v4/accounts/<id>/ai/v1 URL from it.
 
   # ---------------- architect: planning, compaction, reasoning ----------------
   - model_name: architect
@@ -83,6 +88,41 @@ model_list:
       tpm: 100000
     model_info:
       id: architect-opencode
+      tier: free
+  - model_name: architect-fb7
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: architect-zai
+      tier: free
+  - model_name: architect-fb8
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY_BACKUP
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: architect-zai-2
+      tier: free
+  - model_name: architect-fb9
+    litellm_params:
+      model: cloudflare/@cf/zai-org/glm-4.7-flash
+      api_key: os.environ/CLOUDFLARE_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: architect-cloudflare
       tier: free
 
   # ---------------- worker: code edits, tool drafts, leaf steps ----------------
@@ -149,6 +189,41 @@ model_list:
     model_info:
       id: worker-opencode
       tier: free
+  - model_name: worker-fb7
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: worker-zai
+      tier: free
+  - model_name: worker-fb8
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY_BACKUP
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: worker-zai-2
+      tier: free
+  - model_name: worker-fb9
+    litellm_params:
+      model: cloudflare/@cf/zai-org/glm-4.7-flash
+      api_key: os.environ/CLOUDFLARE_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: worker-cloudflare
+      tier: free
 
   # ---------------- reviewer: PR gate, stage verdicts ----------------
   - model_name: reviewer
@@ -205,6 +280,41 @@ model_list:
     model_info:
       id: reviewer-opencode
       tier: free
+  - model_name: reviewer-fb6
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: reviewer-zai
+      tier: free
+  - model_name: reviewer-fb7
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_base: https://api.z.ai/api/paas/v4
+      api_key: os.environ/ZAI_API_KEY_BACKUP
+      extra_body:
+        thinking:
+          type: disabled
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: reviewer-zai-2
+      tier: free
+  - model_name: reviewer-fb8
+    litellm_params:
+      model: cloudflare/@cf/zai-org/glm-4.7-flash
+      api_key: os.environ/CLOUDFLARE_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: reviewer-cloudflare
+      tier: free
 
 router_settings:
   # Session-sticky routing across jobs and providers.
@@ -229,13 +339,13 @@ router_settings:
 
   # Explicit provider fallback order (first = preferred)
   fallbacks:
-    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "worker", "reviewer"]
-    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "architect", "reviewer"]
-    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "architect", "worker"]
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "architect-fb7", "architect-fb8", "architect-fb9", "worker", "reviewer"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "worker-fb7", "worker-fb8", "worker-fb9", "architect", "reviewer"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "reviewer-fb6", "reviewer-fb7", "reviewer-fb8", "architect", "worker"]
   context_window_fallbacks:
-    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6"]
-    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6"]
-    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5"]
+    - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "architect-fb7", "architect-fb8", "architect-fb9"]
+    - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "worker-fb7", "worker-fb8", "worker-fb9"]
+    - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "reviewer-fb6", "reviewer-fb7", "reviewer-fb8"]
 
 litellm_settings:
   drop_params: true

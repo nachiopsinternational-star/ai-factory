@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY"],
-    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
-    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY"],
+    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CLOUDFLARE_API_KEY"],
+    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CLOUDFLARE_API_KEY"],
+    "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CLOUDFLARE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -72,10 +72,30 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("OPENCODE_API_KEY", "architect"): ("opencode/big-pickle", 20, 100000),
     ("OPENCODE_API_KEY", "worker"): ("opencode/deepseek-v4.1-flash-free", 20, 100000),
     ("OPENCODE_API_KEY", "reviewer"): ("opencode/big-pickle", 20, 100000),
+    # Z.ai GLM free tier (https://api.z.ai/api/paas/v4); thinking disabled so
+    # small per-role max_tokens budgets are spent on the answer, not reasoning.
+    ("ZAI_API_KEY", "architect"): ("openai/glm-4.5-flash", 15, 100000),
+    ("ZAI_API_KEY", "worker"): ("openai/glm-4.5-flash", 15, 100000),
+    ("ZAI_API_KEY", "reviewer"): ("openai/glm-4.5-flash", 15, 100000),
+    ("ZAI_API_KEY_BACKUP", "architect"): ("openai/glm-4.5-flash", 15, 100000),
+    ("ZAI_API_KEY_BACKUP", "worker"): ("openai/glm-4.5-flash", 15, 100000),
+    ("ZAI_API_KEY_BACKUP", "reviewer"): ("openai/glm-4.5-flash", 15, 100000),
+    # Cloudflare Workers AI (https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1).
+    # LiteLLM derives the api_base from CLOUDFLARE_ACCOUNT_ID (or CLOUDFLARE_API_BASE).
+    ("CLOUDFLARE_API_KEY", "architect"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
+    ("CLOUDFLARE_API_KEY", "worker"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
+    ("CLOUDFLARE_API_KEY", "reviewer"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
-MODEL_PARAMS: dict[tuple[str, str], dict] = {}
+MODEL_PARAMS: dict[tuple[str, str], dict] = {
+    (key, role): {
+        "api_base": "https://api.z.ai/api/paas/v4",
+        "extra_body": {"thinking": {"type": "disabled"}},
+    }
+    for key in ("ZAI_API_KEY", "ZAI_API_KEY_BACKUP")
+    for role in ROLES
+}
 
 PROVIDER_KEYS = [
     "CEREBRAS_API_KEY",
@@ -88,6 +108,9 @@ PROVIDER_KEYS = [
     "MISTRAL_API_KEY",
     "OPENCODEINTERPRETER_API_KEY",
     "OPENCODE_API_KEY",
+    "ZAI_API_KEY",
+    "ZAI_API_KEY_BACKUP",
+    "CLOUDFLARE_API_KEY",
 ]
 
 # Keys used by external CLI agents (through CLI_OAUTH_JSON / their own env), not routed by LiteLLM.
@@ -347,6 +370,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         cli_auth = {"materialized": False, "reason": "dry-run"}
 
+    warnings = [f"role '{r}' has no configured provider" for r, g in summary["roles"].items() if not g]
+    if present["CLOUDFLARE_API_KEY"] and not (
+        env.get("CLOUDFLARE_ACCOUNT_ID", "").strip() or env.get("CLOUDFLARE_API_BASE", "").strip()
+    ):
+        warnings.append(
+            "CLOUDFLARE_API_KEY is set but CLOUDFLARE_ACCOUNT_ID (or CLOUDFLARE_API_BASE) is missing; "
+            "Cloudflare Workers AI deployments will fail until it is set"
+        )
     summary.update(
         {
             "out": str(out_path),
@@ -355,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
             "cli_only_present": [k for k in CLI_PROVIDER_KEYS if present[k]],
             "cli_auth": cli_auth,
             "checkpoint": checkpoint_info,
-            "warnings": [f"role '{r}' has no configured provider" for r, g in summary["roles"].items() if not g],
+            "warnings": warnings,
         }
     )
     summary_text = json.dumps(summary)

@@ -100,7 +100,7 @@ def build_router(config_path: str | os.PathLike | None = None):
     if not roles:
         raise RuntimeError(
             "No LLM deployment is usable: set at least one of GEMINI_API_KEY, GROQ_API_KEY, "
-            "MISTRAL_API_KEY, OPENROUTER_API_KEY."
+            "MISTRAL_API_KEY, OPENROUTER_API_KEY, ZAI_API_KEY, CLOUDFLARE_API_KEY."
         )
     from litellm import Router  # imported lazily so 'plan' and '--help' work without litellm
 
