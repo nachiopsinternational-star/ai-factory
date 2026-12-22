@@ -18,10 +18,10 @@
     "[subagent:models] Edit src/models/ShortCourse.ts: add optional `author?: string` and `tags?: string[]` to the Beat interface, and add `passThreshold?: number` and `maxScore?: number` to ShortCourse; update any DTOs and validation schemas accordingly.",
     "[subagent:models] Create migration file src/migrations/2024-12-22-add-shortcourse-fields.sql to add columns `author` (VARCHAR), `tags` (JSON), `passThreshold` (INT), `maxScore` (INT) to the ShortCourse table with sensible defaults.",
     "[subagent:services] Add src/services/shortsGrading.ts containing functions `computeCheckpointScore(beats, answers)`, `computeOverallScore(checkpointScores, passThreshold, maxScore)` and export them.",
-    "[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`."
+    "[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`.",
+    "[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`."
   ],
   "remaining_steps": [
-    "[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`.",
     "[subagent:ui] Update src/components/ShortsPlayer.tsx: show beat timestamps, render pass/fail icons for each checkpoint, and add an offline\u2011play toggle that forces playback using cached assets.",
     "[subagent:tests] Create tests/models/ShortCourse.test.ts to verify validation of `author`, `tags`, `passThreshold`, and `maxScore` fields.",
     "[subagent:tests] Create tests/services/shortsGrading.test.ts with cases for checkpoint scoring and overall score calculation, including edge cases around pass thresholds.",
@@ -47,8 +47,8 @@
       "name": "ui",
       "task": "Enhance FeedCard and ShortsPlayer UI for dynamic thumbnails, offline badge, timestamps, and checkpoint status.",
       "total": 2,
-      "done": 0,
-      "status": "pending"
+      "done": 1,
+      "status": "working"
     },
     {
       "name": "tests",
@@ -74,7 +74,8 @@
     "[[subagent:models] Edit src/models/ShortCourse.ts: add optional `author?: string` and `tags?: string[]` to the Beat interface, and add `passThreshold?: number` and `maxScore?: number` to ShortCourse; update any DTOs and validation schemas accordingly.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -name \"ShortCourse*\" -o -name \"*short*\" 2>/dev/null | head -20\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:models] Create migration file src/migrations/2024-12-22-add-shortcourse-fields.sql to add columns `author` (VARCHAR), `tags` (JSON), `passThreshold` (INT), `maxScore` (INT) to the ShortCourse table with sensible defaults.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -name \"ShortCourse*\" -o -name \"*short*\" 2>/dev/null | head -20\n</parameter>\n</function>\n</tool_call>",
     "[[subagent:services] Add src/services/shortsGrading.ts containing functions `computeCheckpointScore(beats, answers)`, `computeOverallScore(checkpointScores, passThreshold, maxScore)` and export them.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | head -40\n</parameter>\n</function>\n</tool_call>",
-    "[[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | head -60\n</parameter>\n</function>\n</tool_call>"
+    "[[subagent:services] Update src/routes/shorts.ts: import the grading service, modify the progress\u2011update endpoint to call `computeCheckpointScore` for each checkpoint, store results in ShortCourseProgress, and calculate the overall score using `computeOverallScore`.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"*.ts\" | head -60\n</parameter>\n</function>\n</tool_call>",
+    "[[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`.]\nNo file edits applied (worker reply was not edit JSON).\n<tool_call>\n<function=Bash>\n<parameter=command>\nfind target/src -type f -name \"FeedCard*\" -o -name \"ShortsPlayer*\" 2>/dev/null\n</parameter>\n</function>\n</tool_call>"
   ],
   "compaction_count": 5,
   "step_log": [
@@ -324,8 +325,15 @@
       "model_id": "worker-groq-1",
       "chars": 133,
       "agent": "services"
+    },
+    {
+      "step": "[subagent:ui] Modify src/components/FeedCard.tsx: display a thumbnail derived from the first beat\u2019s image (or fallback), and add an offline\u2011indicator badge that checks Service Worker cache via `navigator.serviceWorker.controller`.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 164,
+      "agent": "ui"
     }
   ],
   "created_at": "2026-12-22T11:49:59+00:00",
-  "updated_at": "2026-12-22T14:14:25+00:00"
+  "updated_at": "2026-12-22T14:14:27+00:00"
 }
