@@ -79,10 +79,10 @@
     "- `components/HeroSection.tsx`, `BrandStory.tsx`, `FeaturedProducts.tsx`, `Testimonials.tsx` as described.",
     "- `components/CartContext.tsx` and a `CartSidebar.tsx` component.",
     "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
-    "5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON."
+    "5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON.",
+    "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes."
   ],
   "remaining_steps": [
-    "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.",
     "7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
     "8. Update `.github/workflows/ci.yml` to reference the correct smoke test script or directly invoke the npm commands.",
     "9. Run `npm run build` locally to verify the Next.js build succeeds.",
@@ -165,6 +165,12 @@
       "explanation": "",
       "substeps": [],
       "status": "done"
+    },
+    {
+      "step": "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.",
+      "explanation": "",
+      "substeps": [],
+      "status": "done"
     }
   ],
   "files_touched": [],
@@ -181,7 +187,9 @@
     "[workspace] committed aa82342 to main",
     "[- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.]\nUpdated the admin page to include a mock orders API endpoint and added a mock orders API route.\nChanged files: pages/admin.tsx, pages/api/orders.ts\nCommit: aa82342 pushed=True",
     "[workspace] committed 8fe7d85 to main",
-    "[5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON.]\nAdded mock API routes for products, checkout, and contact with appropriate JSON responses.\nChanged files: pages/api/products.ts, pages/api/checkout.ts, pages/api/contact.ts\nCommit: 8fe7d85 pushed=True"
+    "[5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON.]\nAdded mock API routes for products, checkout, and contact with appropriate JSON responses.\nChanged files: pages/api/products.ts, pages/api/checkout.ts, pages/api/contact.ts\nCommit: 8fe7d85 pushed=True",
+    "[workspace] committed 9706ae2 to main",
+    "[6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.]\nCreated a basic Jest configuration and added test files for pages and API routes.\nChanged files: jest.config.js, __tests__/pages/index.test.tsx, __tests__/pages/products.test.tsx, __tests__/pages/checkout.test.tsx, __tests__/pages/order-confirmation.test.tsx, __tests__/pages/admin.test.tsx, __tests__/api/products.test.ts, __tests__/api/checkout.test.ts\nCommit: 9706ae2 pushed=True"
   ],
   "compaction_count": 12,
   "step_log": [
@@ -666,8 +674,15 @@
       "model_id": "worker-mistral-4",
       "chars": 2695,
       "tokens": 3588
+    },
+    {
+      "step": "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 3884,
+      "tokens": 3544
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T16:09:28+00:00"
+  "updated_at": "2026-12-23T16:12:00+00:00"
 }
