@@ -86,7 +86,13 @@ def _ask_gemini(
     data = _post_json(url, {"Content-Type": "application/json"}, body, timeout=timeout)
     candidate = (data.get("candidates") or [{}])[0] or {}
     parts = ((candidate.get("content") or {}).get("parts")) or []
-    return "".join(str(p.get("text") or "") for p in parts).strip()
+    usage = data.get("usageMetadata") or {}
+    tokens = int(
+        usage.get("totalTokenCount")
+        or (int(usage.get("promptTokenCount") or 0) + int(usage.get("candidatesTokenCount") or 0))
+        or 0
+    )
+    return "".join(str(p.get("text") or "") for p in parts).strip(), tokens
 
 
 def _ask_openai_compat(
@@ -117,7 +123,9 @@ def _ask_openai_compat(
     }
     data = _post_json(url, headers, body, timeout=timeout)
     choice = (data.get("choices") or [{}])[0] or {}
-    return str((choice.get("message") or {}).get("content") or "").strip()
+    usage = data.get("usage") or {}
+    tokens = int(usage.get("total_tokens") or 0)
+    return str((choice.get("message") or {}).get("content") or "").strip(), tokens
 
 
 def ask(
@@ -132,11 +140,12 @@ def ask(
         key = os.environ.get(env_name, "").strip()
         if not key:
             continue
+        tokens = 0
         try:
             if kind == "gemini":
-                text = _ask_gemini(key, model, message, system=system, max_tokens=max_tokens, timeout=timeout)
+                text, tokens = _ask_gemini(key, model, message, system=system, max_tokens=max_tokens, timeout=timeout)
             elif kind == "groq":
-                text = _ask_openai_compat(
+                text, tokens = _ask_openai_compat(
                     "https://api.groq.com/openai/v1/chat/completions",
                     key,
                     model,
@@ -146,7 +155,7 @@ def ask(
                     timeout=timeout,
                 )
             else:
-                text = _ask_openai_compat(
+                text, tokens = _ask_openai_compat(
                     "https://openrouter.ai/api/v1/chat/completions",
                     key,
                     model,
@@ -160,7 +169,7 @@ def ask(
             errors.append(f"{env_name}:{type(exc).__name__}")
             continue
         if text:
-            return {"ok": True, "text": text, "model_id": f"chat-{label}", "error": ""}
+            return {"ok": True, "text": text, "model_id": f"chat-{label}", "error": "", "tokens": tokens}
         errors.append(f"{env_name}:empty")
     return {
         "ok": False,
@@ -203,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--message", required=True)
     parser.add_argument("--thread-id", default="default-thread")
     parser.add_argument("--client-msg-id", default="")
+    parser.add_argument("--user-id", default="")
     parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
 
@@ -213,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         "message": result["text"][:30000],
         "model_id": result["model_id"],
         "ok": result["ok"],
+        "user_id": args.user_id,
+        "tokens": int(result.get("tokens") or 0),
     }
 
     relay_url = os.environ.get("RELAY_URL", "").strip()

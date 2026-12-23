@@ -450,7 +450,7 @@ def _update_index(repo: str, entry: dict) -> bool:
     )
 
 
-def run_turn(plan_id: str, message: str, repo: str) -> dict:
+def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
     """Run one plan chat turn: load doc, call provider, save doc, return result."""
     try:
         _ensure_branch(repo)
@@ -477,6 +477,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
             "rev": doc["rev"],
             "goal": doc["goal"],
             "saved": False,
+            "tokens": int(result.get("tokens") or 0),
         }
 
     reply, plan = split_response(result.get("text", ""), doc["plan"], message[:200])
@@ -500,6 +501,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
             repo,
             {
                 "plan_id": plan_id,
+                "user_id": user_id,
                 "goal": goal,
                 "rev": rev,
                 "updated_at": stamp,
@@ -521,6 +523,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
         "goal": goal,
         "saved": saved,
         "projects_updated": updated_tasks,
+        "tokens": int(result.get("tokens") or 0),
     }
 
 
@@ -529,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--message", required=True)
     parser.add_argument("--plan-id", required=True)
     parser.add_argument("--client-msg-id", default="")
+    parser.add_argument("--user-id", default="")
     parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
 
@@ -542,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    result = run_turn(plan_id, message, repo)
+    result = run_turn(plan_id, message, repo, user_id=args.user_id)
 
     payload = {
         "thread_id": plan_id,
@@ -554,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
         "plan_id": plan_id,
         "goal": result.get("goal", ""),
         "plan_rev": int(result.get("rev") or 0),
+        "user_id": args.user_id,
+        "tokens": int(result.get("tokens") or 0),
     }
     relay_url = os.environ.get("RELAY_URL", "").strip()
     relay_secret = os.environ.get("RELAY_SECRET", "").strip()

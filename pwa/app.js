@@ -102,7 +102,9 @@
     return ("c-" + Date.now().toString(36) + "-" + rand).slice(0, 60);
   }
 
-  function getSecret() { return (localStorage.getItem(STORE.secret) || "").trim(); }
+  function getSecret() {
+    return (localStorage.getItem(STORE.secret) || localStorage.getItem("af_user_token") || "").trim();
+  }
 
   function log(msg) {
     const line = new Date().toLocaleTimeString() + "  " + msg;
@@ -1350,7 +1352,7 @@
     renderQueue();
     renderChat();
     renderPlan();
-    els.saveSecret.textContent = getSecret() ? "Saved" : "Save";
+    els.saveSecret.textContent = localStorage.getItem(STORE.secret) ? "Saved" : "Save";
   }
 
   // ---------------------------------------------------------------- tabs
@@ -1377,12 +1379,15 @@
   // ---------------------------------------------------------------- events
 
   els.secret.value = "";
-  if (getSecret()) els.secret.placeholder = "Relay secret saved in this browser";
+  if (localStorage.getItem(STORE.secret)) els.secret.placeholder = "Relay secret saved in this browser";
 
   els.saveSecret.onclick = () => {
     const value = els.secret.value.trim();
     if (!value) return toast("Enter the relay secret first.");
     localStorage.setItem(STORE.secret, value);
+    localStorage.removeItem("af_user_token");
+    localStorage.removeItem("af_user_name");
+    try { window.dispatchEvent(new Event("af-auth")); } catch (_) {}
     els.secret.value = "";
     els.secret.placeholder = "Relay secret saved in this browser";
     log("Saved secret locally.");

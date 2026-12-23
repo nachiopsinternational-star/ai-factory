@@ -27,6 +27,7 @@
       --radius: 18px;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow-x: hidden; }
     body::before {
       content: ""; position: fixed; inset: 0; z-index: -2;
@@ -116,6 +117,11 @@
     .quiz-custom input[type="text"] { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 11px; font-size: 13px; }
     .quiz-custom button { padding: 9px 14px; border-radius: 11px; font-size: 12.5px; box-shadow: none; }
     .quiz.answered .quiz-custom { display: none; }
+    .meter { height: 8px; background: rgba(15,23,42,.7); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
+    .meter-fill.warn { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+    .conn { display: flex; flex-direction: column; gap: 8px; }
+    .conn .row input { flex: 1; min-width: 120px; }
     details summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
     pre#log { white-space: pre-wrap; word-break: break-word; font-size: 11px; color: var(--muted); background: rgba(15,23,42,.6); border: 1px solid var(--line); border-radius: 13px; padding: 10px; max-height: 180px; overflow: auto; margin: 0; }
     footer { padding: 0 18px 18px; max-width: 1000px; width: 100%; margin: 0 auto; }
@@ -160,6 +166,49 @@
 
   <main>
     <section id="viewProjects" class="view active" role="tabpanel">
+      <div class="card" id="accountCard">
+        <h2>Account</h2>
+        <div id="accountStatus" class="small muted"></div>
+        <div id="accountLogin" class="composer" style="margin-top:8px">
+          <div class="row">
+            <input id="loginName" type="text" placeholder="Your name" autocomplete="username" style="flex:1;min-width:140px" />
+            <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" style="flex:1;min-width:140px" />
+            <button id="loginBtn" type="button">Log in</button>
+          </div>
+          <div class="small muted">Users log in with the name and password the owner gave them. The owner uses the relay secret in the top bar.</div>
+        </div>
+        <div id="accountUser" hidden>
+          <div class="row between">
+            <div><strong id="accountName"></strong> <span id="accountRole" class="badge"></span></div>
+            <button id="logoutBtn" class="secondary small" type="button">Log out</button>
+          </div>
+          <div id="usageWrap" style="margin-top:10px">
+            <div class="row between small muted"><span>Token usage</span><span id="usageText"></span></div>
+            <div class="meter"><div id="usageBar" class="meter-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="connectionsCard" hidden>
+        <h2>My connections</h2>
+        <div class="small muted">Connect your own GitHub, Render and Supabase. Tokens are stored encrypted and used only for your account.</div>
+        <div id="connectionsList" class="list" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card" id="adminCard" hidden>
+        <h2>Users (owner)</h2>
+        <div id="usersList" class="list"></div>
+        <div class="composer" style="margin-top:12px">
+          <div class="row">
+            <input id="newUserName" type="text" placeholder="Name" style="flex:1;min-width:130px" />
+            <input id="newUserPass" type="password" placeholder="Password (6+ chars)" style="flex:1;min-width:130px" />
+            <input id="newUserLimit" type="number" min="0" placeholder="Token limit (0 = unlimited)" value="100000" style="flex:1;min-width:130px" />
+            <button id="createUserBtn" type="button">Add user</button>
+          </div>
+          <div class="small muted">Set 0 for no limit. Usage counts chat and plan tokens.</div>
+        </div>
+      </div>
+
       <div class="grid2">
         <div class="card">
           <h2>Active run</h2>
@@ -284,6 +333,7 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=16" defer></script>
+  <script src="./app.js?v=17" defer></script>
+  <script src="./account.js?v=1" defer></script>
 </body>
 </html>

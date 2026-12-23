@@ -296,6 +296,7 @@ jobs:
           IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
+          IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEY_BACKUP: ${{ secrets.GROQ_API_KEY_BACKUP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -323,9 +324,12 @@ jobs:
           client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
               client_id = ""
+          user_id = (os.environ.get("IN_USER_ID") or "").strip()
+          if not re.match(r"^u-[a-f0-9]{12}$", user_id):
+              user_id = ""
           sys.exit(
               orchestrator.chat.main(
-                  ["--message", message, "--thread-id", thread, "--client-msg-id", client_id, "--github-output"]
+                  ["--message", message, "--thread-id", thread, "--client-msg-id", client_id, "--user-id", user_id, "--github-output"]
               )
           )
           PY
@@ -352,6 +356,7 @@ jobs:
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
+          IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEY_BACKUP: ${{ secrets.GROQ_API_KEY_BACKUP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -379,9 +384,12 @@ jobs:
           client_id = (os.environ.get("IN_CLIENT_ID") or "").strip()
           if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,79}$", client_id):
               client_id = ""
+          user_id = (os.environ.get("IN_USER_ID") or "").strip()
+          if not re.match(r"^u-[a-f0-9]{12}$", user_id):
+              user_id = ""
           sys.exit(
               orchestrator.plan.main(
-                  ["--message", message, "--plan-id", plan_id, "--client-msg-id", client_id, "--github-output"]
+                  ["--message", message, "--plan-id", plan_id, "--client-msg-id", client_id, "--user-id", user_id, "--github-output"]
               )
           )
           PY

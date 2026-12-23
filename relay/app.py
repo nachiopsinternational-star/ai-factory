@@ -30,6 +30,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pywebpush import WebPushException, webpush
 
+try:
+    import accounts as accounts_store
+except ImportError:  # package import in tests: `import relay.app`
+    from relay import accounts as accounts_store
+
 app = FastAPI(title="AI Factory Relay")
 
 
@@ -268,6 +273,41 @@ class ReplyPayload(BaseModel):
     plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
     goal: str = Field(default="", max_length=300)
     plan_rev: int = Field(default=0, ge=0)
+    user_id: str = Field(default="", max_length=60)
+    tokens: int = Field(default=0, ge=0, le=50_000_000)
+
+
+class LoginRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class CreateUserRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    password: str = Field(min_length=6, max_length=200)
+    token_limit: int = Field(default=100000, ge=0, le=1_000_000_000)
+
+
+class UpdateUserRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=60)
+    password: str | None = Field(default=None, max_length=200)
+    token_limit: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    disabled: bool | None = None
+    reset_usage: bool | None = None
+
+
+class GitHubConnect(BaseModel):
+    token: str = Field(min_length=10, max_length=500)
+
+
+class RenderConnect(BaseModel):
+    api_key: str = Field(min_length=10, max_length=500)
+    service_id: str = Field(default="", max_length=120)
+
+
+class SupabaseConnect(BaseModel):
+    access_token: str = Field(min_length=10, max_length=500)
+    project_ref: str = Field(default="", max_length=80)
 
 
 # In-memory state. Render runs one small process; a restart loses only the
@@ -283,6 +323,30 @@ _STATUS_CACHE: dict = {"at": 0.0, "data": None}
 def verify_auth(authorization: str | None) -> None:
     if not authorization or authorization != f"Bearer {RELAY_SECRET}":
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def _bearer(authorization: str | None) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        return ""
+    return authorization[7:].strip()
+
+
+async def resolve_auth(authorization: str | None) -> dict:
+    """Return owner or signed-in user context. Raises 401 on bad credentials."""
+    token = _bearer(authorization)
+    if token and token == RELAY_SECRET:
+        return {"role": "owner", "user": None, "user_id": ""}
+    if token.startswith("u."):
+        user = await accounts_store.verify_session(token)
+        if not user:
+            raise HTTPException(status_code=401, detail="Session expired or invalid. Log in again.")
+        return {"role": "user", "user": accounts_store.public_user(user), "user_id": str(user.get("id") or "")}
+    raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+async def require_owner(authorization: str | None) -> None:
+    if _bearer(authorization) != RELAY_SECRET:
+        raise HTTPException(status_code=401, detail="Owner access only")
 
 
 def _now_iso() -> str:
@@ -476,8 +540,12 @@ async def plan_upload(
     authorization: str | None = Header(default=None),
 ):
     """Save files uploaded in the Plan tab to plans/<plan_id>/uploads/ on factory-plans."""
-    verify_auth(authorization)
+    auth = await resolve_auth(authorization)
     plan_id = payload.plan_id
+    if auth["role"] == "user":
+        entry = await _plan_index_entry(plan_id)
+        if entry and str(entry.get("user_id") or "") != auth["user_id"]:
+            raise HTTPException(status_code=404, detail="plan not found")
     await _ensure_plans_branch()
     saved: list[str] = []
     for item in payload.files:
@@ -632,6 +700,238 @@ async def approve_task(
     return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
+async def _plan_index_entry(plan_id: str) -> dict | None:
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref={PLANS_BRANCH}", allow_404=True
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        return None
+    try:
+        items = json.loads(base64.b64decode(res["content"]).decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        return None
+    if isinstance(items, dict) and isinstance(items.get("plans"), list):
+        items = items["plans"]
+    for entry in items if isinstance(items, list) else []:
+        if isinstance(entry, dict) and str(entry.get("plan_id") or "") == plan_id:
+            return entry
+    return None
+
+
+def _filter_status_for_user(data: dict, uid: str) -> dict:
+    out = dict(data)
+    out["plans"] = [p for p in (out.get("plans") or []) if str(p.get("user_id") or "") == uid]
+    out["runs"] = []
+    out["checkpoints"] = []
+    out["briefs"] = []
+    out["latest_run"] = None
+    out["latest_checkpoint"] = None
+    out["active_checkpoint"] = None
+    out["gated_checkpoint"] = None
+    out.pop("target_repos", None)
+    counts = dict(out.get("counts") or {})
+    counts["runs"] = 0
+    counts["checkpoints"] = 0
+    out["counts"] = counts
+    return out
+
+
+@app.post("/auth/login")
+async def auth_login(payload: LoginRequest):
+    try:
+        user = await accounts_store.authenticate(payload.name, payload.password)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    if not user:
+        raise HTTPException(status_code=401, detail="Wrong name or password")
+    return {"token": accounts_store.issue_session(user), "user": accounts_store.public_user(user)}
+
+
+@app.get("/me")
+async def me(authorization: str | None = Header(default=None)):
+    auth = await resolve_auth(authorization)
+    if auth["role"] == "owner":
+        return {"role": "owner", "user": None}
+    return {"role": "user", "user": auth["user"]}
+
+
+@app.get("/admin/users")
+async def admin_list_users(authorization: str | None = Header(default=None)):
+    await require_owner(authorization)
+    try:
+        users = await accounts_store.list_users()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"users": users}
+
+
+@app.post("/admin/users")
+async def admin_create_user(
+    payload: CreateUserRequest,
+    authorization: str | None = Header(default=None),
+):
+    await require_owner(authorization)
+    try:
+        user = await accounts_store.create_user(payload.name, payload.password, payload.token_limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
+@app.patch("/admin/users/{user_id}")
+async def admin_update_user(
+    user_id: str,
+    payload: UpdateUserRequest,
+    authorization: str | None = Header(default=None),
+):
+    await require_owner(authorization)
+    if not TASK_ID_RE.match(user_id):
+        raise HTTPException(status_code=422, detail="user_id is not valid")
+    fields = {k: v for k, v in payload.model_dump().items() if v is not None}
+    try:
+        user = await accounts_store.update_user(user_id, fields)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="user not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
+@app.delete("/admin/users/{user_id}")
+async def admin_delete_user(user_id: str, authorization: str | None = Header(default=None)):
+    await require_owner(authorization)
+    if not TASK_ID_RE.match(user_id):
+        raise HTTPException(status_code=422, detail="user_id is not valid")
+    try:
+        removed = await accounts_store.delete_user(user_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    if not removed:
+        raise HTTPException(status_code=404, detail="user not found")
+    return {"deleted": True, "user_id": user_id}
+
+
+@app.get("/me/connections")
+async def my_connections(authorization: str | None = Header(default=None)):
+    auth = await resolve_auth(authorization)
+    if auth["role"] != "user":
+        return {"connections": {}, "note": "Owner mode uses the factory connections."}
+    return {"connections": auth["user"].get("connections") or {}, "user": auth["user"]}
+
+
+@app.post("/me/connections/github")
+async def connect_github(
+    payload: GitHubConnect,
+    authorization: str | None = Header(default=None),
+):
+    auth = await resolve_auth(authorization)
+    if auth["role"] != "user":
+        raise HTTPException(status_code=400, detail="Log in as a user to connect a personal account")
+    token = payload.token.strip()
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(
+                "https://api.github.com/user",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "ai-factory-relay"},
+            )
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="GitHub could not be reached") from None
+    if r.status_code != 200:
+        raise HTTPException(status_code=422, detail="GitHub token was rejected")
+    info = r.json() if isinstance(r.json(), dict) else {}
+    try:
+        user = await accounts_store.set_connection(
+            auth["user_id"],
+            "github",
+            {"login": str(info.get("login") or ""), "name": str(info.get("name") or ""), "token": token},
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
+@app.post("/me/connections/render")
+async def connect_render(
+    payload: RenderConnect,
+    authorization: str | None = Header(default=None),
+):
+    auth = await resolve_auth(authorization)
+    if auth["role"] != "user":
+        raise HTTPException(status_code=400, detail="Log in as a user to connect a personal account")
+    api_key = payload.api_key.strip()
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(
+                "https://api.render.com/v1/services?limit=1",
+                headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+            )
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Render could not be reached") from None
+    if r.status_code != 200:
+        raise HTTPException(status_code=422, detail="Render API key was rejected")
+    try:
+        user = await accounts_store.set_connection(
+            auth["user_id"],
+            "render",
+            {"api_key": api_key, "service_id": payload.service_id.strip()},
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
+@app.post("/me/connections/supabase")
+async def connect_supabase(
+    payload: SupabaseConnect,
+    authorization: str | None = Header(default=None),
+):
+    auth = await resolve_auth(authorization)
+    if auth["role"] != "user":
+        raise HTTPException(status_code=400, detail="Log in as a user to connect a personal account")
+    token = payload.access_token.strip()
+    ref = payload.project_ref.strip()
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(
+                "https://api.supabase.com/v1/projects",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            )
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Supabase could not be reached") from None
+    if r.status_code != 200:
+        raise HTTPException(status_code=422, detail="Supabase access token was rejected")
+    projects = r.json() if isinstance(r.json(), list) else []
+    if ref and not any(isinstance(pr, dict) and str(pr.get("id") or "") == ref for pr in projects):
+        raise HTTPException(status_code=422, detail="Supabase project ref was not found for this token")
+    try:
+        user = await accounts_store.set_connection(
+            auth["user_id"],
+            "supabase",
+            {"access_token": token, "project_ref": ref},
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
+@app.delete("/me/connections/{provider}")
+async def disconnect_provider(provider: str, authorization: str | None = Header(default=None)):
+    auth = await resolve_auth(authorization)
+    if auth["role"] != "user":
+        raise HTTPException(status_code=400, detail="Log in as a user to change personal connections")
+    if provider not in ("github", "render", "supabase"):
+        raise HTTPException(status_code=422, detail="unknown provider")
+    try:
+        user = await accounts_store.clear_connection(auth["user_id"], provider)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    return {"user": user}
+
+
 @app.get("/health")
 async def health():
     return {"ok": True, "ts": _now_iso()}
@@ -642,9 +942,23 @@ async def send_command(
     payload: object = Body(...),
     authorization: str | None = Header(default=None),
 ):
-    verify_auth(authorization)
+    auth = await resolve_auth(authorization)
     raw = _raw_request(payload)
     item = normalize_command(raw)
+    if auth["role"] == "user":
+        if item["mode"] == "project":
+            raise HTTPException(
+                status_code=403,
+                detail="Project tasks are not enabled for user accounts yet. Use chat or plan.",
+            )
+        user = auth["user"]
+        limit = int(user.get("token_limit") or 0)
+        used = int(user.get("tokens_used") or 0)
+        if limit > 0 and used >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail="Token limit reached. Ask the owner to raise your limit.",
+            )
 
     event_type = str(raw.get("event_type") or COMMAND_EVENT_TYPE).strip()
     action = str(raw.get("action") or item["action"]).strip().lower()
@@ -682,6 +996,8 @@ async def send_command(
         client_payload["target_repo"] = item["target_repo"]
     if item.get("upload_key"):
         client_payload["upload_key"] = item["upload_key"]
+    if auth["user_id"]:
+        client_payload["user_id"] = auth["user_id"]
 
     url = f"{GITHUB_API}/repos/{GITHUB_REPO}/dispatches"
     body = {"event_type": event_type, "client_payload": client_payload}
@@ -712,6 +1028,7 @@ async def send_command(
                 "mode": item["mode"],
                 "thread_id": item["thread_id"],
                 "task_id": item["task_id"],
+                "user_id": auth["user_id"],
                 "at": response["at"],
             },
         )
@@ -766,6 +1083,12 @@ async def reply(
     kind = payload.kind if payload.kind in ("chat", "plan") else "chat"
     if kind == "plan" and not plan_id:
         plan_id = payload.thread_id
+    uid = payload.user_id.strip()
+    if not uid:
+        for dispatch in _DISPATCHES:
+            if dispatch.get("client_msg_id") == payload.client_msg_id and dispatch.get("user_id"):
+                uid = str(dispatch["user_id"])
+                break
     item = {
         "thread_id": payload.thread_id,
         "client_msg_id": payload.client_msg_id,
@@ -776,11 +1099,17 @@ async def reply(
         "plan_id": plan_id,
         "goal": payload.goal[:300],
         "plan_rev": int(payload.plan_rev or 0),
+        "user_id": uid,
         "at": _now_iso(),
     }
     async with _LOCK:
         _STATUS_CACHE["at"] = 0.0
         _remember("replies", item, REPLY_MAX_ITEMS)
+    if uid and payload.tokens:
+        try:
+            await accounts_store.add_usage(uid, int(payload.tokens))
+        except Exception:  # noqa: BLE001 - usage accounting must not drop a reply
+            pass
     if kind == "plan":
         title = "Plan update" if payload.ok else "Plan unavailable"
         url = f"./#plan-{plan_id or payload.thread_id}"
@@ -868,6 +1197,7 @@ async def _collect_status() -> dict:
                     plans.append(
                         {
                             "plan_id": pid,
+                            "user_id": str(entry.get("user_id") or ""),
                             "goal": str(entry.get("goal") or "")[:200],
                             "rev": int(entry.get("rev") or 0),
                             "updated_at": str(entry.get("updated_at") or ""),
@@ -981,10 +1311,14 @@ def _with_live(data: dict) -> dict:
 @app.get("/plan/{plan_id}")
 async def get_plan(plan_id: str, authorization: str | None = Header(default=None)):
     """Return a saved plan's markdown text for the PWA plan viewer."""
-    verify_auth(authorization)
+    auth = await resolve_auth(authorization)
     pid = (plan_id or "").strip()
     if not THREAD_ID_RE.match(pid):
         raise HTTPException(status_code=422, detail="plan_id is not valid")
+    if auth["role"] == "user":
+        entry = await _plan_index_entry(pid)
+        if not isinstance(entry, dict) or str(entry.get("user_id") or "") != auth["user_id"]:
+            raise HTTPException(status_code=404, detail="plan not found")
     res = await _github_get(
         f"/repos/{GITHUB_REPO}/contents/plans/{pid}.md?ref={PLANS_BRANCH}",
         allow_404=True,
@@ -1000,12 +1334,22 @@ async def get_plan(plan_id: str, authorization: str | None = Header(default=None
 
 @app.get("/status")
 async def status(authorization: str | None = Header(default=None)):
-    verify_auth(authorization)
+    auth = await resolve_auth(authorization)
     now = time.time()
     cached = _STATUS_CACHE.get("data")
     if cached and now - float(_STATUS_CACHE.get("at") or 0) < STATUS_CACHE_SECONDS:
-        return _with_live(cached)
-    data = await _collect_status()
-    _STATUS_CACHE["at"] = now
-    _STATUS_CACHE["data"] = data
-    return _with_live(data)
+        data = cached
+    else:
+        data = await _collect_status()
+        _STATUS_CACHE["at"] = now
+        _STATUS_CACHE["data"] = data
+    out = _with_live(data)
+    if auth["role"] == "user":
+        uid = auth["user_id"]
+        out = _filter_status_for_user(out, uid)
+        out["replies"] = [r for r in _REPLIES if str(r.get("user_id") or "") == uid][:25]
+        out["dispatches"] = [d for d in _DISPATCHES if str(d.get("user_id") or "") == uid][:20]
+        counts = dict(out.get("counts") or {})
+        counts["replies"] = len(out["replies"])
+        out["counts"] = counts
+    return out

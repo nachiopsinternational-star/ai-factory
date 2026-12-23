@@ -107,7 +107,7 @@
 
       if (kind === "plan") {
         if (!planId) { fail("No plan id given."); return; }
-        var secret = (localStorage.getItem("relay_secret") || "").trim();
+        var secret = (localStorage.getItem("relay_secret") || localStorage.getItem("af_user_token") || "").trim();
         if (!secret) { fail("Save the relay secret in the app first."); return; }
         titleEl.textContent = "Plan " + planId;
         document.title = "Plan " + planId + " · AI Factory";
