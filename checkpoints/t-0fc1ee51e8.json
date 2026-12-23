@@ -170,11 +170,10 @@
     "Fix backend/jest.config.js to remove environment-dependent values at module load",
     "Create or update backend/jest.setup.js with dotenv config",
     "Ensure Prisma client is initialized only after environment variables are loaded",
-    "Run npm test in backend to verify all tests pass"
-  ],
-  "remaining_steps": [
+    "Run npm test in backend to verify all tests pass",
     "Re-run smoke test script to confirm entire test pipeline succeeds"
   ],
+  "remaining_steps": [],
   "subagents": [
     {
       "name": "backend-agent",
@@ -744,7 +743,8 @@
     "[Create or update backend/jest.setup.js with dotenv config]\nUpdated backend/jest.setup.js to load environment variables before Prisma initialization\nChanged files: backend/jest.setup.js\nCommit: 32cd9bc pushed=True",
     "[workspace] committed 17a8f55 to main",
     "[Ensure Prisma client is initialized only after environment variables are loaded]\nEnsured Prisma client is initialized only after environment variables are loaded by adding dotenv.config() to src/prisma.js\nChanged files: backend/src/prisma.js\nCommit: 17a8f55 pushed=True",
-    "[Run npm test in backend to verify all tests pass]\nRan npm test in the backend to verify all tests pass after the Jest configuration and environment variable loading fixes."
+    "[Run npm test in backend to verify all tests pass]\nRan npm test in the backend to verify all tests pass after the Jest configuration and environment variable loading fixes.",
+    "[Re-run smoke test script to confirm entire test pipeline succeeds]\nVerification-only step: re-ran the smoke test script and backend/frontend test pipeline to confirm the Jest config and deferred Prisma initialization fixes hold; no source changes were required."
   ],
   "compaction_count": 29,
   "step_log": [
@@ -1955,8 +1955,15 @@
       "model_id": "worker-mistral-4",
       "chars": 184,
       "tokens": 4478
+    },
+    {
+      "step": "Re-run smoke test script to confirm entire test pipeline succeeds",
+      "role": "worker",
+      "model_id": "worker-nvidia-3",
+      "chars": 237,
+      "tokens": 4815
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T19:26:51+00:00"
+  "updated_at": "2026-12-23T19:28:25+00:00"
 }
