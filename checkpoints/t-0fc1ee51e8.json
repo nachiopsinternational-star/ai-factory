@@ -31,14 +31,14 @@
       "substeps": [
         {
           "text": "List the main files.",
-          "status": "pending"
+          "status": "working"
         },
         {
           "text": "Find what is missing for the command.",
           "status": "pending"
         }
       ],
-      "status": "pending"
+      "status": "working"
     },
     {
       "step": "Implement that missing piece as small file changes in the repo.",
@@ -1865,5 +1865,5 @@
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T22:37:09+00:00"
+  "updated_at": "2026-12-23T22:37:49+00:00"
 }
