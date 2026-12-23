@@ -98,10 +98,10 @@
     "Once all tests pass, update the README to note the corrected Jest configuration and any required environment variables.",
     "Proceed to the next planned step: create the CI workflow that runs the full test suite on each push.",
     "Inspect and correct `backend/jest.config.js` so it does not read environment\u2011dependent values at module load time.",
-    "Add or update a Jest setup file (e.g., `backend/jest.setup.js`) that loads `.env` with `require('dotenv').config()` before any Prisma or other config is accessed."
+    "Add or update a Jest setup file (e.g., `backend/jest.setup.js`) that loads `.env` with `require('dotenv').config()` before any Prisma or other config is accessed.",
+    "Ensure the Prisma client is initialized only after environment variables are available."
   ],
   "remaining_steps": [
-    "Ensure the Prisma client is initialized only after environment variables are available.",
     "Run `npm test` in the `/backend` directory locally to verify that Jest starts, loads the config, and executes the sanity test without errors.",
     "Fix any additional path or Babel preset issues reported by Jest.",
     "Once backend tests pass, re\u2011run the full smoke test script (`scripts/smoke_test.py`) to confirm that backend Jest, frontend RTL, and Cypress tests all succeed.",
@@ -224,7 +224,7 @@
       "step": "Ensure the Prisma client is initialized only after environment variables are available.",
       "explanation": "Reviewer asked for this change: Backend test suite is failing due to Jest configuration loading errors (\"call config.load() before reading values\").; The overall test status is not passing, so the project is not yet in a stable, deployable state.; Missing or incorrect environment variable handling in Jest setup prevents tests from running.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Run `npm test` in the `/backend` directory locally to verify that Jest starts, loads the config, and executes the sanity test without errors.",
@@ -265,7 +265,9 @@
     "[workspace] committed bd34fc8 to main",
     "[Inspect and correct `backend/jest.config.js` so it does not read environment\u2011dependent values at module load time.]\nUpdated `backend/jest.config.js` to load environment variables after Jest configuration is loaded to avoid environment-dependent values at module load time.\nChanged files: backend/jest.config.js\nCommit: bd34fc8 pushed=True",
     "[workspace] committed bbf3f04 to main",
-    "[Add or update a Jest setup file (e.g., `backend/jest.setup.js`) that loads `.env` with `require('dotenv').config()` before any Prisma or other config is accessed.]\nAdded a Jest setup file to load environment variables before running tests.\nChanged files: backend/jest.setup.js\nCommit: bbf3f04 pushed=True"
+    "[Add or update a Jest setup file (e.g., `backend/jest.setup.js`) that loads `.env` with `require('dotenv').config()` before any Prisma or other config is accessed.]\nAdded a Jest setup file to load environment variables before running tests.\nChanged files: backend/jest.setup.js\nCommit: bbf3f04 pushed=True",
+    "[workspace] committed d5e2e39 to main",
+    "[Ensure the Prisma client is initialized only after environment variables are available.]\nEnsured the Prisma client is initialized only after environment variables are available by updating the Jest setup file to load environment variables before running tests.\nChanged files: backend/jest.setup.js\nCommit: d5e2e39 pushed=True"
   ],
   "compaction_count": 14,
   "step_log": [
@@ -888,8 +890,15 @@
       "model_id": "worker-mistral-4",
       "chars": 517,
       "tokens": 4816
+    },
+    {
+      "step": "Ensure the Prisma client is initialized only after environment variables are available.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 537,
+      "tokens": 4871
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T16:05:57+00:00"
+  "updated_at": "2026-12-23T16:08:21+00:00"
 }
