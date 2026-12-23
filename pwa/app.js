@@ -64,7 +64,12 @@
     els.newRepoName.style.display = els.targetRepo.value === "new" ? "" : "none";
   }
   if (els.targetRepo) {
-    const savedRepo = localStorage.getItem(STORE.targetRepo);
+    let savedRepo = localStorage.getItem(STORE.targetRepo);
+    // Old default was the factory repo. New apps must use their own repo.
+    if (savedRepo === "ai-factory") {
+      savedRepo = "new";
+      localStorage.setItem(STORE.targetRepo, savedRepo);
+    }
     if (savedRepo && Array.from(els.targetRepo.options).some((o) => o.value === savedRepo)) {
       els.targetRepo.value = savedRepo;
     }
