@@ -96,10 +96,10 @@
     "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).",
     "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
     "Create mock API routes under `pages/api/`: `products.ts`, `checkout.ts`, `contact.ts`, and `orders.ts` returning appropriate JSON.",
-    "Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes."
+    "Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes.",
+    "Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success."
   ],
   "remaining_steps": [
-    "Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
     "Add a CI workflow file (`.github/workflows/ci.yml`) that checks out the repo, installs dependencies, and runs the smoke test script.",
     "Commit all new/modified files and push the changes.",
     "Run `npm run build` locally to verify the Next.js build succeeds.",
@@ -290,7 +290,7 @@
       "step": "Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
       "explanation": "Reviewer asked for this change: The CI test run failed with exit code 127: `next` command not found, indicating Next.js is not installed or not available in the environment.; No files were detected as added or modified in the latest commit, so the required pages, components, API routes, and configuration files are missing.; The `package.json` either is missing or contains invalid JSON, preventing dependency installation and scri",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Add a CI workflow file (`.github/workflows/ci.yml`) that checks out the repo, installs dependencies, and runs the smoke test script.",
@@ -347,7 +347,8 @@
     "[- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.]\nAdded the HomePage component to the landing page, which includes HeroSection, BrandStory, FeaturedProducts, and Testimonials components.\nChanged files: pages/index.tsx\nCommit: f3c0023 pushed=True",
     "[Create mock API routes under `pages/api/`: `products.ts`, `checkout.ts`, `contact.ts`, and `orders.ts` returning appropriate JSON.]\nCreated mock API routes for products, checkout, contact, and orders with appropriate JSON responses.\nChanged files: pages/api/products.ts, pages/api/checkout.ts, pages/api/contact.ts, pages/api/orders.ts\nCommit: - pushed=None",
     "[workspace] committed 1f76b85 to main",
-    "[Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes.]\nAdded Jest configuration file and basic test files for pages and API routes.\nChanged files: jest.config.js, __tests__/pages/index.test.tsx, __tests__/pages/products.test.tsx, __tests__/api/products.test.ts\nCommit: 1f76b85 pushed=True"
+    "[Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes.]\nAdded Jest configuration file and basic test files for pages and API routes.\nChanged files: jest.config.js, __tests__/pages/index.test.tsx, __tests__/pages/products.test.tsx, __tests__/api/products.test.ts\nCommit: 1f76b85 pushed=True",
+    "[Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.]\nCreated the smoke test script (`scripts/smoke_test.py`) that runs `npm run build`, `npm run lint`, and `npm test` and exits with code 0 on success.\nChanged files: scripts/smoke_test.py\nCommit: - pushed=None"
   ],
   "compaction_count": 14,
   "step_log": [
@@ -958,8 +959,15 @@
       "model_id": "worker-mistral-4",
       "chars": 2116,
       "tokens": 3053
+    },
+    {
+      "step": "Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 783,
+      "tokens": 2591
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T16:49:52+00:00"
+  "updated_at": "2026-12-23T16:52:18+00:00"
 }
