@@ -1,29 +1,29 @@
 # Plan plan-8d6e4d10cc
 
-- Revision: 3
-- Updated: 2026-12-23T11:33:18+00:00
-- Goal: Build a comprehensive custom e-commerce web application for the user to sell books directly to customers.
+- Revision: 4
+- Updated: 2026-12-23T11:33:54+00:00
+- Goal: Build a comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory and order management.
 
 ## Plan
 
 <!-- PLAN:START -->
 ## Goal
-Build a comprehensive custom e-commerce web application for the user to sell books directly to customers.
+Build a comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory and order management.
 
 ## Features / Changes
-- Responsive homepage featuring featured books, categories, and search functionality.
-- Book catalog with advanced filtering (genre, author, price, rating).
-- Product detail pages with descriptions, stock status, reviews, and "Add to Cart".
-- Full shopping cart and secure checkout flow with mock payment integration.
-- User accounts for order history and saved shipping addresses.
-- Comprehensive admin dashboard for managing inventory, viewing sales analytics, and updating order statuses.
+- Responsive homepage featuring featured books, curated categories, and global search.
+- Book catalog with advanced filtering (genre, author, price, rating) and sorting.
+- Detailed product pages featuring descriptions, stock status, customer reviews, ratings, and "Add to Cart".
+- Full shopping cart management and secure checkout flow with payment integration.
+- Customer accounts supporting order history, wishlists, and saved shipping addresses.
+- Comprehensive admin dashboard for managing inventory, tracking sales analytics, and updating order statuses.
 
 ## Subagents (optional)
-- frontend-agent: Build catalog, product pages, cart, and checkout UI.
-- backend-agent: Build database models, auth, API endpoints, and admin logic.
+- frontend-agent: Build catalog, product detail pages, cart, checkout UI, and user account portal.
+- backend-agent: Build database models, authentication, API endpoints, payment integration, and admin logic.
 
 ## Notes
-- Designed for direct-to-consumer book sales with full administrative control.
+- Includes comprehensive features for both customers and store administrators.
 <!-- PLAN:END -->
 
 ## Conversation
@@ -51,3 +51,11 @@ yes now create me a very very very very very very very very very very comprehens
 Understood! Let's build a comprehensive, full-featured bookstore platform with user authentication, inventory management, secure checkout, order tracking, and an admin dashboard. 
 
 Would you like us to include user reviews and ratings for the books in this initial release?
+
+### User
+yes everything
+
+### Architect
+Wonderful! We will include everything: a rich catalog, advanced filters, user reviews, customer accounts, secure checkout, order history, and a full admin dashboard. 
+
+Would you like us to use Stripe for mock or live payment processing in the checkout flow?
