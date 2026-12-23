@@ -1,4 +1,4 @@
-/* AI Factory PWA client.
+/* nach-ai PWA client.
  * Talks only to the Render relay with a user-supplied bearer secret kept in
  * localStorage. No provider keys, GitHub tokens, or VAPID private keys exist
  * in the browser. Render stays cold-start-on-open: the page pings /health once
@@ -1131,7 +1131,7 @@
       const suggested = String(plan.goal || "new-app").toLowerCase()
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "new-app";
       const entered = window.prompt(
-        "Name for the new GitHub repository. This app gets its own public repo, separate from AI Factory:",
+        "Name for the new GitHub repository. This app gets its own public repo, separate from nach-ai:",
         suggested
       );
       if (entered === null) return;

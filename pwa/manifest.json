@@ -1,6 +1,6 @@
 {
-  "name": "AI Dev Relay",
-  "short_name": "DevRelay",
+  "name": "nach-ai",
+  "short_name": "nach-ai",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0f172a",

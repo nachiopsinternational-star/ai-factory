@@ -35,7 +35,7 @@ try:
 except ImportError:  # package import in tests: `import relay.app`
     from relay import accounts as accounts_store
 
-app = FastAPI(title="AI Factory Relay")
+app = FastAPI(title="nach-ai Relay")
 
 
 @app.exception_handler(RequestValidationError)
@@ -851,7 +851,7 @@ async def _create_repo(name: str, user_token: str = "") -> tuple[str, str]:
                     "name": name,
                     "private": False,
                     "auto_init": True,
-                    "description": "App created by AI Factory",
+                    "description": "App created by nach-ai",
                 },
             )
             if r.status_code == 201:

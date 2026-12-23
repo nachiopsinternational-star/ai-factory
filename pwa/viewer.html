@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <title>AI Factory viewer</title>
+  <title>nach-ai viewer</title>
   <style>
     :root {
       color-scheme: dark;
@@ -47,12 +47,12 @@
   <header>
     <div class="row between">
       <div>
-        <h1 id="title">AI Factory viewer</h1>
+        <h1 id="title">nach-ai viewer</h1>
         <div id="subtitle" class="sub"></div>
       </div>
       <div class="row">
         <button id="copyBtn" type="button">Copy text</button>
-        <a class="back" href="./">Back to AI Factory</a>
+        <a class="back" href="./">Back to nach-ai</a>
       </div>
     </div>
   </header>
@@ -82,11 +82,11 @@
       var copyBtn = document.getElementById("copyBtn");
 
       function show(title, subtitle, text) {
-        titleEl.textContent = title || "AI Factory viewer";
+        titleEl.textContent = title || "nach-ai viewer";
         subtitleEl.textContent = subtitle || "";
         statusEl.style.display = "none";
         contentEl.textContent = text || "";
-        document.title = (title || "AI Factory") + " · AI Factory";
+        document.title = (title || "nach-ai") + " · nach-ai";
       }
 
       function fail(msg) {
@@ -110,7 +110,7 @@
         var secret = (localStorage.getItem("relay_secret") || localStorage.getItem("af_user_token") || "").trim();
         if (!secret) { fail("Save the relay secret in the app first."); return; }
         titleEl.textContent = "Plan " + planId;
-        document.title = "Plan " + planId + " · AI Factory";
+        document.title = "Plan " + planId + " · nach-ai";
         fetch(RELAY_URL + "/plan/" + encodeURIComponent(planId), {
           headers: { "Authorization": "Bearer " + secret },
           cache: "no-store"
@@ -139,7 +139,7 @@
         }
       } catch (_) {}
       if (!payload) { fail("Nothing to show. Open a plan or item from the app."); return; }
-      show(payload.title || "AI Factory viewer", payload.subtitle || "", payload.text || "");
+      show(payload.title || "nach-ai viewer", payload.subtitle || "", payload.text || "");
     })();
   </script>
 </body>

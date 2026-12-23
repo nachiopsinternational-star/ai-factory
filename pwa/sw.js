@@ -3,7 +3,7 @@
  * origin) are never cached and never intercepted, so cold-start-on-open works
  * and no API response is stored in the cache.
  */
-const CACHE = "ai-factory-shell-v26";
+const CACHE = "nach-ai-shell-v1";
 const SHELL = ["./", "./index.html", "./app.js", "./account.js", "./viewer.html", "./monitor.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -50,14 +50,14 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "AI Factory", body: "Open the app", url: "./" };
+  let data = { title: "nach-ai", body: "Open the app", url: "./" };
   try {
     if (event.data) data = Object.assign(data, event.data.json());
   } catch (e) {
     if (event.data) data.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || "AI Factory", {
+    self.registration.showNotification(data.title || "nach-ai", {
       body: data.body || "",
       data: { url: data.url || "./" },
     })

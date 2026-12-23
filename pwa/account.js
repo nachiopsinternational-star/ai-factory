@@ -1,4 +1,4 @@
-/* AI Factory accounts UI: owner user management, user login, token usage,
+/* nach-ai accounts UI: owner user management, user login, token usage,
  * and personal GitHub / Render / Supabase connections. */
 (function () {
   "use strict";

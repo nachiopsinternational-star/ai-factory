@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Project monitor · AI Factory</title>
+  <title>Project monitor · nach-ai</title>
   <style>
     :root {
       color-scheme: dark;
@@ -100,7 +100,7 @@
       <div class="row">
         <select id="taskSelect" aria-label="Choose task" title="Choose task"></select>
         <button id="refreshBtn" type="button">Refresh now</button>
-        <a class="back" href="./">Back to AI Factory</a>
+        <a class="back" href="./">Back to nach-ai</a>
       </div>
     </div>
   </header>
@@ -353,7 +353,7 @@
 
         $("errorBox").style.display = "none";
         $("title").textContent = tid ? "Project monitor · " + tid : "Project monitor";
-        document.title = (tid ? tid + " · " : "") + "Project monitor · AI Factory";
+        document.title = (tid ? tid + " · " : "") + "Project monitor · nach-ai";
         var subBits = [];
         if (cp) subBits.push("phase " + (cp.phase || "?"));
         if (cp) subBits.push("updated " + fmtDateTime(cp.updated_at));
@@ -563,7 +563,7 @@
       function poll() {
         var sec = secret();
         if (!sec) {
-          showError("No relay secret or user token saved. Open AI Factory first and save the secret.");
+          showError("No relay secret or user token saved. Open nach-ai first and save the secret.");
           $("subtitle").textContent = "Not connected";
           return;
         }
