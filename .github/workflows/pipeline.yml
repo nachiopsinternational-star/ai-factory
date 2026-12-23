@@ -77,6 +77,7 @@ jobs:
       client_msg_id: ${{ steps.request.outputs.client_msg_id }}
       plan_id: ${{ steps.request.outputs.plan_id }}
       target_repo: ${{ steps.load.outputs.target_repo || steps.request.outputs.target_repo }}
+      user_id: ${{ steps.request.outputs.user_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,6 +99,7 @@ jobs:
           IN_UPLOAD_KEY: ${{ github.event.client_payload.upload_key || '' }}
           IN_TARGET_REPO: ${{ github.event.client_payload.target_repo || inputs.target_repo || '' }}
           IN_TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
+          IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
         run: |
           python - <<'PY'
           import os, re, sys
@@ -136,6 +138,10 @@ jobs:
               print("error: command or task_id is required")
               sys.exit(1)
 
+          user_id = (os.environ.get("IN_USER_ID") or "").strip()
+          if not re.match(r"^u-[a-f0-9]{12}$", user_id):
+              user_id = ""
+
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"mode={mode}\n")
               fh.write(f"command={command.replace(chr(10), ' ')}\n")
@@ -144,6 +150,7 @@ jobs:
               fh.write(f"plan_id={plan_id}\n")
               fh.write(f"upload_key={upload_key}\n")
               fh.write(f"target_repo={target_repo}\n")
+              fh.write(f"user_id={user_id}\n")
           print(f"mode={mode} thread={thread or '-'} command_chars={len(command)}")
           PY
 
@@ -439,12 +446,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Load task owner tokens
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+        run: python scripts/load_user_tokens.py "$CHECKPOINT_FILE"
       - name: Check out target repo
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
         uses: actions/checkout@v4
         with:
           repository: ${{ needs.prepare.outputs.target_repo }}
-          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          token: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           path: target
           persist-credentials: false
       - name: Architect stage (plan)
@@ -525,12 +537,17 @@ jobs:
           CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
           CLI_OAUTH_JSON: ${{ secrets.CLI_OAUTH_JSON }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --materialize-cli-auth --github-env
+      - name: Load task owner tokens
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+        run: python scripts/load_user_tokens.py "$CHECKPOINT_FILE"
       - name: Check out target repo
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
         uses: actions/checkout@v4
         with:
           repository: ${{ needs.prepare.outputs.target_repo }}
-          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          token: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           path: target
           persist-credentials: false
       - name: Worker stage (execute)
@@ -541,7 +558,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: execute
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
-          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
@@ -614,12 +631,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE || secrets.CLOUDFLARE_API_BASE }}
         run: python scripts/prepare_providers.py --out litellm/runtime_config.yaml --github-env
+      - name: Load task owner tokens
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+        run: python scripts/load_user_tokens.py "$CHECKPOINT_FILE"
       - name: Check out target repo
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
         uses: actions/checkout@v4
         with:
           repository: ${{ needs.prepare.outputs.target_repo }}
-          token: ${{ secrets.TARGET_REPO_TOKEN }}
+          token: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           path: target
           persist-credentials: false
       - name: Reviewer stage (verify)
@@ -630,7 +652,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: review
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
-          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
@@ -676,12 +698,17 @@ jobs:
           path: checkpoint
       - name: Summary
         run: python -m orchestrator.handoff show --file checkpoint/checkpoint.json > checkpoint_summary.txt; head -40 checkpoint_summary.txt
+      - name: Load task owner tokens
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+        run: python scripts/load_user_tokens.py "$CHECKPOINT_FILE"
       - name: Deploy target app to Render
         id: deploy
         if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          RENDER_API_KEY: ${{ env.USER_RENDER_API_KEY || secrets.RENDER_API_KEY }}
+          TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
         run: |
@@ -727,6 +754,7 @@ jobs:
           STATUS: ${{ needs.reviewer.outputs.status }}
           LIVE_URL: ${{ steps.deploy.outputs.live_url }}
           DEPLOY_NOTE: ${{ steps.deploy.outputs.deploy_note }}
+          USER_ID: ${{ needs.prepare.outputs.user_id }}
         run: |
           python - <<'PY'
           import json, os, urllib.request
@@ -745,6 +773,7 @@ jobs:
               "thread_id": os.environ.get("THREAD_ID", ""),
               "client_msg_id": os.environ.get("CLIENT_MSG_ID", ""),
               "kind": "pipeline",
+              "user_id": os.environ.get("USER_ID", ""),
           }
           req = urllib.request.Request(
               os.environ["RELAY_URL"].rstrip("/") + "/notify",

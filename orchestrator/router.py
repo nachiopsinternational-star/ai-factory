@@ -109,11 +109,24 @@ def build_router(config_path: str | os.PathLike | None = None):
     return router, skipped
 
 
-def _content_of(response) -> tuple[str, str | None]:
+def _usage_of(response) -> int:
+    try:
+        usage = getattr(response, "usage", None)
+        if usage is None and isinstance(response, dict):
+            usage = response.get("usage")
+        total = getattr(usage, "total_tokens", None) if usage is not None else None
+        if total is None and isinstance(usage, dict):
+            total = usage.get("total_tokens") or usage.get("totalTokens")
+        return int(total or 0)
+    except Exception:  # noqa: BLE001 - usage must never break a model call
+        return 0
+
+
+def _content_of(response) -> tuple[str, str | None, int]:
     content = response.choices[0].message.content or ""
     hidden = getattr(response, "_hidden_params", None) or {}
     model_id = hidden.get("model_id") or getattr(response, "model", None)
-    return content, model_id
+    return content, model_id, _usage_of(response)
 
 
 async def _ask_proxy(role: str, messages: list[dict], session_id: str, max_tokens: int, temperature: float):
@@ -149,7 +162,7 @@ async def ask(
     budget = max_tokens or ROLE_MAX_TOKENS.get(role, 2000)
 
     if os.environ.get("LITELLM_PROXY_URL"):
-        content, model_id = await _ask_proxy(role, messages, session_id, budget, temperature)
+        content, model_id, tokens = await _ask_proxy(role, messages, session_id, budget, temperature)
     else:
         router, _ = build_router(config_path)
         response = await router.acompletion(
@@ -159,8 +172,8 @@ async def ask(
             max_tokens=budget,
             temperature=temperature,
         )
-        content, model_id = _content_of(response)
-    return {"role": role, "session_id": session_id, "model_id": model_id, "content": content}
+        content, model_id, tokens = _content_of(response)
+    return {"role": role, "session_id": session_id, "model_id": model_id, "content": content, "tokens": tokens}
 
 
 def ask_sync(role: str, prompt: str, session_id: str, **kwargs) -> dict:

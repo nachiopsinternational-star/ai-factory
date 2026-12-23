@@ -225,6 +225,7 @@ class PushPayload(BaseModel):
     client_msg_id: str = Field(default="", max_length=MAX_CLIENT_MSG_ID_CHARS)
     kind: str = Field(default="notice", max_length=20)
     live_url: str = Field(default="", max_length=500)
+    user_id: str = Field(default="", max_length=60)
 
 
 PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
@@ -287,6 +288,11 @@ class ReplyPayload(BaseModel):
     plan_rev: int = Field(default=0, ge=0)
     user_id: str = Field(default="", max_length=60)
     tokens: int = Field(default=0, ge=0, le=50_000_000)
+
+
+class InternalUsageRequest(BaseModel):
+    user_id: str = Field(min_length=3, max_length=60)
+    tokens: int = Field(ge=0, le=50_000_000)
 
 
 class LoginRequest(BaseModel):
@@ -715,9 +721,9 @@ async def approve_task(
     return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
-async def _create_repo(name: str) -> tuple[str, str]:
+async def _create_repo(name: str, user_token: str = "") -> tuple[str, str]:
     """Create a new public GitHub repo for a new app so Render can deploy it. Returns (full_name, error)."""
-    token = (os.environ.get("GITHUB_CREATE_TOKEN") or "").strip() or GITHUB_TOKEN
+    token = (user_token or "").strip() or (os.environ.get("GITHUB_CREATE_TOKEN") or "").strip() or GITHUB_TOKEN
     owner = GITHUB_REPO.split("/", 1)[0]
     headers = {
         "Authorization": f"Bearer {token}",
@@ -744,7 +750,7 @@ async def _create_repo(name: str) -> tuple[str, str]:
             if r.status_code == 422:
                 return "", "A repository with this name already exists. Choose another name."
             if r.status_code in (401, 403, 404):
-                return "", "The relay token cannot create repositories. Add a GitHub token with repo scope as GITHUB_CREATE_TOKEN on Render."
+                return "", "The GitHub token cannot create repositories. Use a token with repo scope and permission to create repositories."
             return "", f"GitHub repo creation failed: HTTP {r.status_code}"
     except Exception as exc:  # noqa: BLE001
         return "", f"GitHub repo creation failed: {type(exc).__name__}"
@@ -776,7 +782,10 @@ def _filter_status_for_user(data: dict, uid: str) -> dict:
         c for c in (out.get("checkpoints") or [])
         if isinstance(c, dict) and str(c.get("user_id") or "") == uid
     ]
-    out["briefs"] = []
+    out["briefs"] = [
+        b for b in (out.get("briefs") or [])
+        if isinstance(b, dict) and str(b.get("user_id") or "") == uid
+    ]
     out["latest_run"] = None
     out["latest_checkpoint"] = None
     out["active_checkpoint"] = None
@@ -990,6 +999,58 @@ async def health():
     return {"ok": True, "ts": _now_iso()}
 
 
+@app.get("/internal/user-tokens/{uid}")
+async def internal_user_tokens(uid: str, authorization: str | None = Header(default=None)):
+    """Owner-only: pipeline jobs fetch a task owner's connected provider tokens."""
+    verify_auth(authorization)
+    if not re.match(r"^u-[a-f0-9]{12}$", uid or ""):
+        raise HTTPException(status_code=422, detail="user_id is not valid")
+    try:
+        user = await accounts_store.get_user(uid)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    if not isinstance(user, dict):
+        raise HTTPException(status_code=404, detail="user not found")
+    conns = user.get("connections") if isinstance(user.get("connections"), dict) else {}
+    gh = conns.get("github") if isinstance(conns.get("github"), dict) else {}
+    rnd = conns.get("render") if isinstance(conns.get("render"), dict) else {}
+    sb = conns.get("supabase") if isinstance(conns.get("supabase"), dict) else {}
+    return {
+        "user_id": uid,
+        "tokens": {
+            "github": str((gh or {}).get("token") or ""),
+            "render": str((rnd or {}).get("api_key") or ""),
+            "render_service_id": str((rnd or {}).get("service_id") or ""),
+            "supabase": str((sb or {}).get("access_token") or ""),
+            "supabase_project_ref": str((sb or {}).get("project_ref") or ""),
+        },
+    }
+
+
+@app.post("/internal/usage")
+async def internal_usage(payload: InternalUsageRequest, authorization: str | None = Header(default=None)):
+    """Owner-only: pipeline stages add project-task token usage for a user."""
+    verify_auth(authorization)
+    if not re.match(r"^u-[a-f0-9]{12}$", payload.user_id or ""):
+        raise HTTPException(status_code=422, detail="user_id is not valid")
+    try:
+        await accounts_store.add_usage(payload.user_id, int(payload.tokens))
+        user = await accounts_store.get_user(payload.user_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+    if not isinstance(user, dict):
+        raise HTTPException(status_code=404, detail="user not found")
+    limit = int(user.get("token_limit") or 0)
+    used = int(user.get("tokens_used") or 0)
+    return {
+        "ok": True,
+        "user_id": payload.user_id,
+        "tokens_used": used,
+        "token_limit": limit,
+        "exceeded": bool(limit > 0 and used >= limit),
+    }
+
+
 @app.post("/command")
 async def send_command(
     payload: object = Body(...),
@@ -1015,7 +1076,21 @@ async def send_command(
                 status_code=422,
                 detail="new_repo: give a valid repository name (2-100 letters, numbers, dots, dashes or underscores)",
             )
-        full_name, create_error = await _create_repo(repo_name)
+        create_token = ""
+        if auth["role"] == "user":
+            try:
+                raw_user = await accounts_store.get_user(auth["user_id"])
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status_code=502, detail=f"accounts unavailable: {type(exc).__name__}") from None
+            conns = (raw_user or {}).get("connections") or {}
+            gh = conns.get("github") if isinstance(conns.get("github"), dict) else {}
+            create_token = str((gh or {}).get("token") or "").strip()
+            if not create_token:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Connect your GitHub account in My connections first. New apps are created in your GitHub account.",
+                )
+        full_name, create_error = await _create_repo(repo_name, create_token)
         if create_error:
             raise HTTPException(status_code=502, detail=create_error)
         item["target_repo"] = full_name
@@ -1116,6 +1191,7 @@ async def notify(
                     "body": stored_body,
                     "url": payload.url,
                     "live_url": payload.live_url,
+                    "user_id": payload.user_id,
                     "thread_id": payload.thread_id if thread_ok else "",
                     "client_msg_id": payload.client_msg_id,
                     "kind": payload.kind,
@@ -1206,6 +1282,7 @@ def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str =
     return {
         "task_id": task_id,
         "branch": branch,
+        "user_id": str(cp.get("user_id") or ""),
         "command": str(cp.get("command") or "")[:500],
         "phase": cp.get("phase") or "",
         "status": cp.get("status") or "",
@@ -1285,7 +1362,7 @@ async def _collect_status() -> dict:
         branches = br_res or []
         wip_pairs: list[tuple[dict, str, str]] = []
         for branch in branches:
-            if len(wip_pairs) >= 4:
+            if len(wip_pairs) >= 12:
                 break
             branch_name = str(branch.get("name") or "")
             if not branch_name.startswith("wip/chain/"):
@@ -1360,7 +1437,7 @@ async def _collect_status() -> dict:
         "latest_checkpoint": checkpoints[0] if checkpoints else None,
         "gated_checkpoint": gated_cp,
         "runs": runs[:12],
-        "checkpoints": checkpoints[:6],
+        "checkpoints": checkpoints[:12],
         "plans": plans[:20],
         "briefs": briefs[:12],
         "replies": list(_REPLIES)[:25],

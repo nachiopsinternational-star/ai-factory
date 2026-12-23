@@ -142,6 +142,30 @@ def handoff_reason(exc: Exception) -> str | None:
     return None
 
 
+def _report_project_usage(cp: Checkpoint, tokens: int) -> None:
+    """Count project-task tokens for a user account and enforce the limit."""
+    if not cp.user_id or tokens <= 0:
+        return
+    relay = (os.environ.get("RELAY_URL") or "").strip().rstrip("/")
+    secret = (os.environ.get("RELAY_SECRET") or "").strip()
+    if not relay or not secret:
+        return
+    body = json.dumps({"user_id": cp.user_id, "tokens": int(tokens)}).encode("utf-8")
+    req = urllib.request.Request(
+        relay + "/internal/usage",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + secret},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+    except Exception:  # noqa: BLE001 - usage reporting must not break the worker
+        return
+    if isinstance(data, dict) and data.get("exceeded"):
+        raise TaskBlocked("Token limit reached. Ask the owner to raise your limit.")
+
+
 def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, prompt: str, temperature: float = 0.2) -> dict:
     """Call one role with sticky session, backoff, and handoff classification."""
     last_exc: Exception | None = None
@@ -157,8 +181,9 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
             )
             guard.check()
             cp.quota_failures = 0
+            _report_project_usage(cp, int(result.get("tokens") or 0))
             return result
-        except HandoffRequired:
+        except (HandoffRequired, TaskBlocked):
             raise
         except Exception as exc:  # noqa: BLE001
             reason = handoff_reason(exc)
