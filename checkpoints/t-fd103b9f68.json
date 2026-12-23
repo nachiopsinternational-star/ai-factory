@@ -109,10 +109,10 @@
     "Add Tailwind CSS configuration files (`tailwind.config.ts` or `.cjs`, `postcss.config.cjs`) and a global CSS file with Tailwind directives.",
     "Implement the core Next.js app structure:",
     "- `pages/_app.tsx` wrapping the app with a Layout component.",
-    "- `pages/_document.tsx` for custom document if needed."
+    "- `pages/_document.tsx` for custom document if needed.",
+    "- `components/Layout.tsx` with header/footer."
   ],
   "remaining_steps": [
-    "- `components/Layout.tsx` with header/footer.",
     "- UI components: `components/HeroSection.tsx`, `components/BrandStory.tsx`, `components/FeaturedProducts.tsx`, `components/Testimonials.tsx`.",
     "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).",
     "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
@@ -462,7 +462,9 @@
     "[workspace] committed 5e5fa6b to main",
     "[- `pages/_app.tsx` wrapping the app with a Layout component.]\nUpdated pages/_app.tsx to wrap the app with the Layout component and CartProvider.\nChanged files: pages/_app.tsx\nCommit: 5e5fa6b pushed=True",
     "[workspace] committed 14e2a9c to main",
-    "[- `pages/_document.tsx` for custom document if needed.]\nUpdated pages/_document.tsx to include essential meta tags for SEO and accessibility.\nChanged files: pages/_document.tsx\nCommit: 14e2a9c pushed=True"
+    "[- `pages/_document.tsx` for custom document if needed.]\nUpdated pages/_document.tsx to include essential meta tags for SEO and accessibility.\nChanged files: pages/_document.tsx\nCommit: 14e2a9c pushed=True",
+    "[workspace] committed 8db4531 to main",
+    "[- `components/Layout.tsx` with header/footer.]\nUpdated components/Layout.tsx to include a mobile menu toggle and responsive design for the header and footer.\nChanged files: components/Layout.tsx\nCommit: 8db4531 pushed=True"
   ],
   "compaction_count": 16,
   "step_log": [
@@ -1171,8 +1173,15 @@
       "model_id": "worker-mistral-4",
       "chars": 769,
       "tokens": 2446
+    },
+    {
+      "step": "- `components/Layout.tsx` with header/footer.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 6480,
+      "tokens": 4565
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T17:17:15+00:00"
+  "updated_at": "2026-12-23T17:19:48+00:00"
 }
