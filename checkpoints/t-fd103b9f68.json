@@ -22,10 +22,10 @@
     "Create shared layout: add components/Layout.tsx with header/footer and wrap pages/_app.tsx with Layout.",
     "[subagent:frontend-agent] Create components/HeroSection.tsx with a full\u2011width background image, headline, sub\u2011headline, and CTA button.",
     "[subagent:frontend-agent] Create components/BrandStory.tsx containing the \"Bean to Bar\" narrative and an illustrative image.",
-    "[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price."
+    "[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price.",
+    "[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings."
   ],
   "remaining_steps": [
-    "[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings.",
     "[subagent:backend-agent] Add pages/api/products.ts that returns a JSON array of mock product objects (id, name, price, image, tags).",
     "[subagent:backend-agent] Add pages/api/checkout.ts that accepts POST requests and returns {status: \"success\"} (no real payment integration).",
     "[subagent:backend-agent] Add pages/api/contact.ts that accepts POST requests, logs the payload to console, and returns {status: \"received\"}."
@@ -35,8 +35,8 @@
       "name": "frontend-agent",
       "task": "Build responsive landing page UI components using React/Next.js and Tailwind CSS.",
       "total": 4,
-      "done": 3,
-      "status": "working"
+      "done": 4,
+      "status": "done"
     },
     {
       "name": "backend-agent",
@@ -67,7 +67,9 @@
     "[workspace] committed 7adbe7b to main",
     "[[subagent:frontend-agent] Create components/BrandStory.tsx containing the \"Bean to Bar\" narrative and an illustrative image.]\nCreated components/BrandStory.tsx with the 'Bean to Bar' narrative, craftsmanship details, and an illustrative image placeholder.\nChanged files: components/BrandStory.tsx\nCommit: 7adbe7b pushed=True",
     "[workspace] committed 6a46dcc to main",
-    "[[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price.]\nCreate components/FeaturedProducts.tsx with a mock product array and card grid showing image, name, and price.\nChanged files: components/FeaturedProducts.tsx\nCommit: 6a46dcc pushed=True"
+    "[[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price.]\nCreate components/FeaturedProducts.tsx with a mock product array and card grid showing image, name, and price.\nChanged files: components/FeaturedProducts.tsx\nCommit: 6a46dcc pushed=True",
+    "[workspace] committed 9f2fc02 to main",
+    "[[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings.]\nCreated components/Testimonials.tsx with three static testimonial cards featuring star ratings and customer quotes.\nChanged files: components/Testimonials.tsx\nCommit: 9f2fc02 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -109,8 +111,15 @@
       "model_id": "worker-openrouter-2",
       "chars": 1966,
       "agent": "frontend-agent"
+    },
+    {
+      "step": "[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 3696,
+      "agent": "frontend-agent"
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T13:09:49+00:00"
+  "updated_at": "2026-12-23T13:13:59+00:00"
 }
