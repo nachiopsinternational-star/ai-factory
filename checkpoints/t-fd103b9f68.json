@@ -66,10 +66,10 @@
     "Create the cart UI component (e.g., a sidebar) and ensure \"Add to Cart\" buttons dispatch actions to the context.",
     "Add mock product data and ensure the product catalog and detail pages fetch and display this data correctly.",
     "Implement a simple checkout flow that uses the mock `/api/checkout` endpoint and displays an order confirmation page.",
-    "Add a minimal admin dashboard page with in\u2011memory product management (add/edit/delete) and order viewing."
+    "Add a minimal admin dashboard page with in\u2011memory product management (add/edit/delete) and order viewing.",
+    "Write unit/integration tests for the new components, pages, and API routes using Jest and React Testing Library."
   ],
   "remaining_steps": [
-    "Write unit/integration tests for the new components, pages, and API routes using Jest and React Testing Library.",
     "Update the CI workflow to run the new smoke test script (or npm script) and confirm that `npm run build && npm run lint && npm test` exits with code 0.",
     "Run the full build and test pipeline locally, fix any remaining errors, and commit the changes."
   ],
@@ -103,7 +103,9 @@
     "[workspace] committed 9a8a456 to main",
     "[Implement a simple checkout flow that uses the mock `/api/checkout` endpoint and displays an order confirmation page.]\nImplemented a simple checkout flow using the mock /api/checkout endpoint and added an order confirmation page.\nChanged files: pages/checkout.tsx, pages/order-confirmation.tsx\nCommit: 9a8a456 pushed=True",
     "[workspace] committed e003317 to main",
-    "[Add a minimal admin dashboard page with in\u2011memory product management (add/edit/delete) and order viewing.]\nAdded a minimal admin dashboard page with in-memory product management and order viewing functionality.\nChanged files: pages/admin.tsx\nCommit: e003317 pushed=True"
+    "[Add a minimal admin dashboard page with in\u2011memory product management (add/edit/delete) and order viewing.]\nAdded a minimal admin dashboard page with in-memory product management and order viewing functionality.\nChanged files: pages/admin.tsx\nCommit: e003317 pushed=True",
+    "[workspace] committed e9a24ff to main",
+    "[Write unit/integration tests for the new components, pages, and API routes using Jest and React Testing Library.]\nAdded unit and integration tests for new components, pages, and API routes using Jest and React Testing Library.\nChanged files: __tests__/pages/checkout.test.tsx, __tests__/pages/order-confirmation.test.tsx, __tests__/pages/admin.test.tsx, __tests__/api/checkout.test.ts\nCommit: e9a24ff pushed=True"
   ],
   "compaction_count": 10,
   "step_log": [
@@ -490,8 +492,15 @@
       "model_id": "worker-mistral-4",
       "chars": 5443,
       "tokens": 3587
+    },
+    {
+      "step": "Write unit/integration tests for the new components, pages, and API routes using Jest and React Testing Library.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 3405,
+      "tokens": 3106
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T15:33:56+00:00"
+  "updated_at": "2026-12-23T15:36:27+00:00"
 }
