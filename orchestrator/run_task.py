@@ -42,18 +42,18 @@ from orchestrator.handoff import (
     write_github_outputs,
 )
 
-MAX_STEPS = 12
-MAX_CHAIN = int(os.environ.get("PIPELINE_MAX_CHAIN", "500") or "500")
+MAX_STEPS = 0  # 0 = no limit on how many steps a plan can have
+MAX_CHAIN = 0  # 0 = no limit on automatic continuations
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
 Turn the task command into a short plan, a list of concrete steps, and optional subagents.
-Rules: each step is one self-contained unit of work (one file or one check). 3 to 12 main steps.
+Rules: each step is one self-contained unit of work (one file or one check). Use as many main steps as the task needs, with no upper limit. A larger app can need 20 or more steps; cover every part fully.
 The Worker applies file edits to the repository and commits them directly to the default branch (main).
 Steps must be concrete: name the files to change, the behaviour to add, and the checks to run.
 Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
-Each subagent has a short name (lowercase letters, digits, dash), one specific task, and 1 to 4 concrete steps.
-Total steps across main and subagents must be 3 to 16. Steps are executed in order; keep dependencies ordered.
+Each subagent has a short name (lowercase letters, digits, dash), one specific task, and as many concrete steps as its task needs.
+Total steps across main and subagents have no upper limit. Steps are executed in order; keep dependencies ordered.
 Do not include steps that read secrets or deploy.
 Reply with ONE JSON object and nothing else:
 {"summary": "2-3 sentence plan", "steps": ["step 1", "step 2", ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": ["step 1", "step 2"]}]}
@@ -318,7 +318,7 @@ def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
             continue
         name = re.sub(r"[^a-z0-9-]", "", str(item.get("name") or "").lower())[:24].strip("-")
         task = str(item.get("task") or "").strip()[:300]
-        steps = [str(s).strip() for s in (item.get("steps") or []) if str(s).strip()][:4]
+        steps = [str(s).strip() for s in (item.get("steps") or []) if str(s).strip()]
         if not name or not task or not steps or name in seen:
             continue
         seen.add(name)
@@ -330,10 +330,14 @@ def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
 
 
 def _max_chain() -> int:
+    """Continuation cap. 0 means no cap (default): the task keeps going until done."""
+    raw = (os.environ.get("PIPELINE_MAX_CHAIN") or "").strip().lower()
+    if not raw or raw in ("0", "unlimited", "infinity", "none", "false"):
+        return 0
     try:
-        return max(1, int(os.environ.get("PIPELINE_MAX_CHAIN", "500") or "500"))
+        return max(0, int(raw))
     except ValueError:
-        return 500
+        return 0
 
 
 def _auto_continue() -> bool:
@@ -510,11 +514,11 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
             ],
             "subagents": [],
         }
-    steps = [str(s).strip() for s in data["steps"] if str(s).strip()][:MAX_STEPS]
+    steps = [str(s).strip() for s in data["steps"] if str(s).strip()]
     if not steps:
         raise TaskBlocked("architect plan had no steps")
     subagent_records, subagent_steps = parse_subagents(data)
-    queue = (steps + subagent_steps)[:MAX_TOTAL_STEPS]
+    queue = steps + subagent_steps
     cp.summary = str(data.get("summary", "")).strip()[:2000]
     cp.notes = []
     cp.subagents = subagent_records
@@ -737,7 +741,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         cp.last_failure = None
         if _auto_continue():
             cp.cycle_count += 1
-            if cp.chain_seq >= _max_chain():
+            if _max_chain() > 0 and cp.chain_seq >= _max_chain():
                 _block_chain_limit(cp, path, push_wip, f"continuous loop reached chain cap {_max_chain()}")
                 return "blocked"
             cp.chain_seq += 1
@@ -769,9 +773,9 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         persist(cp, path, push_wip)
         return "done"
 
-    steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()][:MAX_STEPS]
+    steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()]
     if verdict == "revise" and steps:
-        if cp.chain_seq >= _max_chain():
+        if _max_chain() > 0 and cp.chain_seq >= _max_chain():
             _block_chain_limit(cp, path, push_wip, f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
             return "blocked"
         cp.phase = "execute"
@@ -861,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"paused": record, "paused_until": cp.paused_until}, indent=2), file=sys.stderr)
                 return finish(False, "paused")
 
-            if cp.chain_seq >= _max_chain():
+            if _max_chain() > 0 and cp.chain_seq >= _max_chain():
                 _block_chain_limit(
                     cp, args.checkpoint, push_wip,
                     f"continuation cap {_max_chain()} reached ({stop.reason})",

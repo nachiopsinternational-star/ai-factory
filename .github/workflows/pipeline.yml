@@ -563,7 +563,7 @@ jobs:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
-          PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
+          PIPELINE_MAX_CHAIN: '0'
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
@@ -656,7 +656,7 @@ jobs:
           PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
-          PIPELINE_MAX_CHAIN: ${{ vars.PIPELINE_MAX_CHAIN }}
+          PIPELINE_MAX_CHAIN: '0'
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
