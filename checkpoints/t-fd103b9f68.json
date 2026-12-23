@@ -18,10 +18,10 @@
   "status": "running",
   "completed_steps": [
     "Initialize Next.js app: create package.json, install next, react, react-dom, and set up scripts; run `npx create-next-app@latest . --typescript --eslint`.",
-    "Add Tailwind CSS: install tailwindcss, postcss, autoprefixer; create tailwind.config.js and postcss.config.js; add Tailwind directives to globals.css."
+    "Add Tailwind CSS: install tailwindcss, postcss, autoprefixer; create tailwind.config.js and postcss.config.js; add Tailwind directives to globals.css.",
+    "Create shared layout: add components/Layout.tsx with header/footer and wrap pages/_app.tsx with Layout."
   ],
   "remaining_steps": [
-    "Create shared layout: add components/Layout.tsx with header/footer and wrap pages/_app.tsx with Layout.",
     "[subagent:frontend-agent] Create components/HeroSection.tsx with a full\u2011width background image, headline, sub\u2011headline, and CTA button.",
     "[subagent:frontend-agent] Create components/BrandStory.tsx containing the \"Bean to Bar\" narrative and an illustrative image.",
     "[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price.",
@@ -59,7 +59,9 @@
   "notes": [
     "[workspace] committed b5266d6 to main",
     "[Initialize Next.js app: create package.json, install next, react, react-dom, and set up scripts; run `npx create-next-app@latest . --typescript --eslint`.]\nInitialized a Next.js project with TypeScript, ESLint, and Tailwind CSS configuration, including package.json, tsconfig, and core config files.\nChanged files: package.json, tsconfig.json, next.config.mjs, tailwind.config.ts, postcss.config.mjs, .eslintrc.json, next-env.d.ts\nCommit: b5266d6 pushed=True",
-    "[Add Tailwind CSS: install tailwindcss, postcss, autoprefixer; create tailwind.config.js and postcss.config.js; add Tailwind directives to globals.css.]\nTailwind CSS is already configured in the repo (tailwind.config.ts, postcss.config.mjs, and package.json dependencies). No file changes are needed for this step."
+    "[Add Tailwind CSS: install tailwindcss, postcss, autoprefixer; create tailwind.config.js and postcss.config.js; add Tailwind directives to globals.css.]\nTailwind CSS is already configured in the repo (tailwind.config.ts, postcss.config.mjs, and package.json dependencies). No file changes are needed for this step.",
+    "[workspace] committed 2e19fa2 to main",
+    "[Create shared layout: add components/Layout.tsx with header/footer and wrap pages/_app.tsx with Layout.]\nCreated a shared Layout component with header and footer, and updated pages/_app.tsx to wrap the application with the Layout.\nChanged files: components/Layout.tsx, pages/_app.tsx\nCommit: 2e19fa2 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -74,8 +76,14 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 199
+    },
+    {
+      "step": "Create shared layout: add components/Layout.tsx with header/footer and wrap pages/_app.tsx with Layout.",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 5470
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T13:05:56+00:00"
+  "updated_at": "2026-12-23T13:06:04+00:00"
 }
