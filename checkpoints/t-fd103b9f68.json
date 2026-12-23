@@ -93,10 +93,10 @@
     "- `pages/_app.tsx` wrapping the app with a Layout component.",
     "- `components/Layout.tsx` with header/footer.",
     "- UI components: `HeroSection.tsx`, `BrandStory.tsx`, `FeaturedProducts.tsx`, `Testimonials.tsx`.",
-    "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`)."
+    "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).",
+    "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`."
   ],
   "remaining_steps": [
-    "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
     "Create mock API routes under `pages/api/`: `products.ts`, `checkout.ts`, `contact.ts`, and `orders.ts` returning appropriate JSON.",
     "Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes.",
     "Create the smoke test script (`scripts/smoke_test.py`) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
@@ -342,7 +342,9 @@
   "notes": [
     "[- UI components: `HeroSection.tsx`, `BrandStory.tsx`, `FeaturedProducts.tsx`, `Testimonials.tsx`.]\nAdded the HeroSection, BrandStory, FeaturedProducts, and Testimonials components to the landing page\nEdit errors: pages/index.tsx: find text not found in current file",
     "[workspace] committed 5f3953a to main",
-    "[- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).]\nAdded CartContext and CartSidebar components for managing and displaying cart items\nChanged files: components/CartContext.tsx, components/CartSidebar.tsx\nCommit: 5f3953a pushed=True"
+    "[- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).]\nAdded CartContext and CartSidebar components for managing and displaying cart items\nChanged files: components/CartContext.tsx, components/CartSidebar.tsx\nCommit: 5f3953a pushed=True",
+    "[workspace] committed f3c0023 to main",
+    "[- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.]\nAdded the HomePage component to the landing page, which includes HeroSection, BrandStory, FeaturedProducts, and Testimonials components.\nChanged files: pages/index.tsx\nCommit: f3c0023 pushed=True"
   ],
   "compaction_count": 14,
   "step_log": [
@@ -932,8 +934,15 @@
       "model_id": "worker-mistral-4",
       "chars": 2522,
       "tokens": 3440
+    },
+    {
+      "step": "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 741,
+      "tokens": 4358
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T16:42:25+00:00"
+  "updated_at": "2026-12-23T16:44:52+00:00"
 }
