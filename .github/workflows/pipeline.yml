@@ -711,8 +711,14 @@ jobs:
           TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          USER_ID: ${{ needs.prepare.outputs.user_id }}
+          USER_RENDER_API_KEY: ${{ env.USER_RENDER_API_KEY }}
         run: |
-          python -m orchestrator.deploy --repo "$TARGET_REPO" --branch main --json > deploy_result.json || true
+          if [ -n "$USER_ID" ] && [ -z "$USER_RENDER_API_KEY" ]; then
+            echo '{"ok":false,"error":"Connect your Render account in My connections to deploy this app on your Render account."}' > deploy_result.json
+          else
+            python -m orchestrator.deploy --repo "$TARGET_REPO" --branch main --json > deploy_result.json || true
+          fi
           cat deploy_result.json
           python - <<'PY'
           import json, os
