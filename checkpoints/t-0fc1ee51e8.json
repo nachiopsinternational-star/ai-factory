@@ -70,10 +70,10 @@
     "Update the README with any new setup or testing instructions resulting from the fixes.",
     "Add Jest (and any required presets like `babel-jest` if using ES modules) to the backend `package.json` devDependencies.",
     "Run `npm install` in the `/backend` directory to install the new dev dependencies.",
-    "Verify that the `test` script in `backend/package.json` correctly invokes Jest (e.g., \"test\": \"jest --coverage\")."
+    "Verify that the `test` script in `backend/package.json` correctly invokes Jest (e.g., \"test\": \"jest --coverage\").",
+    "Ensure a valid `jest.config.js` exists and is referenced correctly."
   ],
   "remaining_steps": [
-    "Ensure a valid `jest.config.js` exists and is referenced correctly.",
     "Confirm that at least one test file exists under `backend/tests/` so Jest can run.",
     "Re\u2011run `npm test` in the backend to ensure Jest executes and all tests pass.",
     "After backend tests pass, re\u2011run the full smoke test script to verify the entire test pipeline (backend, frontend, Cypress) succeeds."
@@ -109,7 +109,9 @@
     "[Add Jest (and any required presets like `babel-jest` if using ES modules) to the backend `package.json` devDependencies.]\nAdded jest, babel-jest, @babel/core, @babel/preset-env, supertest and jest-environment-node to backend devDependencies so the `jest` binary is installed and available.\nChanged files: backend/package.json\nCommit: 380601e pushed=True",
     "[Run `npm install` in the `/backend` directory to install the new dev dependencies.]\nThis step requires executing `npm install` in /backend, which is a shell action rather than a repository edit; no source files needed to change, so the backend devDependencies added in the previous step (jest, babel-jest, @babel/core, @babel/preset-env, supertest, jest-environment-node) will be installed by the runtime/CI when the command runs.",
     "[workspace] committed cd73c94 to main",
-    "[Verify that the `test` script in `backend/package.json` correctly invokes Jest (e.g., \"test\": \"jest --coverage\").]\nRewrote backend/package.json so the `test` script explicitly invokes Jest with coverage (`jest --runInBand --coverage`), added a `test:ci` variant, and kept all runtime/dev dependencies (including jest, babel-jest, @babel/core, @babel/preset-env, supertest, jest-environment-node) so the jest binary resolves after install.\nChanged files: backend/package.json\nCommit: cd73c94 pushed=True"
+    "[Verify that the `test` script in `backend/package.json` correctly invokes Jest (e.g., \"test\": \"jest --coverage\").]\nRewrote backend/package.json so the `test` script explicitly invokes Jest with coverage (`jest --runInBand --coverage`), added a `test:ci` variant, and kept all runtime/dev dependencies (including jest, babel-jest, @babel/core, @babel/preset-env, supertest, jest-environment-node) so the jest binary resolves after install.\nChanged files: backend/package.json\nCommit: cd73c94 pushed=True",
+    "[workspace] committed 8fde36c to main",
+    "[Ensure a valid `jest.config.js` exists and is referenced correctly.]\nRewrote backend/jest.config.js as a self-contained, valid Jest config (node testEnvironment, tests/ discovery, coverage settings, setupFiles entry) and added backend/jest.setup.js so the config resolves cleanly; also added a .babel.js transform config so Jest can parse the ESM-style source without extra setup.\nChanged files: backend/jest.config.js, backend/jest.setup.js, backend/babel.config.js\nCommit: 8fde36c pushed=True"
   ],
   "compaction_count": 10,
   "step_log": [
@@ -508,8 +510,15 @@
       "model_id": "worker-nvidia-3",
       "chars": 1897,
       "tokens": 5576
+    },
+    {
+      "step": "Ensure a valid `jest.config.js` exists and is referenced correctly.",
+      "role": "worker",
+      "model_id": "worker-nvidia-3",
+      "chars": 2888,
+      "tokens": 5230
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T14:59:42+00:00"
+  "updated_at": "2026-12-23T15:00:21+00:00"
 }
