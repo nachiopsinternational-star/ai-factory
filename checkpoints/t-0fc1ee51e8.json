@@ -126,10 +126,10 @@
     "Re\u2011run the full smoke test script (`scripts/smoke_test.py`) to verify the entire pipeline (backend Jest, frontend RTL, Cypress) succeeds.",
     "Update the README with the new Jest setup instructions and any required environment variable notes.",
     "Create or update `backend/jest.setup.js` to load environment variables with `require('dotenv').config();` before any other code runs.",
-    "Modify `backend/jest.config.js` to remove any direct references to environment variables or Prisma client initialization at module load time; use `setupFilesAfterEnv` to point to the new setup file."
+    "Modify `backend/jest.config.js` to remove any direct references to environment variables or Prisma client initialization at module load time; use `setupFilesAfterEnv` to point to the new setup file.",
+    "Refactor `backend/src/prisma.js` (or wherever PrismaClient is instantiated) to lazily create the client after the setup script runs, e.g., export a function that returns a new PrismaClient on first call."
   ],
   "remaining_steps": [
-    "Refactor `backend/src/prisma.js` (or wherever PrismaClient is instantiated) to lazily create the client after the setup script runs, e.g., export a function that returns a new PrismaClient on first call.",
     "Ensure at least one test file exists (e.g., `backend/tests/sanity.test.js`) so Jest has something to execute.",
     "Run `npm test` in the `/backend` directory locally and verify that all backend tests pass with 0 failures.",
     "Re\u2011run the full smoke test script (`scripts/smoke_test.py`) to confirm the entire pipeline (backend Jest, frontend RTL, Cypress) succeeds.",
@@ -420,7 +420,7 @@
       "step": "Refactor `backend/src/prisma.js` (or wherever PrismaClient is instantiated) to lazily create the client after the setup script runs, e.g., export a function that returns a new PrismaClient on first call.",
       "explanation": "Reviewer asked for this change: Backend test suite is failing (exit_code 1) due to Jest configuration loading before environment variables are available.; The plan is not yet complete \u2013 deployment pipeline, monitoring/logging, and final documentation are still open tasks.; The repository state shows no recent file changes, so the failing tests have not been addressed.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Ensure at least one test file exists (e.g., `backend/tests/sanity.test.js`) so Jest has something to execute.",
@@ -461,7 +461,9 @@
     "[workspace] committed db98e23 to main",
     "[Create or update `backend/jest.setup.js` to load environment variables with `require('dotenv').config();` before any other code runs.]\nCreated or updated `backend/jest.setup.js` to load environment variables with `require('dotenv').config();` before any other code runs.\nChanged files: backend/jest.setup.js\nCommit: db98e23 pushed=True",
     "[workspace] committed c34df3c to main",
-    "[Modify `backend/jest.config.js` to remove any direct references to environment variables or Prisma client initialization at module load time; use `setupFilesAfterEnv` to point to the new setup file.]\nModified `backend/jest.config.js` to remove direct references to environment variables and Prisma client initialization at module load time, and to use `setupFilesAfterEnv` to point to the new setup file.\nChanged files: backend/jest.config.js\nCommit: c34df3c pushed=True"
+    "[Modify `backend/jest.config.js` to remove any direct references to environment variables or Prisma client initialization at module load time; use `setupFilesAfterEnv` to point to the new setup file.]\nModified `backend/jest.config.js` to remove direct references to environment variables and Prisma client initialization at module load time, and to use `setupFilesAfterEnv` to point to the new setup file.\nChanged files: backend/jest.config.js\nCommit: c34df3c pushed=True",
+    "[workspace] committed e0f0987 to main",
+    "[Refactor `backend/src/prisma.js` (or wherever PrismaClient is instantiated) to lazily create the client after the setup script runs, e.g., export a function that returns a new PrismaClient on first call.]\nRefactored `backend/src/prisma.js` to lazily create the PrismaClient after the setup script runs, ensuring environment variables are loaded before client initialization.\nChanged files: backend/src/prisma.js\nCommit: e0f0987 pushed=True"
   ],
   "compaction_count": 20,
   "step_log": [
@@ -1308,8 +1310,15 @@
       "model_id": "worker-mistral-4",
       "chars": 556,
       "tokens": 4870
+    },
+    {
+      "step": "Refactor `backend/src/prisma.js` (or wherever PrismaClient is instantiated) to lazily create the client after the setup script runs, e.g., export a function that returns a new PrismaClient on first call.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 464,
+      "tokens": 4945
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T17:10:43+00:00"
+  "updated_at": "2026-12-23T17:13:09+00:00"
 }
