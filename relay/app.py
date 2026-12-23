@@ -1478,6 +1478,23 @@ def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str =
         "test_passed": (cp.get("test_status") or {}).get("passed"),
         "last_failure": cp.get("last_failure"),
         "completed_steps_list": [str(s)[:160] for s in completed[:15]],
+        "step_details": [
+            {
+                "step": str(d.get("step") or "")[:200],
+                "explanation": str(d.get("explanation") or "")[:600],
+                "status": str(d.get("status") or "")[:20],
+                "substeps": [
+                    {
+                        "text": str(s.get("text") or "")[:200],
+                        "status": str(s.get("status") or "")[:20],
+                    }
+                    for s in (d.get("substeps") or [])[:12]
+                    if isinstance(s, dict)
+                ],
+            }
+            for d in (cp.get("step_details") or [])[:30]
+            if isinstance(d, dict)
+        ],
         "files_touched": [str(f)[:120] for f in (cp.get("files_touched") or [])[:20]],
         "cycle_count": int(cp.get("cycle_count") or 0),
         "plan_id": str(cp.get("plan_id") or ""),

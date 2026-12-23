@@ -484,17 +484,40 @@
         if (!cp) {
           stepsHtml.push('<div class="muted">No checkpoint yet. Steps appear when the architect finishes planning.</div>');
         } else {
-          var doneList = cp.completed_steps_list || [];
-          var leftList = cp.remaining_steps_list || [];
-          if (doneList.length) {
-            stepsHtml.push('<div class="muted">Done (' + esc(String(cp.completed_steps || doneList.length)) + ')</div><ul class="list">' +
-              doneList.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>");
+          var details = Array.isArray(cp.step_details) ? cp.step_details : [];
+          if (details.length) {
+            var doneCount = Number(cp.completed_steps || 0);
+            stepsHtml.push('<div class="muted">Plan steps (' + esc(String(details.length)) + ' · ' + esc(String(doneCount)) + ' done)</div>');
+            details.forEach(function (d, i) {
+              var status = String(d.status || "").toLowerCase();
+              var isDone = status === "done" || i < doneCount;
+              var isWorking = status === "working";
+              var dot = isDone ? "✓" : (isWorking ? "…" : "");
+              var title = esc(d.step || "");
+              var expl = esc(d.explanation || "");
+              var subs = Array.isArray(d.substeps) ? d.substeps : [];
+              stepsHtml.push('<div style="margin:8px 0 4px;border-left:2px solid ' + (isDone ? 'rgba(52,211,153,.55)' : (isWorking ? 'rgba(34,211,238,.7)' : 'rgba(120,160,255,.35)')) + ';padding-left:10px">' +
+                '<div style="font-weight:650">' + (dot ? dot + ' ' : '') + esc(String(i + 1)) + '. ' + title + '</div>' +
+                (expl ? '<div class="muted small" style="margin-top:2px">' + expl + '</div>' : '') +
+                (subs.length ? '<ul class="list" style="margin-top:4px">' + subs.map(function (s) {
+                  var sDone = String((s && s.status) || "").toLowerCase() === "done";
+                  return '<li class="' + (sDone ? 'muted' : '') + '">' + (sDone ? '✓ ' : '') + esc((s && s.text) || "") + '</li>';
+                }).join("") + '</ul>' : '') +
+              '</div>');
+            });
+          } else {
+            var doneList = cp.completed_steps_list || [];
+            var leftList = cp.remaining_steps_list || [];
+            if (doneList.length) {
+              stepsHtml.push('<div class="muted">Done (' + esc(String(cp.completed_steps || doneList.length)) + ')</div><ul class="list">' +
+                doneList.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>");
+            }
+            if (leftList.length) {
+              stepsHtml.push('<div class="muted" style="margin-top:8px">To do (' + esc(String(cp.remaining_steps || leftList.length)) + ')</div><ul class="list">' +
+                leftList.map(function (s, i) { return "<li>" + (i === 0 ? "<strong>Next: " + esc(s) + "</strong>" : esc(s)) + "</li>"; }).join("") + "</ul>");
+            }
+            if (!doneList.length && !leftList.length) stepsHtml.push('<div class="muted">No steps recorded yet.</div>');
           }
-          if (leftList.length) {
-            stepsHtml.push('<div class="muted" style="margin-top:8px">To do (' + esc(String(cp.remaining_steps || leftList.length)) + ')</div><ul class="list">' +
-              leftList.map(function (s, i) { return "<li>" + (i === 0 ? "<strong>Next: " + esc(s) + "</strong>" : esc(s)) + "</li>"; }).join("") + "</ul>");
-          }
-          if (!doneList.length && !leftList.length) stepsHtml.push('<div class="muted">No steps recorded yet.</div>');
           if (cp.files_touched && cp.files_touched.length) {
             stepsHtml.push('<div class="muted" style="margin-top:8px">Files touched</div><div class="mono small">' + cp.files_touched.map(esc).join("<br>") + "</div>");
           }

@@ -51,6 +51,7 @@ class Checkpoint:
     completed_steps: list[str] = field(default_factory=list)
     remaining_steps: list[str] = field(default_factory=list)
     subagents: list[dict] = field(default_factory=list)
+    step_details: list[dict] = field(default_factory=list)
     files_touched: list[str] = field(default_factory=list)
     test_status: dict = field(
         default_factory=lambda: {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
@@ -129,6 +130,9 @@ def validate_checkpoint(data: dict) -> None:
     subagents = data.get("subagents", [])
     if not isinstance(subagents, list) or any(not isinstance(s, dict) for s in subagents):
         problems.append("subagents must be a list of objects")
+    step_details = data.get("step_details", [])
+    if not isinstance(step_details, list) or any(not isinstance(s, dict) for s in step_details):
+        problems.append("step_details must be a list of objects")
     for key in ("command", "target_repo", "paused_until", "target_branch", "pr_url", "plan_id", "uploads_key", "created_at", "updated_at"):
         value = data.get(key, "" if key == "target_repo" else None)
         if not isinstance(value, str):

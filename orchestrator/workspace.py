@@ -206,8 +206,8 @@ def _run_git(root: Path | str, args: list[str], tok: str = "", timeout: int = 12
 
 def ensure_branch(root: Path | str, branch: str, tok: str) -> dict:
     """Check out ``branch``; resume its remote commits when the branch exists."""
-    _run_git(root, ["config", "user.name", "ai-factory-bot"])
-    _run_git(root, ["config", "user.email", "ai-factory-bot@users.noreply.github.com"])
+    _run_git(root, ["config", "user.name", "nach-ai_forever"])
+    _run_git(root, ["config", "user.email", "nach-ai_forever@users.noreply.github.com"])
     if tok:
         code, _ = _run_git(root, ["fetch", "--no-tags", "origin", branch], tok)
         if code == 0:

@@ -58,6 +58,28 @@
         }
       }
     },
+    "step_details": {
+      "type": "array",
+      "description": "Optional explanation and substeps for each planned step, aligned by step text.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "type": "string" },
+          "explanation": { "type": "string" },
+          "status": { "type": "string" },
+          "substeps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": { "type": "string" },
+                "status": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
     "files_touched": { "type": "array", "items": { "type": "string" } },
     "test_status": {
       "type": "object",

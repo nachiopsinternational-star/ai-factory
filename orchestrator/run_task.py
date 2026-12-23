@@ -49,14 +49,17 @@ BACKOFF_SECONDS = (1, 2)
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
 Turn the task command into a short plan, a list of concrete steps, and optional subagents.
 Rules: each step is one self-contained unit of work (one file or one check). Use as many main steps as the task needs, with no upper limit. A larger app can need 20 or more steps; cover every part fully.
-The Worker applies file edits to the repository and commits them directly to the default branch (main).
-Steps must be concrete: name the files to change, the behaviour to add, and the checks to run.
+Each step is an object with three fields:
+- "title": one short line, concrete: name the files to change and the behaviour to add.
+- "explanation": 1-3 simple sentences that tell the user what this step does, why it is needed, and how it fits the task.
+- "substeps": 2 to 5 smaller actions that complete the step. Each substep is one small action, for example: read the current file, add one function, add one route, run one check.
+The Worker executes the substeps one by one in order, then commits the edits to the default branch (main).
 Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
-Each subagent has a short name (lowercase letters, digits, dash), one specific task, and as many concrete steps as its task needs.
+Each subagent has a short name (lowercase letters, digits, dash), one specific task, and as many concrete step objects as its task needs (same shape: title, explanation, substeps).
 Total steps across main and subagents have no upper limit. Steps are executed in order; keep dependencies ordered.
 Do not include steps that read secrets or deploy.
 Reply with ONE JSON object and nothing else:
-{"summary": "2-3 sentence plan", "steps": ["step 1", "step 2", ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": ["step 1", "step 2"]}]}
+{"summary": "2-3 sentence plan", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["action 1", "action 2"]}, ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["action 1"]}]}]}
 If no subagents are needed, use "subagents": []."""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
@@ -305,7 +308,38 @@ def split_agent_step(step: str) -> tuple[str, str]:
     return match.group(1), match.group(2).strip()
 
 
-def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
+def _plan_step(item) -> tuple[str, dict]:
+    """Normalize one architect step (string or object) into (title, detail)."""
+    if isinstance(item, dict):
+        title = str(item.get("title") or item.get("step") or "").strip()
+        explanation = str(item.get("explanation") or item.get("why") or "").strip()[:600]
+        raw_subs = item.get("substeps") if isinstance(item.get("substeps"), list) else []
+        subs: list[dict] = []
+        for sub in raw_subs:
+            if isinstance(sub, dict):
+                sub_text = str(sub.get("title") or sub.get("text") or "").strip()
+            else:
+                sub_text = str(sub).strip()
+            if sub_text:
+                subs.append({"text": sub_text[:300], "status": "pending"})
+        return title, {
+            "step": title,
+            "explanation": explanation,
+            "substeps": subs[:12],
+            "status": "pending",
+        }
+    title = str(item or "").strip()
+    return title, {"step": title, "explanation": "", "substeps": [], "status": "pending"}
+
+
+def _step_detail(cp: Checkpoint, step: str) -> dict | None:
+    for detail in cp.step_details:
+        if isinstance(detail, dict) and detail.get("step") == step:
+            return detail
+    return None
+
+
+def parse_subagents(data: dict, details: list[dict] | None = None) -> tuple[list[dict], list[str]]:
     """Read architect subagents into checkpoint records plus prefixed queue steps."""
     records: list[dict] = []
     queue: list[str] = []
@@ -318,14 +352,23 @@ def parse_subagents(data: dict) -> tuple[list[dict], list[str]]:
             continue
         name = re.sub(r"[^a-z0-9-]", "", str(item.get("name") or "").lower())[:24].strip("-")
         task = str(item.get("task") or "").strip()[:300]
-        steps = [str(s).strip() for s in (item.get("steps") or []) if str(s).strip()]
+        steps = [s for s in (_plan_step(raw_step)[0] for raw_step in (item.get("steps") or [])) if s]
         if not name or not task or not steps or name in seen:
             continue
         seen.add(name)
         records.append(
             {"name": name, "task": task, "total": len(steps), "done": 0, "status": "pending"}
         )
-        queue.extend(f"[subagent:{name}] {s}" for s in steps)
+        for raw_step in item.get("steps") or []:
+            title, detail = _plan_step(raw_step)
+            if not title:
+                continue
+            step_str = f"[subagent:{name}] {title}"
+            queue.append(step_str)
+            if details is not None:
+                detail["step"] = step_str
+                detail["agent"] = name
+                details.append(detail)
     return records, queue
 
 
@@ -507,22 +550,45 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
             "summary": (cp.command[:600] or "Project task").strip()
             + " — inspect the repo, make the next small file changes, then check tests.",
             "steps": [
-                "Inspect the repository files and list the most important missing piece for the task.",
-                "Implement that missing piece as small file changes in the repo.",
-                "Run the tests or a syntax check for the changed files and fix failures.",
-                "Update the docs or README for the change if needed.",
+                {
+                    "title": "Inspect the repository files and list the most important missing piece for the task.",
+                    "explanation": "Find what already exists in the repo, so the next edits fit the current code.",
+                    "substeps": ["List the main files.", "Find what is missing for the command."],
+                },
+                {
+                    "title": "Implement that missing piece as small file changes in the repo.",
+                    "explanation": "Add the missing behaviour with small, safe file edits.",
+                    "substeps": ["Edit the main file.", "Connect the new code to the app."],
+                },
+                {
+                    "title": "Run the tests or a syntax check for the changed files and fix failures.",
+                    "explanation": "Make sure the new code runs and does not break old code.",
+                    "substeps": ["Run the check.", "Fix any error."],
+                },
+                {
+                    "title": "Update the docs or README for the change if needed.",
+                    "explanation": "Tell users what changed and how to use it.",
+                    "substeps": ["Update the README section."],
+                },
             ],
             "subagents": [],
         }
-    steps = [str(s).strip() for s in data["steps"] if str(s).strip()]
+    steps: list[str] = []
+    details: list[dict] = []
+    for item in data["steps"]:
+        title, detail = _plan_step(item)
+        if title:
+            steps.append(title)
+            details.append(detail)
     if not steps:
         raise TaskBlocked("architect plan had no steps")
-    subagent_records, subagent_steps = parse_subagents(data)
+    subagent_records, subagent_steps = parse_subagents(data, details)
     queue = steps + subagent_steps
     cp.summary = str(data.get("summary", "")).strip()[:2000]
     cp.notes = []
     cp.subagents = subagent_records
     cp.remaining_steps = queue
+    cp.step_details = details
     cp.phase = "execute"
     cp.last_failure = None
     persist(cp, path, push_wip)
@@ -586,10 +652,23 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             raise HandoffRequired("plan_updated", f"plan {cp.plan_id} moved to rev {cp.plan_rev}")
         step = cp.remaining_steps[0]
         agent_name, step_text = split_agent_step(step)
+        detail = _step_detail(cp, step)
+        if detail is None:
+            _, detail = _plan_step(step_text)
+            detail["step"] = step
+            cp.step_details.append(detail)
+        explanation = str(detail.get("explanation") or "")
+        substeps = detail.setdefault("substeps", [])
+        if not isinstance(substeps, list):
+            substeps = []
+            detail["substeps"] = substeps
+        detail["status"] = "working"
+        total_now = len(cp.completed_steps) + len(cp.remaining_steps)
         _report_activity(
             cp,
             "step started",
-            f"{len(cp.completed_steps) + 1}/{len(cp.completed_steps) + len(cp.remaining_steps)}: {step_text[:220]}",
+            f"{len(cp.completed_steps) + 1}/{total_now}: {step_text[:180]}"
+            + (f" — {explanation[:160]}" if explanation else ""),
         )
         agent_record = None
         system = WORKER_SYSTEM
@@ -605,68 +684,124 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
                 agent_block = (
                     f"Subagent assignment:\n- Name: {agent_name}\n- Task: {agent_record.get('task', '')}\n\n"
                 )
-        recent = "\n---\n".join(cp.notes[-3:])[-6000:] if cp.notes else "(none)"
-        prompt = (
-            f"Task command: {cp.command}\n\n"
-            f"Target repository: {cp.target_repo or 'current repo'}"
-            + (" (checked out at target/)" if cp.target_repo else "")
-            + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
-            f"Recent step notes:\n{recent}\n\n"
-            f"{agent_block}"
-            + (f"Uploaded project files (reference):\n{uploads_text}\n\n" if uploads_text else "")
-            + f"Current step:\n{step_text}\n\n"
-            f"{repo_context(root, step_text)}\n\n"
-            "Do this step now. Reply with the JSON edit object only."
-        )
-        res = call_role(cp, guard, "worker", system, prompt)
-        content = (res.get("content") or "").strip()
-        data = extract_json(content)
-        edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
-        if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
-            retry_prompt = (
-                prompt
-                + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
-                "You cannot read files yourself; use the repo context above. "
-                "Reply with ONLY the JSON edit object now."
-            )
-            res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
-            content = (res.get("content") or "").strip()
-            data = extract_json(content)
-        edit_info: dict = {}
-        commit_info: dict = {}
-        pr_info: dict = {}
-        if isinstance(data, dict) and (
-            any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content"))
-        ):
-            edit_info = workspace.apply_edits(root, data)
-            if edit_info.get("changed"):
-                commit_info = workspace.commit_and_push(
-                    root, f"agent: {step_text[:72]} ({cp.task_id})", branch, tok
+        units: list[tuple[int | None, str]] = []
+        for sub_idx, sub in enumerate(substeps):
+            if isinstance(sub, str):
+                sub = {"text": sub, "status": "pending"}
+                substeps[sub_idx] = sub
+            if isinstance(sub, dict) and str(sub.get("text") or "").strip() and sub.get("status") != "done":
+                units.append((sub_idx, str(sub.get("text") or "").strip()))
+        if not units:
+            units = [(None, "")]
+        step_changed: list[str] = []
+        step_commit: dict = {}
+        step_errors: list[str] = []
+        step_model = ""
+        step_chars = 0
+        step_tokens = 0
+        for sub_idx, sub_text in units:
+            guard.check()
+            focus = sub_text or step_text
+            if sub_idx is not None:
+                substeps[sub_idx]["status"] = "working"
+                _report_activity(
+                    cp,
+                    "substep started",
+                    f"Substep {sub_idx + 1}/{len(substeps)}: {focus[:180]}"
+                    + (f" — {explanation[:120]}" if explanation else ""),
                 )
-                if commit_info.get("pushed"):
-                    cp.notes.append(
-                        f"[workspace] committed {commit_info.get('commit') or '-'} to {branch}"
+                persist(cp, path, push_wip)
+            recent = "\n---\n".join(cp.notes[-3:])[-6000:] if cp.notes else "(none)"
+            prompt = (
+                f"Task command: {cp.command}\n\n"
+                f"Target repository: {cp.target_repo or 'current repo'}"
+                + (" (checked out at target/)" if cp.target_repo else "")
+                + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
+                f"Recent step notes:\n{recent}\n\n"
+                f"{agent_block}"
+                + (f"Uploaded project files (reference):\n{uploads_text}\n\n" if uploads_text else "")
+                + f"Current step:\n{step_text}\n"
+                + (f"Why this step matters:\n{explanation}\n" if explanation else "")
+                + (f"Current substep ({sub_idx + 1} of {len(substeps)}):\n{sub_text}\n" if sub_idx is not None else "")
+                + f"\n{repo_context(root, focus)}\n\n"
+                "Do this " + ("substep" if sub_idx is not None else "step") + " now. Reply with the JSON edit object only."
+            )
+            res = call_role(cp, guard, "worker", system, prompt)
+            content = (res.get("content") or "").strip()
+            step_model = step_model or str(res.get("model_id") or "")
+            step_chars += len(content)
+            step_tokens += int(res.get("tokens") or 0)
+            data = extract_json(content)
+            edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
+            if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
+                retry_prompt = (
+                    prompt
+                    + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
+                    "You cannot read files yourself; use the repo context above. "
+                    "Reply with ONLY the JSON edit object now."
+                )
+                res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
+                content = (res.get("content") or "").strip()
+                step_chars += len(content)
+                step_tokens += int(res.get("tokens") or 0)
+                data = extract_json(content)
+            edit_info: dict = {}
+            commit_info: dict = {}
+            if isinstance(data, dict) and (
+                any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content"))
+            ):
+                edit_info = workspace.apply_edits(root, data)
+                if edit_info.get("changed"):
+                    commit_info = workspace.commit_and_push(
+                        root, f"agent: {focus[:72]} ({cp.task_id})", branch, tok
                     )
-                elif commit_info.get("error"):
-                    cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
-            note_body = str(data.get("summary") or "").strip()[:1500]
-            if edit_info.get("changed"):
-                note_body += f"\nChanged files: {', '.join(edit_info['changed'][:20])}"
-            if edit_info.get("errors"):
-                note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
-            if commit_info:
-                note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
-        else:
-            note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
-        cp.notes.append(f"[{step}]\n{note_body[:4000]}")
+                    if commit_info.get("pushed"):
+                        cp.notes.append(
+                            f"[workspace] committed {commit_info.get('commit') or '-'} to {branch}"
+                        )
+                    elif commit_info.get("error"):
+                        cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
+                note_body = str(data.get("summary") or "").strip()[:1500]
+                if edit_info.get("changed"):
+                    note_body += f"\nChanged files: {', '.join(edit_info['changed'][:20])}"
+                if edit_info.get("errors"):
+                    note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
+                if commit_info:
+                    note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
+            else:
+                note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
+            cp.notes.append(
+                f"[{step}" + (f" / substep {sub_idx + 1}" if sub_idx is not None else "") + f"]\n{note_body[:4000]}"
+            )
+            step_changed.extend(edit_info.get("changed") or [])
+            step_errors.extend(edit_info.get("errors") or [])
+            if commit_info.get("commit"):
+                step_commit = commit_info
+            if sub_idx is not None:
+                substeps[sub_idx]["status"] = "done"
+                sub_bits: list[str] = []
+                if edit_info.get("changed"):
+                    sub_bits.append("changed: " + ", ".join(edit_info["changed"][:6]))
+                if commit_info.get("commit"):
+                    sub_bits.append(f"commit {str(commit_info.get('commit'))[:10]}")
+                _report_activity(
+                    cp,
+                    "substep done",
+                    f"Substep {sub_idx + 1}/{len(substeps)}: {sub_text[:150]}"
+                    + (" · " + " · ".join(sub_bits) if sub_bits else " · no file changes"),
+                )
+                persist(cp, path, push_wip)
+        edit_info = {"changed": step_changed, "errors": step_errors}
+        commit_info = step_commit
         cp.completed_steps.append(step)
         cp.remaining_steps.pop(0)
+        detail["status"] = "done"
         log_entry = {
             "step": step,
             "role": "worker",
-            "model_id": str(res.get("model_id") or ""),
-            "chars": len(content),
-            "tokens": int(res.get("tokens") or 0),
+            "model_id": step_model,
+            "chars": step_chars,
+            "tokens": step_tokens,
         }
         if agent_name:
             log_entry["agent"] = agent_name
@@ -750,6 +885,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
             cp.completed_steps = []
             cp.remaining_steps = []
             cp.subagents = []
+            cp.step_details = []
             cp.notes = []
             cp.files_touched = []
             cp.test_status = {"ran": False, "passed": None, "exit_code": None, "output_tail": ""}
@@ -780,6 +916,16 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
             return "blocked"
         cp.phase = "execute"
         cp.remaining_steps = steps
+        kept = [d for d in cp.step_details if isinstance(d, dict) and d.get("step") in cp.completed_steps]
+        for new_step in steps:
+            title, detail = _plan_step({
+                "title": new_step,
+                "explanation": "Reviewer asked for this change: " + ("; ".join(reasons)[:400] or "changes requested"),
+                "substeps": [],
+            })
+            if title:
+                kept.append(detail)
+        cp.step_details = kept
         cp.summary = (cp.summary + "\nReviewer revise requests: " + "; ".join(reasons))[:6000]
         cp.chain_seq += 1
         _report_activity(cp, "review: changes requested", "; ".join(reasons)[:300] or "reviewer asked for changes")
