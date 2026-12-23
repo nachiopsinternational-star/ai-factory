@@ -32,10 +32,10 @@
     "Implement corresponding controller logic and integrate with Prisma models.",
     "Add unit and integration tests for each new backend route, ensuring 100% coverage of success and error cases.",
     "Fix the edit error in `frontend/src/App.js` and properly register routes for HomePage, CatalogPage, ProductDetailPage, UserAccountPage, and AdminDashboard.",
-    "Complete the CatalogPage UI to call the new `/books` endpoint with filter/sort parameters and display results."
+    "Complete the CatalogPage UI to call the new `/books` endpoint with filter/sort parameters and display results.",
+    "Implement Add to Cart functionality in ProductDetailPage and connect it to the new cart backend routes."
   ],
   "remaining_steps": [
-    "Implement Add to Cart functionality in ProductDetailPage and connect it to the new cart backend routes.",
     "Wire up the checkout flow to Stripe test keys in `checkout.js` and create a frontend Checkout component.",
     "Add review submission UI and connect it to the new reviews backend route.",
     "Implement wishlist UI and connect it to the wishlist backend route.",
@@ -73,7 +73,8 @@
     "[workspace] committed 06009a0 to main",
     "[Fix the edit error in `frontend/src/App.js` and properly register routes for HomePage, CatalogPage, ProductDetailPage, UserAccountPage, and AdminDashboard.]\nFixed frontend/src/App.js to import React Router and register routes for HomePage, CatalogPage, ProductDetailPage, UserAccountPage, and AdminDashboard.\nChanged files: frontend/src/App.js\nCommit: 06009a0 pushed=True",
     "[workspace] committed 8b64df9 to main",
-    "[Complete the CatalogPage UI to call the new `/books` endpoint with filter/sort parameters and display results.]\nCreated the missing CatalogPage component that fetches books from the /api/books endpoint with filter and sort parameters, and renders the results.\nChanged files: frontend/src/pages/CatalogPage.jsx\nCommit: 8b64df9 pushed=True"
+    "[Complete the CatalogPage UI to call the new `/books` endpoint with filter/sort parameters and display results.]\nCreated the missing CatalogPage component that fetches books from the /api/books endpoint with filter and sort parameters, and renders the results.\nChanged files: frontend/src/pages/CatalogPage.jsx\nCommit: 8b64df9 pushed=True",
+    "[Implement Add to Cart functionality in ProductDetailPage and connect it to the new cart backend routes.]\nInspect ProductDetailPage, cart routes, and frontend API setup to implement Add to Cart.\nEdit errors: frontend/src/pages/ProductDetailPage.jsx: give content, find+replace, append, or delete; backend/src/routes/cart.js: give content, find+replace, append, or delete; frontend/src/App.js: give content, find+replace, append, or delete; frontend/src/pages/CatalogPage.jsx: give content, find+replace, append, or delete"
   ],
   "compaction_count": 2,
   "step_log": [
@@ -186,8 +187,14 @@
       "role": "worker",
       "model_id": "worker-openrouter-2",
       "chars": 3411
+    },
+    {
+      "step": "Implement Add to Cart functionality in ProductDetailPage and connect it to the new cart backend routes.",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 390
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T13:31:17+00:00"
+  "updated_at": "2026-12-23T13:31:24+00:00"
 }
