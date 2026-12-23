@@ -77,10 +77,10 @@
     "After backend tests pass, re\u2011run the full smoke test script to verify the entire test pipeline (backend, frontend, Cypress) succeeds.",
     "Add a proper `backend/package.json` (or update the existing one) with `jest`, `babel-jest`, `@babel/core`, `@babel/preset-env`, and `supertest` listed under `devDependencies`.",
     "Ensure the `test` script in `backend/package.json` uses the locally installed Jest, e.g., \"test\": \"jest --runInBand --coverage\".",
-    "Create or verify the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project."
+    "Create or verify the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.",
+    "Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run."
   ],
   "remaining_steps": [
-    "Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run.",
     "Run `npm install` in the `/backend` directory to install the dependencies.",
     "Re\u2011run `npm test` in the backend to confirm Jest is found and all tests pass.",
     "If any tests fail, debug and fix the underlying code or test definitions until the suite passes.",
@@ -118,7 +118,9 @@
     "[workspace] committed f923b13 to main",
     "[Ensure the `test` script in `backend/package.json` uses the locally installed Jest, e.g., \"test\": \"jest --runInBand --coverage\".]\nUpdated the test script in backend/package.json to use the locally installed Jest.\nChanged files: backend/package.json\nCommit: f923b13 pushed=True",
     "[workspace] committed 4b70415 to main",
-    "[Create or verify the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.]\nCreated or verified the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.\nChanged files: backend/jest.config.js, backend/babel.config.js\nCommit: 4b70415 pushed=True"
+    "[Create or verify the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.]\nCreated or verified the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.\nChanged files: backend/jest.config.js, backend/babel.config.js\nCommit: 4b70415 pushed=True",
+    "[workspace] committed 5315a84 to main",
+    "[Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run.]\nAdded a simple sanity test file to ensure Jest has something to run.\nChanged files: backend/tests/sanity.test.js\nCommit: 5315a84 pushed=True"
   ],
   "compaction_count": 11,
   "step_log": [
@@ -573,8 +575,15 @@
       "model_id": "worker-mistral-4",
       "chars": 671,
       "tokens": 4829
+    },
+    {
+      "step": "Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 316,
+      "tokens": 4720
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T15:13:44+00:00"
+  "updated_at": "2026-12-23T15:16:09+00:00"
 }
