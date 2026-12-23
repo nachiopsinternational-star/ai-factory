@@ -73,10 +73,10 @@
     "Create the Vite + React project scaffold (package.json, vite.config.js, index.html, src/ folder).",
     "Add Tailwind CSS configuration (tailwind.config.js, postcss.config.js) and import Tailwind directives in src/index.css.",
     "Implement the required components: Header.jsx, Hero.jsx, ProductCatalog.jsx, OurStory.jsx, ContactForm.jsx with responsive styling.",
-    "Create placeholder assets and a static JSON product list in src/data/products.json."
+    "Create placeholder assets and a static JSON product list in src/data/products.json.",
+    "Set up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'."
   ],
   "remaining_steps": [
-    "Set up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'.",
     "Add unit tests for Header and ProductCatalog in src/__tests__/Header.test.jsx and src/__tests__/ProductCatalog.test.jsx using @testing-library/react.",
     "Either add a minimal smoke_test.py script that exits successfully or modify the \"test\" script in package.json to remove its reference.",
     "Run npm test locally to ensure all tests pass and the exit code is 0.",
@@ -226,7 +226,7 @@
       "step": "Set up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'.",
       "explanation": "Reviewer asked for this change: No files were detected in the repository, so the website scaffold is missing.; Test suite fails because the referenced smoke_test.py script does not exist, causing exit code 2.; The required React/Tailwind project structure, components, and tests have not been committed.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Add unit tests for Header and ProductCatalog in src/__tests__/Header.test.jsx and src/__tests__/ProductCatalog.test.jsx using @testing-library/react.",
@@ -268,7 +268,8 @@
     "[Create the Vite + React project scaffold (package.json, vite.config.js, index.html, src/ folder).]\nCreated the Vite + React project scaffold including package.json, vite.config.js, index.html, and src/ folder structure.\nChanged files: package.json, vite.config.js, index.html, src/main.jsx, src/App.jsx, src/index.css, src/setupTests.js, tailwind.config.js, postcss.config.js\nCommit: 11495a3 pushed=True",
     "[Add Tailwind CSS configuration (tailwind.config.js, postcss.config.js) and import Tailwind directives in src/index.css.]\nAdded Tailwind CSS configuration and imported Tailwind directives in src/index.css.\nChanged files: tailwind.config.js, postcss.config.js, src/index.css\nCommit: - pushed=None",
     "[Implement the required components: Header.jsx, Hero.jsx, ProductCatalog.jsx, OurStory.jsx, ContactForm.jsx with responsive styling.]\nImplemented responsive components for the boutique chocolate website including Header, Hero, ProductCatalog, OurStory, and ContactForm with Tailwind CSS styling.\nChanged files: src/components/Header.jsx, src/components/Hero.jsx, src/components/ProductCatalog.jsx, src/components/OurStory.jsx, src/components/ContactForm.jsx\nCommit: - pushed=None",
-    "[Create placeholder assets and a static JSON product list in src/data/products.json.]\nCreated placeholder assets and a static JSON product list in src/data/products.json.\nChanged files: src/data/products.json\nCommit: - pushed=None"
+    "[Create placeholder assets and a static JSON product list in src/data/products.json.]\nCreated placeholder assets and a static JSON product list in src/data/products.json.\nChanged files: src/data/products.json\nCommit: - pushed=None",
+    "[Set up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'.]\nSet up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'\nChanged files: src/App.jsx\nCommit: - pushed=None"
   ],
   "compaction_count": 7,
   "step_log": [
@@ -707,8 +708,15 @@
       "model_id": "worker-mistral-4",
       "chars": 2041,
       "tokens": 3079
+    },
+    {
+      "step": "Set up react-router-dom routing in src/App.jsx for '/', '/products', '/story', '/contact'.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 904,
+      "tokens": 2297
     }
   ],
   "created_at": "2026-12-23T13:23:31+00:00",
-  "updated_at": "2026-12-23T16:23:42+00:00"
+  "updated_at": "2026-12-23T16:26:06+00:00"
 }
