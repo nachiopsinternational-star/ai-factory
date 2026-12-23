@@ -523,7 +523,7 @@ async def project_upload(
     authorization: str | None = Header(default=None),
 ):
     """Save files uploaded in the Projects tab to uploads/<key>/ on factory-plans."""
-    verify_auth(authorization)
+    await resolve_auth(authorization)
     key = payload.upload_key or ("up-" + uuid.uuid4().hex[:16])
     await _ensure_plans_branch()
     saved: list[str] = []
@@ -640,7 +640,7 @@ async def approve_task(
     authorization: str | None = Header(default=None),
 ):
     """Approve a blocked project task and resume its worker chain."""
-    verify_auth(authorization)
+    auth = await resolve_auth(authorization)
     task_id = payload.task_id
     branch = f"wip/chain/{task_id}"
     path = f"checkpoints/{task_id}.json"
@@ -668,6 +668,8 @@ async def approve_task(
             raise HTTPException(status_code=502, detail="checkpoint unreadable") from None
         if not isinstance(cp, dict):
             raise HTTPException(status_code=502, detail="checkpoint unreadable")
+        if auth["role"] == "user" and str(cp.get("user_id") or "") != auth["user_id"]:
+            raise HTTPException(status_code=403, detail="This task belongs to another account.")
         if cp.get("status") != "blocked":
             # Allow re-approve only when blocked; otherwise just report.
             return {"approved": False, "status": cp.get("status"), "at": _now_iso()}
@@ -770,7 +772,10 @@ def _filter_status_for_user(data: dict, uid: str) -> dict:
     out = dict(data)
     out["plans"] = [p for p in (out.get("plans") or []) if str(p.get("user_id") or "") == uid]
     out["runs"] = []
-    out["checkpoints"] = []
+    out["checkpoints"] = [
+        c for c in (out.get("checkpoints") or [])
+        if isinstance(c, dict) and str(c.get("user_id") or "") == uid
+    ]
     out["briefs"] = []
     out["latest_run"] = None
     out["latest_checkpoint"] = None
@@ -994,11 +999,6 @@ async def send_command(
     raw = _raw_request(payload)
     item = normalize_command(raw)
     if auth["role"] == "user":
-        if item["mode"] == "project":
-            raise HTTPException(
-                status_code=403,
-                detail="Project tasks are not enabled for user accounts yet. Use chat or plan.",
-            )
         user = auth["user"]
         limit = int(user.get("token_limit") or 0)
         used = int(user.get("tokens_used") or 0)

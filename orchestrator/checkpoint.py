@@ -45,6 +45,7 @@ class Checkpoint:
     plan_id: str = ""
     plan_rev: int = 0
     uploads_key: str = ""
+    user_id: str = ""
     phase: str = "plan"
     status: str = "running"
     completed_steps: list[str] = field(default_factory=list)

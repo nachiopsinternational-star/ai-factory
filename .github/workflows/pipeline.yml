@@ -183,8 +183,11 @@ jobs:
           UPLOAD_KEY: ${{ steps.request.outputs.upload_key }}
           TARGET_REPO: ${{ steps.request.outputs.target_repo }}
           TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
+          IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
         run: |
           mkdir -p checkpoint
+          USER_ID="$IN_USER_ID"
+          if ! echo "$USER_ID" | grep -Eq '^u-[a-f0-9]{12}$'; then USER_ID=""; fi
           # Exported plan tasks carry the saved plan text as reference.
           if [ -n "$PLAN_ID" ]; then
             python - "$PLAN_ID" > plan_context.txt <<'PY'
@@ -267,7 +270,7 @@ jobs:
             fi
           fi
           python -m orchestrator.handoff prepare --command "$CMD" --task-id "$TASK_ID" \
-            --target-repo "$TARGET_REPO" --plan-id "$PLAN_ID" --uploads-key "$UPLOAD_KEY" --file "$CHECKPOINT_FILE" --github-output
+            --target-repo "$TARGET_REPO" --plan-id "$PLAN_ID" --uploads-key "$UPLOAD_KEY" --user-id "$USER_ID" --file "$CHECKPOINT_FILE" --github-output
 
       - uses: actions/upload-artifact@v4
         if: steps.decide.outputs.allowed == 'true' && steps.request.outputs.mode == 'project'
