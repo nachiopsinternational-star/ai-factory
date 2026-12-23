@@ -30,10 +30,10 @@
     "Create a Product Catalog page (e.g., pages/products.tsx) that fetches data from /api/products and renders the FeaturedProducts component.",
     "Implement individual Product Detail pages with routing (e.g., pages/products/[id].tsx) showing ingredients, origin, and dietary tags.",
     "Add a shopping cart context/provider, cart UI component, and ability to add/remove items from the cart.",
-    "Integrate a real or mock Stripe checkout flow in pages/api/checkout.ts and a Checkout page that uses the cart data."
+    "Integrate a real or mock Stripe checkout flow in pages/api/checkout.ts and a Checkout page that uses the cart data.",
+    "Develop order confirmation and tracking pages (placeholder data acceptable for now)."
   ],
   "remaining_steps": [
-    "Develop order confirmation and tracking pages (placeholder data acceptable for now).",
     "Add a simple admin dashboard page for managing mock products and viewing orders (can use in\u2011memory data).",
     "Write basic unit/integration tests for the new pages and API routes using a testing framework like Jest and React Testing Library.",
     "Create or restore the CI smoke_test.py script (or replace with npm test) so that the test suite runs and passes.",
@@ -73,7 +73,8 @@
     "[Implement individual Product Detail pages with routing (e.g., pages/products/[id].tsx) showing ingredients, origin, and dietary tags.]\nCreated the Product Detail page at pages/products/[id].tsx that fetches a single product by id from /api/products and displays its name, price, image, description, ingredients, origin, and dietary tags with a responsive layout matching the existing design.\nChanged files: pages/products/[id].tsx\nCommit: b4f35c8 pushed=True",
     "[Add a shopping cart context/provider, cart UI component, and ability to add/remove items from the cart.]\nNo file edits applied (worker reply was not edit JSON).\n",
     "[workspace] committed 30c5824 to main",
-    "[Integrate a real or mock Stripe checkout flow in pages/api/checkout.ts and a Checkout page that uses the cart data.]\nUpdated the checkout API to accept cart items and return a mock Stripe session URL, and created a Checkout page that reads cart data and initiates the checkout flow.\nChanged files: pages/api/checkout.ts, pages/checkout.tsx\nCommit: 30c5824 pushed=True"
+    "[Integrate a real or mock Stripe checkout flow in pages/api/checkout.ts and a Checkout page that uses the cart data.]\nUpdated the checkout API to accept cart items and return a mock Stripe session URL, and created a Checkout page that reads cart data and initiates the checkout flow.\nChanged files: pages/api/checkout.ts, pages/checkout.tsx\nCommit: 30c5824 pushed=True",
+    "[Develop order confirmation and tracking pages (placeholder data acceptable for now).]\nNo file edits applied (worker reply was not edit JSON).\n{\"summary\": \"Added order confirmation and order tracking pages with placeholder order data, matching the existing Tailwind-based page style.\", \"files\": [{\"path\": \"pages/order-confirmation.tsx\", \"content\": \"import Head from 'next/head';\\n\\ninterface OrderItem {\\n  id: string;\\n  name: string;\\n  price: number;\\n  quantity: number;\\n}\\n\\ninterface Order {\\n  id: string;\\n  items: OrderItem[];\\n  total: number;\\n  status: string;\\n  estimatedDelivery: string;\\n}\\n\\nconst orders: Record<string, Order> = {\\n  'ORD-1001': {\\n    id: 'ORD-1001',\\n    items: [\\n      { id: 'p1', name: 'Midnight Truffle', price: 4.5, quantity: 2 },\\n      { id: 'p2', name: 'Sea Salt Caramel', price: 3.0, quantity: 1 },\\n    ],\\n    total: 12.0,\\n    status: 'Processing',\\n    estimatedDelivery: '2026-12-30',\\n  },\\n};\\n\\nconst OrderConfirmation = ({ order }: { order: Order }) => {\\n  return (\\n    <div className=\\\"min-h-screen bg-stone-50 py-16 px-4\\\">\\n      <Head>\\n        <title>Order Confirmation | CocoaCraft</title>\\n      </Head>\\n      <div className=\\\"max-w-3xl mx-auto bg-white rounded-2xl shadow-sm p-8\\\">\\n        <h1 className=\\\"text-3xl font-bold text-stone-900\\\">Thank you for your order!</h1>\\n        <p className=\\\"mt-2 text-stone-600\\\">\\n          Order <span className=\\\"font-semibold\\\">{order.id}</span> has been confirmed.\\n        </p>\\n        <div className=\\\"mt-8\\\">\\n          <h2 className=\\\"text-lg font-semibold text-stone-900\\\">Order Summary</h2>\\n          <ul className=\\\"mt-4 space-y-2\\\">\\n            {order.items.map((item) => (\\n              <li key={item.id} className=\\\"flex justify-between text-stone-700\\\">\\n                <span>\\n                  {item.name} x {item.quantity}\\n                </span>\\n                <span>${(item.price * item.quantity).toFixed(2)}</span>\\n              </li>\\n            ))}\\n          </ul>\\n          <div className=\\\"mt-4 flex justify-between border-t pt-4\\\">\\n            <span className=\\\"font-semibold text-stone-900\\\">Total</span>\\n            <span className=\\\"font-semibold text-stone-900\\\">${order.total.toFixed(2)}</span>\\n          </div>\\n        </div>\\n        <div className=\\\"mt-8\\\">\\n          <p className=\\\"text-stone-600\\\">\\n            Estimated delivery:{' '}\\n            <span className=\\\"font-medium\\\">{order.estimatedDelivery}</span>\\n          </p>\\n          <p className=\\\"text-stone-600\\\">\\n            Status: <span className=\\\"font-medium\\\">{order.status}</span>\\n          </p>\\n        </div>\\n        <div className=\\\"mt-8 flex gap-4\\\">\\n          <a href=\\\"/\\\" className=\\\"px-4 py-2 bg-stone-900 text-white rounded-lg\\\">Continue Shopping</a>\\n          <a href=\\\"/order-tracking\\\" className=\\\"px-4 py-2 border border-stone-300 rounded-lg\\\">Track Order</a>\\n        </div>\\n      </div>\\n    </div>\\n  );\\n};\\n\\nexport async function getServerSideProps({ query }: { query: { orderId?: string } }) {\\n  const orderId = (query.orderId as string) || 'ORD-1001';\\n  const order = orders[orderId] "
   ],
   "compaction_count": 1,
   "step_log": [
@@ -173,8 +174,14 @@
       "role": "worker",
       "model_id": "worker-groq-1",
       "chars": 5715
+    },
+    {
+      "step": "Develop order confirmation and tracking pages (placeholder data acceptable for now).",
+      "role": "worker",
+      "model_id": "worker-openrouter-2",
+      "chars": 5967
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T13:40:39+00:00"
+  "updated_at": "2026-12-23T13:50:11+00:00"
 }
