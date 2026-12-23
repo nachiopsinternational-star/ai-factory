@@ -209,6 +209,16 @@
     return wrap;
   }
 
+  function openLocalViewer(payload) {
+    try { localStorage.setItem("af_view_payload", JSON.stringify(payload || {})); } catch (_) {}
+    window.open("./viewer.html?kind=text", "_blank", "noopener");
+  }
+
+  function openPlanViewer(planId) {
+    if (!planId) return;
+    window.open("./viewer.html?kind=plan&id=" + encodeURIComponent(planId), "_blank", "noopener");
+  }
+
   function appendReplyBubble(bubble, text, mode) {
     const parsed = parseReplyOptions(text);
     bubble.appendChild(el("div", "", parsed.body));
@@ -491,12 +501,23 @@
     const meta = el("div", "small muted", [run.event, run.branch, fmtTime(run.updated_at || run.created_at)].filter(Boolean).join(" · "));
     meta.style.marginTop = "4px";
     box.appendChild(meta);
-    if (run.url) {
-      const link = el("a", "small", "Open run");
-      link.href = run.url; link.target = "_blank"; link.rel = "noopener noreferrer";
-      link.style.display = "inline-block"; link.style.marginTop = "6px";
-      box.appendChild(link);
-    }
+    const viewBtn = el("button", "secondary small", "View run details");
+    viewBtn.type = "button";
+    viewBtn.style.marginTop = "6px";
+    viewBtn.onclick = () => openLocalViewer({
+      title: run.name || "Workflow run",
+      subtitle: [st, run.event, run.branch, fmtTime(run.updated_at || run.created_at)].filter(Boolean).join(" · "),
+      text: [
+        "Workflow: " + (run.name || "Workflow"),
+        "Status: " + st,
+        "Title: " + (run.display_title || "-"),
+        "Event: " + (run.event || "-"),
+        "Branch: " + (run.branch || "-"),
+        "Created: " + (run.created_at || "-"),
+        "Updated: " + (run.updated_at || "-"),
+      ].join("\n"),
+    });
+    box.appendChild(viewBtn);
   }
 
   function renderCheckpoint() {
@@ -550,11 +571,15 @@
       head.appendChild(el("span", "small muted", fmtTime(b.at)));
       item.appendChild(head);
       if (b.body) item.appendChild(el("div", "body small muted", short(b.body, 240)));
-      if (b.url) {
-        const link = el("a", "small", "Open");
-        link.href = b.url; link.target = "_blank"; link.rel = "noopener noreferrer";
-        item.appendChild(link);
-      }
+      const view = el("button", "secondary small", "View");
+      view.type = "button";
+      view.style.marginTop = "6px";
+      view.onclick = () => openLocalViewer({
+        title: b.title || "Update",
+        subtitle: [b.kind || "", fmtTime(b.at)].filter(Boolean).join(" · "),
+        text: String(b.body || ""),
+      });
+      item.appendChild(view);
       box.appendChild(item);
     }
   }
@@ -770,13 +795,10 @@
       code.type = "button";
       code.onclick = () => exportPlan(p.plan_id);
       actions.appendChild(code);
-      if (p.url) {
-        const link = el("a", "small", "View file");
-        link.href = p.url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        actions.appendChild(link);
-      }
+      const viewFile = el("button", "secondary small", "View file");
+      viewFile.type = "button";
+      viewFile.onclick = () => openPlanViewer(p.plan_id);
+      actions.appendChild(viewFile);
       item.appendChild(actions);
       box.appendChild(item);
     }

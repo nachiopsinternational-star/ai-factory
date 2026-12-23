@@ -978,6 +978,26 @@ def _with_live(data: dict) -> dict:
     return out
 
 
+@app.get("/plan/{plan_id}")
+async def get_plan(plan_id: str, authorization: str | None = Header(default=None)):
+    """Return a saved plan's markdown text for the PWA plan viewer."""
+    verify_auth(authorization)
+    pid = (plan_id or "").strip()
+    if not THREAD_ID_RE.match(pid):
+        raise HTTPException(status_code=422, detail="plan_id is not valid")
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/{pid}.md?ref={PLANS_BRANCH}",
+        allow_404=True,
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        raise HTTPException(status_code=404, detail="plan not found")
+    try:
+        text = base64.b64decode(res["content"]).decode("utf-8", "replace")
+    except Exception:
+        raise HTTPException(status_code=502, detail="plan could not be read")
+    return {"plan_id": pid, "text": text[:200000], "sha": str(res.get("sha") or "")}
+
+
 @app.get("/status")
 async def status(authorization: str | None = Header(default=None)):
     verify_auth(authorization)
