@@ -3,7 +3,7 @@
  * origin) are never cached and never intercepted, so cold-start-on-open works
  * and no API response is stored in the cache.
  */
-const CACHE = "nach-ai-shell-v3";
+const CACHE = "nach-ai-shell-v4";
 const SHELL = ["./", "./index.html", "./app.js", "./account.js", "./viewer.html", "./monitor.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {

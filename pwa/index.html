@@ -237,15 +237,25 @@
 
       <div class="card" id="adminCard" hidden>
         <h2>Users (owner)</h2>
-        <div id="usersList" class="list"></div>
-        <div class="composer" style="margin-top:12px">
-          <div class="row">
-            <input id="newUserName" type="text" placeholder="Name" style="flex:1;min-width:130px" />
-            <input id="newUserPass" type="password" placeholder="Password (6+ chars)" style="flex:1;min-width:130px" />
-            <input id="newUserLimit" type="number" min="0" placeholder="Token limit (0 = unlimited)" value="100000" style="flex:1;min-width:130px" />
-            <button id="createUserBtn" type="button">Add user</button>
+        <div id="adminLock">
+          <div class="small muted">Type the admin code to view users.</div>
+          <div class="row" style="margin-top:8px">
+            <input id="adminCode" type="password" placeholder="Admin code" autocomplete="off" style="flex:1;min-width:140px" />
+            <button id="adminUnlockBtn" class="secondary" type="button">Unlock</button>
           </div>
-          <div class="small muted">Set 0 for no limit. Usage counts chat and plan tokens.</div>
+          <div id="adminLockMsg" class="small muted" style="margin-top:6px"></div>
+        </div>
+        <div id="adminUsers" hidden>
+          <div id="usersList" class="list"></div>
+          <div class="composer" style="margin-top:12px">
+            <div class="row">
+              <input id="newUserName" type="text" placeholder="Name" style="flex:1;min-width:130px" />
+              <input id="newUserPass" type="password" placeholder="Password (6+ chars)" style="flex:1;min-width:130px" />
+              <input id="newUserLimit" type="number" min="0" placeholder="Token limit (0 = unlimited)" value="100000" style="flex:1;min-width:130px" />
+              <button id="createUserBtn" type="button">Add user</button>
+            </div>
+            <div class="small muted">Set 0 for no limit. Usage counts chat and plan tokens.</div>
+          </div>
         </div>
       </div>
 
@@ -374,6 +384,6 @@
     };
   </script>
   <script src="./app.js?v=28" defer></script>
-  <script src="./account.js?v=3" defer></script>
+  <script src="./account.js?v=4" defer></script>
 </body>
 </html>

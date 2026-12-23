@@ -14,6 +14,8 @@
     usageWrap: $("usageWrap"), usageText: $("usageText"), usageBar: $("usageBar"),
     logout: $("logoutBtn"), connectionsCard: $("connectionsCard"), connectionsList: $("connectionsList"),
     adminCard: $("adminCard"), usersList: $("usersList"),
+    adminLock: $("adminLock"), adminUsers: $("adminUsers"), adminCode: $("adminCode"),
+    adminUnlockBtn: $("adminUnlockBtn"), adminLockMsg: $("adminLockMsg"),
     newUserName: $("newUserName"), newUserPass: $("newUserPass"), newUserLimit: $("newUserLimit"),
     createUserBtn: $("createUserBtn"),
   };
@@ -79,11 +81,42 @@
         localStorage.removeItem(STORE.secret);
         localStorage.removeItem(STORE.token);
         localStorage.removeItem(STORE.name);
+        sessionStorage.removeItem("af_admin_unlocked");
         location.reload();
       };
       els.status.appendChild(btn);
     }
-    loadUsers();
+    if (sessionStorage.getItem("af_admin_unlocked") === "1") {
+      if (els.adminLock) els.adminLock.hidden = true;
+      if (els.adminUsers) els.adminUsers.hidden = false;
+      loadUsers();
+    } else {
+      if (els.adminLock) els.adminLock.hidden = false;
+      if (els.adminUsers) els.adminUsers.hidden = true;
+    }
+  }
+
+  function tryUnlockAdmin() {
+    const code = (els.adminCode && els.adminCode.value || "").trim();
+    if (code === "NACHIKET") {
+      sessionStorage.setItem("af_admin_unlocked", "1");
+      if (els.adminLock) els.adminLock.hidden = true;
+      if (els.adminUsers) els.adminUsers.hidden = false;
+      if (els.adminLockMsg) els.adminLockMsg.textContent = "";
+      loadUsers();
+    } else {
+      if (els.adminLockMsg) els.adminLockMsg.textContent = "Wrong code.";
+      if (els.adminLockMsg) els.adminLockMsg.style.color = "#fda4af";
+    }
+  }
+
+  if (els.adminUnlockBtn) {
+    els.adminUnlockBtn.addEventListener("click", tryUnlockAdmin);
+  }
+  if (els.adminCode) {
+    els.adminCode.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); tryUnlockAdmin(); }
+    });
   }
 
   function showUser() {
