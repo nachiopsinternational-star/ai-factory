@@ -98,6 +98,8 @@ def _normalize_target_repo(value: str) -> str:
     raw = (value or "").strip()
     if not raw:
         return GITHUB_REPO
+    if raw.lower() in ("new", "new-app", "new app", "new_repo"):
+        return "new"
     repo = TARGET_REPO_ALIASES.get(raw.lower(), raw)
     if repo not in TARGET_REPOS:
         raise ValueError("target_repo is not in the allowed list")
@@ -144,6 +146,15 @@ class CommandRequest(BaseModel):
     plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
     upload_key: str = Field(default="", max_length=50)
     target_repo: str = Field(default="", max_length=120)
+    new_repo: str = Field(default="", max_length=100)
+
+    @field_validator("new_repo")
+    @classmethod
+    def _new_repo(cls, value: str) -> str:
+        name = (value or "").strip()
+        if name and not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,99}$", name):
+            raise ValueError("new_repo must be 2 to 100 letters, numbers, dots, dashes or underscores")
+        return name
 
     @field_validator("upload_key")
     @classmethod
@@ -410,6 +421,7 @@ def normalize_command(raw: dict) -> dict:
         "plan_id": plan_id,
         "upload_key": req.upload_key if req.mode == "project" else "",
         "target_repo": req.target_repo,
+        "new_repo": req.new_repo if req.mode == "project" else "",
     }
 
 
@@ -700,6 +712,41 @@ async def approve_task(
     return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
+async def _create_repo(name: str) -> tuple[str, str]:
+    """Create a new private GitHub repo for a new app. Returns (full_name, error)."""
+    token = (os.environ.get("GITHUB_CREATE_TOKEN") or "").strip() or GITHUB_TOKEN
+    owner = GITHUB_REPO.split("/", 1)[0]
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ai-factory-relay",
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.post(
+                f"{GITHUB_API}/user/repos",
+                headers=headers,
+                json={
+                    "name": name,
+                    "private": True,
+                    "auto_init": True,
+                    "description": "App created by AI Factory",
+                },
+            )
+            if r.status_code == 201:
+                data = r.json() if r.content else {}
+                return str(data.get("full_name") or f"{owner}/{name}"), ""
+            if r.status_code == 422:
+                return "", "A repository with this name already exists. Choose another name."
+            if r.status_code in (401, 403, 404):
+                return "", "The relay token cannot create repositories. Add a GitHub token with repo scope as GITHUB_CREATE_TOKEN on Render."
+            return "", f"GitHub repo creation failed: HTTP {r.status_code}"
+    except Exception as exc:  # noqa: BLE001
+        return "", f"GitHub repo creation failed: {type(exc).__name__}"
+
+
 async def _plan_index_entry(plan_id: str) -> dict | None:
     res = await _github_get(
         f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref={PLANS_BRANCH}", allow_404=True
@@ -959,6 +1006,20 @@ async def send_command(
                 status_code=429,
                 detail="Token limit reached. Ask the owner to raise your limit.",
             )
+
+    if item["mode"] == "project" and (item["target_repo"] == "new" or item.get("new_repo")):
+        repo_name = str(item.get("new_repo") or "").strip()
+        if not repo_name or not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,99}$", repo_name):
+            raise HTTPException(
+                status_code=422,
+                detail="new_repo: give a valid repository name (2-100 letters, numbers, dots, dashes or underscores)",
+            )
+        full_name, create_error = await _create_repo(repo_name)
+        if create_error:
+            raise HTTPException(status_code=502, detail=create_error)
+        item["target_repo"] = full_name
+        if full_name not in TARGET_REPOS:
+            TARGET_REPOS.append(full_name)
 
     event_type = str(raw.get("event_type") or COMMAND_EVENT_TYPE).strip()
     action = str(raw.get("action") or item["action"]).strip().lower()

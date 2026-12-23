@@ -57,13 +57,21 @@
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
     projectUpload: $("projectUpload"), projectUploads: $("projectUploads"),
-    clearProjectUploads: $("clearProjectUploads"),
+    clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"),
   };
+  function updateNewRepoField() {
+    if (!els.newRepoName || !els.targetRepo) return;
+    els.newRepoName.style.display = els.targetRepo.value === "new" ? "" : "none";
+  }
   if (els.targetRepo) {
     const savedRepo = localStorage.getItem(STORE.targetRepo);
-    if (savedRepo) els.targetRepo.value = savedRepo;
+    if (savedRepo && Array.from(els.targetRepo.options).some((o) => o.value === savedRepo)) {
+      els.targetRepo.value = savedRepo;
+    }
+    updateNewRepoField();
     els.targetRepo.addEventListener("change", () => {
       localStorage.setItem(STORE.targetRepo, els.targetRepo.value);
+      updateNewRepoField();
       log("Target repository: " + els.targetRepo.value);
     });
   }
@@ -250,6 +258,7 @@
       plan_id: planId,
       upload_key: opts.upload_key || (mode === "project" ? state.uploadKey : ""),
       target_repo: opts.target_repo || (els.targetRepo ? els.targetRepo.value : ""),
+      repo_name: opts.repo_name || (mode === "project" && els.targetRepo && els.targetRepo.value === "new" && els.newRepoName ? els.newRepoName.value.trim() : ""),
       message: text,
       state: "queued",
       created_at: new Date().toISOString(),
@@ -291,7 +300,8 @@
             },
             next.plan_id ? { plan_id: next.plan_id } : {},
             next.upload_key ? { upload_key: next.upload_key } : {},
-            next.target_repo ? { target_repo: next.target_repo } : {}
+            next.target_repo ? { target_repo: next.target_repo } : {},
+            next.repo_name ? { new_repo: next.repo_name } : {}
           )),
         }, 20000);
         let bodyText = "";
@@ -936,9 +946,29 @@
     const rev = plan.rev || 1;
     const goal = short(plan.goal || "project plan", 120);
     const message = ("TASK: Start coding plan " + pid + " (rev " + rev + "): " + goal).slice(0, 3800);
-    enqueue("project", message, { plan_id: pid, thread_id: pid });
+    const target = els.targetRepo ? els.targetRepo.value : "new";
+    let targetRepo = target;
+    let repoName = "";
+    // Plan exports go to a new private repo for a new app. Only an explicit
+    // existing repo choice uses that existing repo.
+    if (target === "new" || target === "ai-factory") {
+      const suggested = String(plan.goal || "new-app").toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "new-app";
+      const entered = window.prompt(
+        "Name for the new GitHub repository. This app gets its own private repo, separate from AI Factory:",
+        suggested
+      );
+      if (entered === null) return;
+      repoName = entered.trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{1,99}$/.test(repoName)) {
+        toast("Use 2-100 letters, numbers, dots, dashes or underscores.");
+        return;
+      }
+      targetRepo = "new";
+    }
+    enqueue("project", message, { plan_id: pid, thread_id: pid, target_repo: targetRepo, repo_name: repoName });
     log("Exported plan " + pid + " rev " + rev + " to Projects.");
-    toast("Plan queued for coding in Projects.");
+    toast(repoName ? "Plan queued for a new repo: " + repoName : "Plan queued for coding in Projects.");
     speakNow("Starting coding for " + goal);
   }
 
@@ -1400,8 +1430,15 @@
   els.sendProject.onclick = () => {
     const input = els.projectInput;
     if (!input.value.trim()) return;
-    enqueue("project", input.value, { upload_key: state.uploadKey });
+    const target = els.targetRepo ? els.targetRepo.value : "";
+    const repoName = els.newRepoName ? els.newRepoName.value.trim() : "";
+    if (target === "new" && !repoName) {
+      toast("Enter a name for the new repository.");
+      return;
+    }
+    enqueue("project", input.value, { upload_key: state.uploadKey, target_repo: target, repo_name: target === "new" ? repoName : "" });
     input.value = "";
+    if (target === "new" && els.newRepoName) els.newRepoName.value = "";
   };
   if (els.projectUpload) {
     els.projectUpload.addEventListener("change", async () => {

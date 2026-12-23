@@ -149,10 +149,12 @@
     <div class="row" style="margin-top:10px">
       <input id="secret" type="password" placeholder="Relay secret (saved only in this browser)" autocomplete="off" style="flex:1;min-width:180px" />
       <select id="targetRepo" title="Repository this task works on">
-        <option value="ai-factory">ai-factory</option>
+        <option value="new">New app (new repo)</option>
+        <option value="ai-factory">ai-factory code</option>
         <option value="kuzapp">kuzapp</option>
         <option value="wewillwewill">we will we will</option>
       </select>
+      <input id="newRepoName" type="text" placeholder="New repo name" autocomplete="off" style="flex:1;min-width:130px;display:none" />
       <button id="saveSecret" class="secondary">Save</button>
       <button id="enablePush" class="secondary">Enable Push</button>
     </div>
@@ -333,7 +335,7 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=17" defer></script>
+  <script src="./app.js?v=18" defer></script>
   <script src="./account.js?v=1" defer></script>
 </body>
 </html>
