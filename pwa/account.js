@@ -297,15 +297,18 @@
       const sum = document.createElement("summary");
       sum.textContent = "How to get your " + title + " token";
       box.appendChild(sum);
-      if (help.link) {
+      const links = [];
+      if (help.link) links.push({ href: help.link, text: help.linkText || ("Open the " + title + " token page") });
+      for (const extra of (help.links || [])) links.push(extra);
+      for (const l of links) {
         const linkRow = document.createElement("div");
         linkRow.style.margin = "6px 0";
         const a = document.createElement("a");
-        a.href = help.link;
+        a.href = l.href;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.className = "small";
-        a.textContent = help.linkText || ("Open the " + title + " token page");
+        a.textContent = l.text;
         linkRow.appendChild(a);
         box.appendChild(linkRow);
       }
@@ -407,11 +410,15 @@
       {
         link: "https://dashboard.render.com/u/settings?add-api-key",
         linkText: "Create a Render API key (opens the create form)",
+        links: [
+          { href: "https://github.com/apps/render/installations/new", text: "Connect your GitHub account to Render (for private repos, one-time)" },
+        ],
         steps: [
-          "Sign in to Render, then click the link above. It opens the API key form.",
+          "Sign in to Render, then click the first link above. It opens the API key form.",
           "Give the key a name, pick your workspace, and give it access to your services.",
           "Click 'Generate API key'. Render shows the key only once.",
           "Copy the key, paste it into the field below, and click Connect.",
+          "Optional: click the second link above to let Render read your private GitHub repos. GitHub asks you to approve it once. New app repos are public, so they do not need this.",
           "Service id is optional. Leave it empty, or paste it from your Render service page URL.",
         ],
       }
