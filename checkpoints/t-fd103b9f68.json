@@ -112,10 +112,10 @@
     "- `pages/_document.tsx` for custom document if needed.",
     "- `components/Layout.tsx` with header/footer.",
     "- UI components: `components/HeroSection.tsx`, `components/BrandStory.tsx`, `components/FeaturedProducts.tsx`, `components/Testimonials.tsx`.",
-    "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`)."
+    "- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).",
+    "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`."
   ],
   "remaining_steps": [
-    "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
     "Create mock API routes under `pages/api/`: `products.ts`, `checkout.ts`, `contact.ts`, `orders.ts` returning appropriate JSON.",
     "Add a Jest configuration file (`jest.config.js`) and write basic test files under `__tests__/` for pages and API routes.",
     "Create a smoke test script (`scripts/smoke_test.py` or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
@@ -467,7 +467,9 @@
     "[- `components/Layout.tsx` with header/footer.]\nUpdated components/Layout.tsx to include a mobile menu toggle and responsive design for the header and footer.\nChanged files: components/Layout.tsx\nCommit: 8db4531 pushed=True",
     "[workspace] committed b449af6 to main",
     "[- UI components: `components/HeroSection.tsx`, `components/BrandStory.tsx`, `components/FeaturedProducts.tsx`, `components/Testimonials.tsx`.]\nCreated the UI components for the HeroSection, BrandStory, FeaturedProducts, and Testimonials sections of the chocolate business website.\nChanged files: components/HeroSection.tsx, components/BrandStory.tsx, components/FeaturedProducts.tsx, components/Testimonials.tsx\nCommit: b449af6 pushed=True",
-    "[- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).]\nCreated the CartContext and CartSidebar components to manage and display the shopping cart functionality for the chocolate business website.\nChanged files: components/CartContext.tsx, components/CartSidebar.tsx\nCommit: - pushed=None"
+    "[- Cart context/provider (`components/CartContext.tsx`) and cart UI (`components/CartSidebar.tsx`).]\nCreated the CartContext and CartSidebar components to manage and display the shopping cart functionality for the chocolate business website.\nChanged files: components/CartContext.tsx, components/CartSidebar.tsx\nCommit: - pushed=None",
+    "[workspace] committed 754856f to main",
+    "[- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.]\nCreated the landing page, product catalog, product detail, checkout, order confirmation, and admin dashboard pages for the chocolate business website.\nChanged files: pages/index.tsx, pages/products.tsx, pages/products/[id].tsx, pages/checkout.tsx, pages/order-confirmation.tsx, pages/admin.tsx\nCommit: 754856f pushed=True"
   ],
   "compaction_count": 16,
   "step_log": [
@@ -1197,8 +1199,15 @@
       "model_id": "worker-mistral-4",
       "chars": 2579,
       "tokens": 3540
+    },
+    {
+      "step": "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 10572,
+      "tokens": 7341
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T17:24:56+00:00"
+  "updated_at": "2026-12-23T17:27:36+00:00"
 }
