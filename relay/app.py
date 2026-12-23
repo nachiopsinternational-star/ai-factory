@@ -714,7 +714,7 @@ async def approve_task(
 
 
 async def _create_repo(name: str) -> tuple[str, str]:
-    """Create a new private GitHub repo for a new app. Returns (full_name, error)."""
+    """Create a new public GitHub repo for a new app so Render can deploy it. Returns (full_name, error)."""
     token = (os.environ.get("GITHUB_CREATE_TOKEN") or "").strip() or GITHUB_TOKEN
     owner = GITHUB_REPO.split("/", 1)[0]
     headers = {
@@ -731,7 +731,7 @@ async def _create_repo(name: str) -> tuple[str, str]:
                 headers=headers,
                 json={
                     "name": name,
-                    "private": True,
+                    "private": False,
                     "auto_init": True,
                     "description": "App created by AI Factory",
                 },

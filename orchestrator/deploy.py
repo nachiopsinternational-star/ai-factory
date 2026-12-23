@@ -169,6 +169,19 @@ def _match_service(service: dict, repo: str) -> bool:
     return name == repo.split("/", 1)[-1].lower()
 
 
+def _repo_is_private(repo: str, token: str) -> bool:
+    data = _gh_get(repo, "", token)
+    return bool(isinstance(data, dict) and data.get("private"))
+
+
+def _make_repo_public(repo: str, token: str) -> bool:
+    """Let Render clone the repo without a GitHub connection. Needs admin on the repo."""
+    if not token:
+        return False
+    code, _ = _request("PATCH", f"{GITHUB_API}/repos/{repo}", token, {"private": False})
+    return code == 200
+
+
 def deploy(repo: str, branch: str) -> dict:
     key = os.environ.get("RENDER_API_KEY", "").strip()
     if not key:
@@ -241,8 +254,23 @@ def deploy(repo: str, branch: str) -> dict:
         }
         code, svc = _request("POST", f"{RENDER_API}/services", key, payload)
         if code not in (200, 201) or not isinstance(svc, dict):
-            err = svc.get("error") if isinstance(svc, dict) else str(svc)
-            return {"ok": False, "error": f"Render create service failed (HTTP {code}): {str(err)[:300]}"}
+            first_err = svc.get("error") if isinstance(svc, dict) else str(svc)
+            # Render cannot clone a private repo without the GitHub app. Make
+            # the generated app repo public if our token has admin, then retry.
+            if _repo_is_private(repo, gh_token) and _make_repo_public(repo, gh_token):
+                code, svc = _request("POST", f"{RENDER_API}/services", key, payload)
+            if code not in (200, 201) or not isinstance(svc, dict):
+                err = svc.get("error") if isinstance(svc, dict) else str(svc)
+                hint = ""
+                if _repo_is_private(repo, gh_token):
+                    hint = (
+                        " The repo is private and not connected to Render. Install Render's GitHub app: "
+                        "https://github.com/apps/render/installations/new"
+                    )
+                return {
+                    "ok": False,
+                    "error": f"Render create service failed (HTTP {code}): {str(err or first_err)[:300]}.{hint}",
+                }
         created = True
         service_id = str(svc.get("id") or "")
         url = _service_url(svc) or f"https://{name}.onrender.com"
