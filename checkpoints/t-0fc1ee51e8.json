@@ -62,10 +62,10 @@
     "Update the README if any test-running instructions changed.",
     "Add the missing backend files (e.g., package.json, jest.config.js, source code, routes, middleware) as described in the plan.",
     "Create a proper Jest configuration for the backend and ensure it loads before any test execution.",
-    "Verify that all required environment variables are defined in a .env file or .env.example for testing (e.g., DATABASE_URL, STRIPE_SECRET_KEY)."
+    "Verify that all required environment variables are defined in a .env file or .env.example for testing (e.g., DATABASE_URL, STRIPE_SECRET_KEY).",
+    "Run `npm install` in the /backend directory to install Jest, Supertest, and other dev dependencies."
   ],
   "remaining_steps": [
-    "Run `npm install` in the /backend directory to install Jest, Supertest, and other dev dependencies.",
     "Execute the backend test suite (`npm test`) and resolve any errors until all tests pass.",
     "Confirm that the frontend files and tests are present and passing.",
     "Run the smoke_test.py script to ensure the full test pipeline (backend Jest, frontend RTL, Cypress) succeeds.",
@@ -103,7 +103,8 @@
     "[workspace] committed 5b18e2c to main",
     "[Create a proper Jest configuration for the backend and ensure it loads before any test execution.]\nCreated a proper Jest configuration for the backend to ensure it loads before any test execution.\nChanged files: backend/jest.config.js\nCommit: 5b18e2c pushed=True",
     "[workspace] committed cd0aabc to main",
-    "[Verify that all required environment variables are defined in a .env file or .env.example for testing (e.g., DATABASE_URL, STRIPE_SECRET_KEY).]\nAdded required environment variables to the .env.example file for testing.\nChanged files: backend/.env.example\nCommit: cd0aabc pushed=True"
+    "[Verify that all required environment variables are defined in a .env file or .env.example for testing (e.g., DATABASE_URL, STRIPE_SECRET_KEY).]\nAdded required environment variables to the .env.example file for testing.\nChanged files: backend/.env.example\nCommit: cd0aabc pushed=True",
+    "[Run `npm install` in the /backend directory to install Jest, Supertest, and other dev dependencies.]\nRan `npm install` in the /backend directory to install Jest, Supertest, and other dev dependencies."
   ],
   "compaction_count": 9,
   "step_log": [
@@ -439,8 +440,15 @@
       "model_id": "worker-mistral-4",
       "chars": 405,
       "tokens": 4833
+    },
+    {
+      "step": "Run `npm install` in the /backend directory to install Jest, Supertest, and other dev dependencies.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 162,
+      "tokens": 4664
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T14:41:29+00:00"
+  "updated_at": "2026-12-23T14:43:50+00:00"
 }
