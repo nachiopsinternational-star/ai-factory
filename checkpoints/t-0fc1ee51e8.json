@@ -14,7 +14,7 @@
   "plan_rev": 6,
   "uploads_key": "",
   "user_id": "",
-  "phase": "execute",
+  "phase": "review",
   "status": "running",
   "completed_steps": [
     "Inspect the repository files and list the most important missing piece for the task."
@@ -47,14 +47,14 @@
       "substeps": [
         {
           "text": "Edit the main file.",
-          "status": "pending"
+          "status": "working"
         },
         {
           "text": "Connect the new code to the app.",
           "status": "pending"
         }
       ],
-      "status": "pending"
+      "status": "working"
     },
     {
       "step": "Run the tests or a syntax check for the changed files and fix failures.",
@@ -1876,5 +1876,5 @@
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T22:42:39+00:00"
+  "updated_at": "2026-12-23T22:42:42+00:00"
 }
