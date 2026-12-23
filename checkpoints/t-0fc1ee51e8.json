@@ -35,7 +35,7 @@
         },
         {
           "text": "Find what is missing for the command.",
-          "status": "pending"
+          "status": "working"
         }
       ],
       "status": "working"
@@ -1867,5 +1867,5 @@
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T22:40:12+00:00"
+  "updated_at": "2026-12-23T22:40:14+00:00"
 }
