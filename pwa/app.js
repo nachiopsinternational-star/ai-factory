@@ -658,6 +658,27 @@
       if (!res.ok) {
         const detail = data.detail;
         const msg = Array.isArray(detail) ? detail.map((d) => d.msg || d).join("; ") : (detail || res.statusText || "approve failed");
+        if (res.status === 404 && /checkpoint/i.test(String(msg)) && item.mode === "project" && item.message) {
+          const again = window.confirm(
+            "This task has no checkpoint. It was deleted or never started.\n\nStart it again as a new task?"
+          );
+          if (again) {
+            item.state = "done";
+            item.error = "Replaced by a new task";
+            saveQueue();
+            renderAll();
+            enqueue("project", item.message, {
+              plan_id: item.plan_id || "",
+              thread_id: item.thread_id || "",
+              target_repo: item.target_repo || "",
+              repo_name: item.repo_name || "",
+              upload_key: item.upload_key || "",
+            });
+            toast("Starting it again as a new task.");
+            log("Old task " + item.task_id + " had no checkpoint. Queued again.");
+            return;
+          }
+        }
         toast("Approve failed: " + msg);
         log("Approve failed: " + msg);
         return;
@@ -967,13 +988,13 @@
     const target = els.targetRepo ? els.targetRepo.value : "new";
     let targetRepo = target;
     let repoName = "";
-    // Plan exports go to a new private repo for a new app. Only an explicit
+    // Plan exports go to a new public repo for a new app. Only an explicit
     // existing repo choice uses that existing repo.
     if (target === "new" || target === "ai-factory") {
       const suggested = String(plan.goal || "new-app").toLowerCase()
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "new-app";
       const entered = window.prompt(
-        "Name for the new GitHub repository. This app gets its own private repo, separate from AI Factory:",
+        "Name for the new GitHub repository. This app gets its own public repo, separate from AI Factory:",
         suggested
       );
       if (entered === null) return;
