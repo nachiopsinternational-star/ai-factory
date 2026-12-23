@@ -22,7 +22,16 @@
       --bad: #fb7185;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 15px/1.55 "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    html { color-scheme: dark; }
+    html[data-theme="light"] { color-scheme: light; }
+    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 15px/1.55 "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif; transition: background .25s, color .25s; }
+    html[data-theme="light"] {
+      --bg: #f1f5f9; --panel: rgba(255,255,255,.9); --panel-2: rgba(241,245,249,.95);
+      --line: rgba(99,102,241,.18); --text: #0f172a; --muted: #475569;
+      --accent: #4f46e5; --accent-2: #0891b2; --accent-3: #7c3aed;
+      --ok: #16a34a; --warn: #d97706; --bad: #dc2626;
+    }
+    html[data-theme="light"] body::before { opacity: .3; }
     body::before {
       content: ""; position: fixed; inset: 0; z-index: -1;
       background:
@@ -98,6 +107,7 @@
         <div id="subtitle" class="sub">Loading status…</div>
       </div>
       <div class="row">
+        <button id="themeToggle" type="button" class="back" style="cursor:pointer">Theme</button>
         <select id="taskSelect" aria-label="Choose task" title="Choose task"></select>
         <button id="refreshBtn" type="button">Refresh now</button>
         <a class="back" href="./">Back to nach-ai</a>
@@ -619,6 +629,20 @@
       };
       $("refreshBtn").onclick = function () { clearTimeout(timer); poll(); };
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { clearTimeout(timer); poll(); } });
+
+      function applyTheme(t) {
+        var isLight = t === "light";
+        document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+        try { localStorage.setItem("af_theme", isLight ? "light" : "dark"); } catch (_) {}
+        var btn = $("themeToggle");
+        if (btn) btn.textContent = isLight ? "Dark mode" : "Light mode";
+      }
+      applyTheme(localStorage.getItem("af_theme") || "dark");
+      var tt = $("themeToggle");
+      if (tt) tt.onclick = function () {
+        var now = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+        applyTheme(now);
+      };
 
       poll();
     })();

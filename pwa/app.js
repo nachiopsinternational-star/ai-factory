@@ -56,6 +56,7 @@
     planUpload: $("planUpload"), planUploads: $("planUploads"),
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
+    themeToggle: $("themeToggle"),
     projectUpload: $("projectUpload"), projectUploads: $("projectUploads"),
     clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"),
   };
@@ -63,6 +64,20 @@
     if (!els.newRepoName || !els.targetRepo) return;
     els.newRepoName.style.display = els.targetRepo.value === "new" ? "" : "none";
   }
+  function applyTheme(theme) {
+    const isLight = theme === "light";
+    document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+    try { localStorage.setItem("af_theme", isLight ? "light" : "dark"); } catch (_) {}
+    if (els.themeToggle) els.themeToggle.textContent = isLight ? "Dark mode" : "Light mode";
+  }
+  applyTheme(localStorage.getItem("af_theme") || "dark");
+  if (els.themeToggle) {
+    els.themeToggle.addEventListener("click", () => {
+      const now = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      applyTheme(now);
+    });
+  }
+
   if (els.targetRepo) {
     let savedRepo = localStorage.getItem(STORE.targetRepo);
     // Old default was the factory repo. New apps must use their own repo.
