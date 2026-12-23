@@ -612,6 +612,15 @@
       ).join("\n");
       box.appendChild(feed);
     }
+    const monLink = document.createElement("a");
+    monLink.href = "./monitor.html?task=" + encodeURIComponent(cp.task_id);
+    monLink.target = "_blank";
+    monLink.rel = "noopener";
+    monLink.className = "small";
+    monLink.textContent = "Open full project monitor";
+    monLink.style.display = "inline-block";
+    monLink.style.marginTop = "8px";
+    box.appendChild(monLink);
     if (cp.command) box.appendChild(el("div", "small muted", short(cp.command, 160)));
   }
 
@@ -704,6 +713,14 @@
       btn.style.marginTop = "6px";
       btn.onclick = () => approveTask(item);
       node.appendChild(btn);
+    }
+    if (item.task_id) {
+      const mon = el("button", "secondary small", "Monitor");
+      mon.type = "button";
+      mon.style.marginTop = "6px";
+      mon.style.marginRight = "8px";
+      mon.onclick = () => window.open("./monitor.html?task=" + encodeURIComponent(item.task_id), "_blank", "noopener");
+      node.appendChild(mon);
     }
     if (item.state !== "done") {
       const del = el("button", "secondary small", item.task_id ? "Delete task" : "Remove from queue");

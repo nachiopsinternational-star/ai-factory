@@ -1414,6 +1414,24 @@ def _summarize_run(run: dict) -> dict:
 def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str = "") -> dict:
     remaining = cp.get("remaining_steps") or []
     completed = cp.get("completed_steps") or []
+    step_log = [s for s in (cp.get("step_log") or []) if isinstance(s, dict)]
+    models_used: list[str] = []
+    chars_total = 0
+    tokens_total = 0
+    for entry in step_log:
+        mid = str(entry.get("model_id") or "").strip()
+        if mid and mid not in models_used:
+            models_used.append(mid)
+        try:
+            chars_total += int(entry.get("chars") or 0)
+        except (TypeError, ValueError):
+            pass
+        try:
+            tokens_total += int(entry.get("tokens") or 0)
+        except (TypeError, ValueError):
+            pass
+    test_status = cp.get("test_status") if isinstance(cp.get("test_status"), dict) else {}
+    notes = [str(n)[:300] for n in (cp.get("notes") or [])[-3:]]
     return {
         "task_id": task_id,
         "branch": branch,
@@ -1424,8 +1442,28 @@ def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str =
         "chain_seq": cp.get("chain_seq") or 0,
         "current_step": str(remaining[0])[:300] if remaining else "",
         "remaining_steps": len(remaining),
+        "remaining_steps_list": [str(s)[:200] for s in remaining[:20]],
         "completed_steps": len(completed),
-        "summary": str(cp.get("summary") or "")[:600],
+        "step_total": len(completed) + len(remaining),
+        "step_log_count": len(step_log),
+        "models_used": models_used[:10],
+        "chars_generated": chars_total,
+        "tokens_used": tokens_total,
+        "target_repo": str(cp.get("target_repo") or ""),
+        "target_branch": str(cp.get("target_branch") or ""),
+        "pr_url": str(cp.get("pr_url") or ""),
+        "created_at": str(cp.get("created_at") or ""),
+        "paused_until": str(cp.get("paused_until") or ""),
+        "quota_failures": int(cp.get("quota_failures") or 0),
+        "compaction_count": int(cp.get("compaction_count") or 0),
+        "test_status": {
+            "ran": bool(test_status.get("ran")),
+            "passed": test_status.get("passed"),
+            "exit_code": test_status.get("exit_code"),
+            "output_tail": str(test_status.get("output_tail") or "")[:600],
+        },
+        "notes": notes,
+        "summary": str(cp.get("summary") or "")[:1200],
         "subagents": [
             {
                 "name": str(s.get("name") or "")[:40],

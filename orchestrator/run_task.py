@@ -662,6 +662,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             "role": "worker",
             "model_id": str(res.get("model_id") or ""),
             "chars": len(content),
+            "tokens": int(res.get("tokens") or 0),
         }
         if agent_name:
             log_entry["agent"] = agent_name
@@ -724,7 +725,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
 
     verdict = data["verdict"]
     reasons = [str(r) for r in (data.get("reasons") or [])][:10]
-    cp.step_log.append({"step": "review", "role": "reviewer", "model_id": str(res.get("model_id") or ""), "chars": 0})
+    cp.step_log.append({"step": "review", "role": "reviewer", "model_id": str(res.get("model_id") or ""), "chars": len(res.get("content") or ""), "tokens": int(res.get("tokens") or 0)})
 
     if verdict == "approve":
         root = workspace.workspace_root()
