@@ -198,10 +198,10 @@
     "Run npm test in backend to verify all tests pass",
     "Re-run smoke test script to confirm entire test pipeline succeeds",
     "Fix backend/jest.config.js to remove environment-dependent values at module load",
-    "Create or update backend/jest.setup.js with dotenv config"
+    "Create or update backend/jest.setup.js with dotenv config",
+    "Ensure Prisma client is initialized only after environment variables are loaded"
   ],
   "remaining_steps": [
-    "Ensure Prisma client is initialized only after environment variables are loaded",
     "Run npm test in backend to verify all tests pass",
     "Re-run smoke test script to confirm entire test pipeline succeeds"
   ],
@@ -951,7 +951,9 @@
     "[workspace] committed 267ee4b to main",
     "[Fix backend/jest.config.js to remove environment-dependent values at module load]\nUpdated backend/jest.config.js to remove environment-dependent values at module load time and ensure proper environment variable loading before tests run.\nChanged files: backend/jest.config.js\nCommit: 267ee4b pushed=True",
     "[workspace] committed aac7b6b to main",
-    "[Create or update backend/jest.setup.js with dotenv config]\nCreated backend/jest.setup.js to load environment variables before Prisma initialization and added necessary test guards.\nChanged files: backend/jest.setup.js\nCommit: aac7b6b pushed=True"
+    "[Create or update backend/jest.setup.js with dotenv config]\nCreated backend/jest.setup.js to load environment variables before Prisma initialization and added necessary test guards.\nChanged files: backend/jest.setup.js\nCommit: aac7b6b pushed=True",
+    "[workspace] committed 76f4592 to main",
+    "[Ensure Prisma client is initialized only after environment variables are loaded]\nEnsured Prisma client is initialized only after environment variables are loaded by updating backend/src/prisma.js to use lazy initialization.\nChanged files: backend/src/prisma.js\nCommit: 76f4592 pushed=True"
   ],
   "compaction_count": 35,
   "step_log": [
@@ -2400,8 +2402,15 @@
       "model_id": "worker-mistral-4",
       "chars": 839,
       "tokens": 4485
+    },
+    {
+      "step": "Ensure Prisma client is initialized only after environment variables are loaded",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 564,
+      "tokens": 4456
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T20:50:54+00:00"
+  "updated_at": "2026-12-23T20:53:20+00:00"
 }
