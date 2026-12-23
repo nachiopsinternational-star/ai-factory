@@ -259,7 +259,7 @@
 
   // ---------------------------------------------------------------- connections
 
-  function connItem(provider, title, status, fields, hint) {
+  function connItem(provider, title, status, fields, hint, help) {
     const item = document.createElement("div");
     item.className = "item conn";
     const head = document.createElement("div");
@@ -288,6 +288,36 @@
       h.className = "small muted";
       h.textContent = hint;
       item.appendChild(h);
+    }
+
+    if (help) {
+      const box = document.createElement("details");
+      box.className = "conn-help";
+      box.open = !(status && status.connected);
+      const sum = document.createElement("summary");
+      sum.textContent = "How to get your " + title + " token";
+      box.appendChild(sum);
+      if (help.link) {
+        const linkRow = document.createElement("div");
+        linkRow.style.margin = "6px 0";
+        const a = document.createElement("a");
+        a.href = help.link;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.className = "small";
+        a.textContent = help.linkText || ("Open the " + title + " token page");
+        linkRow.appendChild(a);
+        box.appendChild(linkRow);
+      }
+      const ol = document.createElement("ol");
+      ol.className = "small muted conn-steps";
+      for (const step of (help.steps || [])) {
+        const li = document.createElement("li");
+        li.textContent = step;
+        ol.appendChild(li);
+      }
+      box.appendChild(ol);
+      item.appendChild(box);
     }
 
     const row = document.createElement("div");
@@ -353,7 +383,18 @@
       "github", "GitHub",
       conns.github,
       [{ key: "token", placeholder: "GitHub personal access token (repo scope)", secret: true, required: true }],
-      "Used for repository storage of apps built for you."
+      "Used for repository storage of apps built for you.",
+      {
+        link: "https://github.com/settings/tokens/new?scopes=repo&description=AI%20Factory",
+        linkText: "Create a GitHub token (repo scope pre-selected)",
+        steps: [
+          "Sign in to GitHub, then click the link above. It opens the token page directly.",
+          "Check that the 'repo' scope is ticked. It is already ticked by the link.",
+          "Click 'Generate token' at the bottom of the page.",
+          "Copy the token that starts with ghp_. GitHub shows it only once.",
+          "Paste it into the field below and click Connect.",
+        ],
+      }
     ));
     els.connectionsList.appendChild(connItem(
       "render", "Render",
@@ -362,7 +403,18 @@
         { key: "api_key", placeholder: "Render API key", secret: true, required: true },
         { key: "service_id", placeholder: "Render service id (optional)", secret: false, required: false, value: (conns.render && conns.render.service_id) || "" },
       ],
-      "Used to deploy your app on your own Render account."
+      "Used to deploy your app on your own Render account.",
+      {
+        link: "https://dashboard.render.com/u/settings?add-api-key",
+        linkText: "Create a Render API key (opens the create form)",
+        steps: [
+          "Sign in to Render, then click the link above. It opens the API key form.",
+          "Give the key a name, pick your workspace, and give it access to your services.",
+          "Click 'Generate API key'. Render shows the key only once.",
+          "Copy the key, paste it into the field below, and click Connect.",
+          "Service id is optional. Leave it empty, or paste it from your Render service page URL.",
+        ],
+      }
     ));
     els.connectionsList.appendChild(connItem(
       "supabase", "Supabase",
@@ -371,7 +423,18 @@
         { key: "access_token", placeholder: "Supabase access token (sbp_...)", secret: true, required: true },
         { key: "project_ref", placeholder: "Project ref (optional)", secret: false, required: false, value: (conns.supabase && conns.supabase.project_ref) || "" },
       ],
-      "Used for your own Supabase database."
+      "Used for your own Supabase database.",
+      {
+        link: "https://supabase.com/dashboard/account/tokens",
+        linkText: "Create a Supabase access token (opens the tokens page)",
+        steps: [
+          "Sign in to Supabase, then click the link above. It opens your Access Tokens page.",
+          "Click 'Generate new token', enter a name, and pick an expiry date.",
+          "Click to create the token. Supabase shows it only once.",
+          "Copy the token that starts with sbp_, paste it into the field below, and click Connect.",
+          "Project ref is optional. Leave it empty, or paste it from your Supabase project URL.",
+        ],
+      }
     ));
   }
 
