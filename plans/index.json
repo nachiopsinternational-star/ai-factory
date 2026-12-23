@@ -1,5 +1,16 @@
 [
   {
+    "plan_id": "plan-b1af21f00c",
+    "user_id": "u-7d52558eaa24",
+    "goal": "Build a professional, high-converting marketing and e-commerce website for an artisanal chocolate business to showcase products, tell the brand story, and drive sales.",
+    "rev": 1,
+    "updated_at": "2026-12-23T12:47:38+00:00",
+    "summary": "## Goal Build a professional, high-converting marketing and e-commerce website for an artisanal chocolate business to showcase products, tell the brand story, and drive sales. ## Features / Changes - Phase 1: Brand Landing Page - Hero section with high-impact visuals and value proposition - Brand story and craftsmanship section (\"Bean to Bar\" philosophy) - Featured products showcase (bestsellers, truffles, seasonal boxes) - Customer testimonials and social proof - Contact and newsletter signup f",
+    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-b1af21f00c.md",
+    "thread_id": "plan-b1af21f00c",
+    "uploads": []
+  },
+  {
     "plan_id": "plan-8d6e4d10cc",
     "goal": "Build a massive, comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory, reviews, wishlist, order management, and admin dashboard.",
     "rev": 6,
