@@ -407,6 +407,14 @@
     let changed = false;
     for (const item of state.queue) {
       if (item.state === "queued") continue;
+      const anyCp = item.task_id ? checkpoints.find((c) => c.task_id === item.task_id) : null;
+      const anyCancelled = anyCp && anyCp.status === "blocked" && String((anyCp.last_failure || {}).type || "") === "cancelled";
+      if (anyCancelled && item.state !== "done") {
+        item.state = "done";
+        item.error = "Cancelled by you";
+        changed = true;
+        continue;
+      }
       if (item.mode === "chat" || item.mode === "plan") {
         const reply = replies.find((r) => r.client_msg_id === item.id);
         if (reply) {
@@ -639,7 +647,7 @@
       btn.onclick = () => approveTask(item);
       node.appendChild(btn);
     }
-    if (item.mode === "project" && item.state !== "done") {
+    if (item.state !== "done") {
       const del = el("button", "secondary small", item.task_id ? "Delete task" : "Remove from queue");
       del.type = "button";
       del.style.marginTop = "6px";
