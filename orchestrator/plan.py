@@ -38,17 +38,36 @@ PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
 # Plans live on their own branch so the workflow token never writes to main
 # (main has branch protection). Relay status and prepare read this branch.
 PLANS_BRANCH = "factory-plans"
-MAX_CONVERSATION_CHARS = 5000
-MAX_PLAN_CHARS = 8000
-PLAN_MAX_OUTPUT_TOKENS = 900
-PLAN_TIMEOUT_SECONDS = 25
+MAX_CONVERSATION_CHARS = 12000
+MAX_PLAN_CHARS = 16000
+PLAN_MAX_OUTPUT_TOKENS = 4096
+PLAN_TIMEOUT_SECONDS = 60
 INDEX_MAX_PLANS = 30
 
 PLAN_SYSTEM = """You are the Architect in plan chat for an autonomous software factory.
 You plan a software project with the user, turn by turn. Help them shape features
-and improvements, ask at most one short clarifying question when needed, and keep
-the plan concrete and small enough to build in steps.
-Keep your conversational reply short (at most 140 words unless the user asks for detail).
+and improvements, and keep the plan concrete and small enough to build in steps.
+
+Give a thorough, comprehensive reply. Think carefully before you answer, and cover
+the important details, trade-offs, and concrete next steps. Do not shorten the reply
+unless the user asks for a short answer.
+
+Be decisive. Do not ask the user to confirm, approve, or validate the plan. Do not
+end with questions such as "Does this look good?" or "Should I proceed?". Ask the
+user a question only when the request is truly ambiguous and you cannot continue
+without an answer.
+
+When you must ask the user to choose, give 2 to 5 concrete options. Put each
+option on its own line inside this exact block at the very end of the reply text
+(before the plan markers):
+<!-- OPTIONS:START -->
+- First option
+- Second option
+<!-- OPTIONS:END -->
+Make each option short and self-contained, so it makes sense when the user sends
+it alone. Put your question in the reply text before the block. Never use the
+block when you are not asking a question.
+
 Also keep the complete updated plan as markdown between these exact markers on separate lines:
 <!-- PLAN:START -->
 ## Goal
@@ -197,11 +216,11 @@ def split_response(text: str, prior_plan: str, fallback_goal: str) -> tuple[str,
         reply = (raw[:start] + raw[end + len(PLAN_END) :]).strip()
         if not reply:
             reply = "Plan updated. Tell me what to change next, or press Start coding."
-        return reply[:2000], (plan or prior_plan)[:MAX_PLAN_CHARS]
+        return reply[:30000], (plan or prior_plan)[:MAX_PLAN_CHARS]
     plan = prior_plan.strip()
     if not plan:
-        plan = f"## Goal\n{fallback_goal}\n\n## Notes\n{raw[:1200]}"
-    return raw[:2000], plan[:MAX_PLAN_CHARS]
+        plan = f"## Goal\n{fallback_goal}\n\n## Notes\n{raw[:2000]}"
+    return raw[:30000], plan[:MAX_PLAN_CHARS]
 
 
 def derive_goal(plan: str, fallback: str) -> str:
@@ -464,7 +483,7 @@ def run_turn(plan_id: str, message: str, repo: str) -> dict:
     goal = derive_goal(plan, doc["goal"] or message)
     rev = doc["rev"] + 1
     stamp = _now()
-    turn = f"### User\n{message[:1500]}\n\n### Architect\n{reply[:1500]}\n"
+    turn = f"### User\n{message[:1500]}\n\n### Architect\n{reply[:4000]}\n"
     conversation = (doc["conversation"] + "\n\n" + turn).strip()
     doc_md = render_doc(plan_id, rev, stamp, goal, plan, conversation)
     saved = _put_repo_file(
@@ -528,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = {
         "thread_id": plan_id,
         "client_msg_id": args.client_msg_id or "plan-unknown",
-        "message": result["reply"][:4000],
+        "message": result["reply"][:30000],
         "model_id": result["model_id"],
         "ok": bool(result["ok"]),
         "kind": "plan",

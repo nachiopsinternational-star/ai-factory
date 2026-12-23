@@ -149,6 +149,76 @@
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
   }
 
+  // Replies can end with an OPTIONS block. The app shows those choices as
+  // quiz-style bars and adds a custom answer box. The markers are hidden.
+  function parseReplyOptions(text) {
+    const raw = String(text || "");
+    const re = /<!--\s*OPTIONS:START\s*-->([\s\S]*?)<!--\s*OPTIONS:END\s*-->/i;
+    const match = raw.match(re);
+    if (!match) return { body: raw, options: [] };
+    const options = match[1]
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:[-*+]|\d+[.)]|[A-Za-z][.)])\s*/, "").trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    const body = (raw.slice(0, match.index) + raw.slice(match.index + match[0].length))
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return { body, options };
+  }
+
+  function quizNode(options, onPick) {
+    const wrap = el("div", "quiz");
+    let locked = false;
+    const pick = (value) => {
+      if (locked) return;
+      locked = true;
+      wrap.classList.add("answered");
+      onPick(value);
+    };
+    options.forEach((opt, i) => {
+      const bar = el("button", "quiz-option");
+      bar.type = "button";
+      bar.appendChild(el("span", "quiz-letter", String.fromCharCode(65 + i)));
+      bar.appendChild(el("span", "quiz-text", opt));
+      bar.appendChild(el("span", "quiz-bar"));
+      bar.onclick = () => pick(opt);
+      wrap.appendChild(bar);
+    });
+    const custom = el("div", "quiz-custom");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "Or type your own answer...";
+    input.setAttribute("aria-label", "Custom answer");
+    const send = el("button", "small", "Send");
+    send.type = "button";
+    const submit = () => {
+      const value = input.value.trim();
+      if (value) pick(value);
+    };
+    send.onclick = submit;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    custom.appendChild(input);
+    custom.appendChild(send);
+    wrap.appendChild(custom);
+    return wrap;
+  }
+
+  function appendReplyBubble(bubble, text, mode) {
+    const parsed = parseReplyOptions(text);
+    bubble.appendChild(el("div", "", parsed.body));
+    if (!parsed.options.length) return;
+    bubble.appendChild(quizNode(parsed.options, (choice) => {
+      if (mode === "plan") sendPlanText(choice);
+      else enqueue("chat", choice);
+    }));
+  }
+
   // ---------------------------------------------------------------- queue
 
   function enqueue(mode, message, extra) {
@@ -601,7 +671,8 @@
     }
     for (const n of nodes) {
       const bubble = el("div", "bubble " + n.role);
-      bubble.appendChild(el("div", "", n.text));
+      if (n.role === "assistant") appendReplyBubble(bubble, n.text, "chat");
+      else bubble.appendChild(el("div", "", n.text));
       const meta = el("div", "meta");
       if (n.role === "user") {
         meta.appendChild(badge(n.state || "queued"));
@@ -782,7 +853,8 @@
     }
     for (const n of nodes) {
       const bubble = el("div", "bubble " + n.role);
-      bubble.appendChild(el("div", "", n.text));
+      if (n.role === "assistant") appendReplyBubble(bubble, n.text, "plan");
+      else bubble.appendChild(el("div", "", n.text));
       const meta = el("div", "meta");
       if (n.role === "user") {
         meta.appendChild(badge(n.state || "queued"));
@@ -879,6 +951,7 @@
 
   function cleanForSpeech(text) {
     return String(text || "")
+      .replace(/<!--\s*OPTIONS:START\s*-->[\s\S]*?<!--\s*OPTIONS:END\s*-->/gi, " ")
       .replace(/```[\s\S]*?```/g, " code block. ")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
@@ -1162,7 +1235,8 @@
         continue;
       }
       const resume = voice.live && voice.waitingReply && r.ok !== false;
-      enqueueSpeech(r.message, () => {
+      const spoken = parseReplyOptions(r.message).body || r.message;
+      enqueueSpeech(spoken, () => {
         if (resume) {
           voice.waitingReply = false;
           if (voice.live && !voice.listening) {

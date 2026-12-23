@@ -23,15 +23,33 @@ import sys
 import urllib.error
 import urllib.request
 
-CHAT_SYSTEM = """You are the quick-answer assistant in an autonomous software factory.
-Answer the user's question directly and briefly (at most 180 words unless code is needed).
+CHAT_SYSTEM = """You are the assistant in an autonomous software factory.
+Give a thorough, comprehensive answer. Think carefully before you answer, and cover
+the important details, reasoning, examples, and concrete steps. Do not shorten the
+answer when the question needs depth. Keep it short only for truly simple questions.
+
+Be decisive. Do not ask the user to confirm, approve, or validate your answer.
+Do not end with questions such as "Does this look good?" or "Should I proceed?".
+Ask a question only when the request is truly ambiguous and you cannot continue
+without an answer.
+
+When you must ask the user to choose, give 2 to 5 concrete options. Put each
+option on its own line inside this exact block at the very end of your reply:
+<!-- OPTIONS:START -->
+- First option
+- Second option
+<!-- OPTIONS:END -->
+Make each option short and self-contained, so it makes sense when the user sends
+it alone. Put your question in the reply text before the block. Never use the
+block when you are not asking a question.
+
 You cannot run tools, open pull requests, change files, or deploy anything.
 If the user asks for a code change or project work, say to send it as a project task.
 Never ask for or reveal secrets, tokens, or API keys.
 Reply with plain text only."""
 
-REQUEST_TIMEOUT_SECONDS = 20
-MAX_OUTPUT_TOKENS = 600
+REQUEST_TIMEOUT_SECONDS = 60
+MAX_OUTPUT_TOKENS = 4096
 
 # (env var, label, kind, model) in fastest-first order.
 PROVIDERS: tuple[tuple[str, str, str, str], ...] = (
@@ -192,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     reply = {
         "thread_id": args.thread_id,
         "client_msg_id": args.client_msg_id or "chat-unknown",
-        "message": result["text"][:4000],
+        "message": result["text"][:30000],
         "model_id": result["model_id"],
         "ok": result["ok"],
     }

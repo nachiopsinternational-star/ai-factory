@@ -769,7 +769,7 @@ async def reply(
     item = {
         "thread_id": payload.thread_id,
         "client_msg_id": payload.client_msg_id,
-        "message": payload.message[:4000],
+        "message": payload.message[:30000],
         "model_id": payload.model_id[:120],
         "ok": bool(payload.ok),
         "kind": kind,
