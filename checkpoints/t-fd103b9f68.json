@@ -80,10 +80,10 @@
     "- `components/CartContext.tsx` and a `CartSidebar.tsx` component.",
     "- Pages: `pages/index.tsx`, `pages/products.tsx`, `pages/products/[id].tsx`, `pages/checkout.tsx`, `pages/order-confirmation.tsx`, `pages/admin.tsx`.",
     "5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON.",
-    "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes."
+    "6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.",
+    "7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success."
   ],
   "remaining_steps": [
-    "7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
     "8. Update `.github/workflows/ci.yml` to reference the correct smoke test script or directly invoke the npm commands.",
     "9. Run `npm run build` locally to verify the Next.js build succeeds.",
     "10. Run `npm test` to ensure all tests pass.",
@@ -171,6 +171,12 @@
       "explanation": "",
       "substeps": [],
       "status": "done"
+    },
+    {
+      "step": "7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
+      "explanation": "",
+      "substeps": [],
+      "status": "done"
     }
   ],
   "files_touched": [],
@@ -189,7 +195,8 @@
     "[workspace] committed 8fe7d85 to main",
     "[5. Add mock API routes under `pages/api/` for `products.ts`, `checkout.ts`, and `contact.ts` returning appropriate JSON.]\nAdded mock API routes for products, checkout, and contact with appropriate JSON responses.\nChanged files: pages/api/products.ts, pages/api/checkout.ts, pages/api/contact.ts\nCommit: 8fe7d85 pushed=True",
     "[workspace] committed 9706ae2 to main",
-    "[6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.]\nCreated a basic Jest configuration and added test files for pages and API routes.\nChanged files: jest.config.js, __tests__/pages/index.test.tsx, __tests__/pages/products.test.tsx, __tests__/pages/checkout.test.tsx, __tests__/pages/order-confirmation.test.tsx, __tests__/pages/admin.test.tsx, __tests__/api/products.test.ts, __tests__/api/checkout.test.ts\nCommit: 9706ae2 pushed=True"
+    "[6. Create a basic Jest configuration (`jest.config.js`) and add test files under `__tests__/` for pages and API routes.]\nCreated a basic Jest configuration and added test files for pages and API routes.\nChanged files: jest.config.js, __tests__/pages/index.test.tsx, __tests__/pages/products.test.tsx, __tests__/pages/checkout.test.tsx, __tests__/pages/order-confirmation.test.tsx, __tests__/pages/admin.test.tsx, __tests__/api/products.test.ts, __tests__/api/checkout.test.ts\nCommit: 9706ae2 pushed=True",
+    "[7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.]\nAdded a smoke_test.py script to run build, lint, and test commands and exit with code 0 on success.\nChanged files: scripts/smoke_test.py\nCommit: - pushed=None"
   ],
   "compaction_count": 12,
   "step_log": [
@@ -681,8 +688,15 @@
       "model_id": "worker-mistral-4",
       "chars": 3884,
       "tokens": 3544
+    },
+    {
+      "step": "7. Write a `smoke_test.py` (or an npm script) that runs `npm run build && npm run lint && npm test` and exits with code 0 on success.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 735,
+      "tokens": 2604
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T16:12:00+00:00"
+  "updated_at": "2026-12-23T16:14:25+00:00"
 }
