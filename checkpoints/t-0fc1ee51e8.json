@@ -119,10 +119,10 @@
     "Re-run smoke test script to confirm entire test pipeline succeeds",
     "Create a Jest setup file (e.g., `backend/jest.setup.js`) that runs `require('dotenv').config();` before any other code.",
     "Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file.",
-    "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call."
+    "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.",
+    "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing."
   ],
   "remaining_steps": [
-    "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.",
     "Add or verify that at least one test file exists (e.g., `backend/tests/sanity.test.js`) so Jest has something to run.",
     "Run `npm test` in the backend directory locally to confirm all tests pass.",
     "Re\u2011run the full smoke test script (`scripts/smoke_test.py`) to verify the entire pipeline (backend Jest, frontend RTL, Cypress) succeeds.",
@@ -371,7 +371,7 @@
       "step": "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.",
       "explanation": "Reviewer asked for this change: Backend test suite fails because Jest configuration reads environment\u2011dependent values before they are loaded.; The current output shows \"call config.load() before reading values\" indicating the Jest config needs a setup step to load .env and lazy\u2011load Prisma.; No file changes were detected in the last run, so the failing tests remain unaddressed.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Add or verify that at least one test file exists (e.g., `backend/tests/sanity.test.js`) so Jest has something to run.",
@@ -414,7 +414,9 @@
     "[workspace] committed f3cd9a3 to main",
     "[Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file.]\nRewrote `backend/jest.config.js` so it contains no environment-variable or Prisma reads at module load time, and instead wires `setupFilesAfterEnv` to `backend/jest.setup.js` (which loads dotenv first) plus a static coverage/reporting config.\nChanged files: backend/jest.config.js\nCommit: f3cd9a3 pushed=True",
     "[workspace] committed ea75e26 to main",
-    "[Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.]\nModified backend/src/prisma.js to implement lazy loading of PrismaClient after environment variables are loaded\nChanged files: backend/src/prisma.js\nCommit: ea75e26 pushed=True"
+    "[Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.]\nModified backend/src/prisma.js to implement lazy loading of PrismaClient after environment variables are loaded\nChanged files: backend/src/prisma.js\nCommit: ea75e26 pushed=True",
+    "[workspace] committed 6ec99cd to main",
+    "[Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.]\nRewrote backend/jest.config.js as a fully static, dependency-free Jest configuration with no require()/import of app modules (no Prisma, no dotenv, no env reads) at config-parse time; all environment loading is deferred to setupFilesAfterEach/setupFilesAfterEnv pointing at backend/jest.setup.js.\nChanged files: backend/jest.config.js\nCommit: 6ec99cd pushed=True"
   ],
   "compaction_count": 18,
   "step_log": [
@@ -1205,8 +1207,15 @@
       "model_id": "worker-zai-5",
       "chars": 454,
       "tokens": 4796
+    },
+    {
+      "step": "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.",
+      "role": "worker",
+      "model_id": "worker-nvidia-3",
+      "chars": 3398,
+      "tokens": 5710
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T16:55:52+00:00"
+  "updated_at": "2026-12-23T16:57:59+00:00"
 }
