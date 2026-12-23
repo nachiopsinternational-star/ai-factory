@@ -673,6 +673,29 @@ jobs:
           path: checkpoint
       - name: Summary
         run: python -m orchestrator.handoff show --file checkpoint/checkpoint.json > checkpoint_summary.txt; head -40 checkpoint_summary.txt
+      - name: Deploy target app to Render
+        id: deploy
+        if: needs.prepare.outputs.target_repo != '' && needs.prepare.outputs.target_repo != github.repository
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+        run: |
+          python -m orchestrator.deploy --repo "$TARGET_REPO" --branch main --json > deploy_result.json || true
+          cat deploy_result.json
+          python - <<'PY'
+          import json, os
+          try:
+              res = json.load(open("deploy_result.json", encoding="utf-8"))
+          except Exception:
+              res = {"ok": False, "error": "deploy step produced no result"}
+          url = str(res.get("url") or "") if res.get("ok") else ""
+          note = "" if res.get("ok") else str(res.get("error") or "deploy failed")[:300]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"live_url={url}\n")
+              fh.write(f"deploy_note={note.replace(chr(10), ' ')}\n")
+          PY
       - name: Log progress to PROGRESS.md
         env:
           TASK_ID: ${{ needs.prepare.outputs.task_id }}
@@ -699,13 +722,23 @@ jobs:
           THREAD_ID: ${{ needs.prepare.outputs.thread_id }}
           CLIENT_MSG_ID: ${{ needs.prepare.outputs.client_msg_id }}
           STATUS: ${{ needs.reviewer.outputs.status }}
+          LIVE_URL: ${{ steps.deploy.outputs.live_url }}
+          DEPLOY_NOTE: ${{ steps.deploy.outputs.deploy_note }}
         run: |
           python - <<'PY'
           import json, os, urllib.request
+          live = os.environ.get("LIVE_URL", "").strip()
+          note = os.environ.get("DEPLOY_NOTE", "").strip()
+          body = f"Task {os.environ.get('TASK_ID', '')} finished with status {os.environ.get('STATUS') or 'done'}."
+          if live:
+              body += f" Live website: {live}"
+          elif note:
+              body += f" Render deploy note: {note}"
           payload = {
-              "title": f"Pipeline {os.environ.get('STATUS') or 'done'}",
-              "body": f"Task {os.environ.get('TASK_ID', '')} finished with status {os.environ.get('STATUS') or 'done'}.",
-              "url": "./#projects",
+              "title": "Live website ready" if live else f"Pipeline {os.environ.get('STATUS') or 'done'}",
+              "body": body,
+              "url": live or "./#projects",
+              "live_url": live,
               "thread_id": os.environ.get("THREAD_ID", ""),
               "client_msg_id": os.environ.get("CLIENT_MSG_ID", ""),
               "kind": "pipeline",

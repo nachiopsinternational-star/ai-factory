@@ -224,6 +224,7 @@ class PushPayload(BaseModel):
     thread_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
     client_msg_id: str = Field(default="", max_length=MAX_CLIENT_MSG_ID_CHARS)
     kind: str = Field(default="notice", max_length=20)
+    live_url: str = Field(default="", max_length=500)
 
 
 PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
@@ -1114,6 +1115,7 @@ async def notify(
                     "title": payload.title,
                     "body": stored_body,
                     "url": payload.url,
+                    "live_url": payload.live_url,
                     "thread_id": payload.thread_id if thread_ok else "",
                     "client_msg_id": payload.client_msg_id,
                     "kind": payload.kind,
@@ -1338,7 +1340,17 @@ async def _collect_status() -> dict:
                 }
             )
     briefs.sort(key=lambda b: b.get("at") or "", reverse=True)
-    active_cp = next((c for c in checkpoints if c.get("status") in ("running", "handed_off")), None)
+    def _is_active(cp: dict) -> bool:
+        status = cp.get("status")
+        if status == "running":
+            return True
+        if status != "handed_off":
+            return False
+        # A handed_off checkpoint that stopped on the chain cap is not running.
+        failure = cp.get("last_failure") or {}
+        return str(failure.get("type") or "") != "chain_limit"
+
+    active_cp = next((c for c in checkpoints if _is_active(c)), None)
     gated_cp = next((c for c in checkpoints if c.get("status") == "blocked"), None)
     return {
         "ok": True,

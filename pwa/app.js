@@ -588,6 +588,19 @@
       head.appendChild(el("span", "small muted", fmtTime(b.at)));
       item.appendChild(head);
       if (b.body) item.appendChild(el("div", "body small muted", short(b.body, 240)));
+      const liveUrl = typeof b.live_url === "string" && /^https:\/\//.test(b.live_url) ? b.live_url : "";
+      if (liveUrl) {
+        const link = document.createElement("a");
+        link.href = liveUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "small";
+        link.textContent = "Open website: " + liveUrl;
+        link.style.display = "inline-block";
+        link.style.marginTop = "6px";
+        link.style.marginRight = "10px";
+        item.appendChild(link);
+      }
       const view = el("button", "secondary small", "View");
       view.type = "button";
       view.style.marginTop = "6px";

@@ -264,6 +264,26 @@ def _pause_until(minutes: int) -> str:
     return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
 
 
+def _block_chain_limit(cp: Checkpoint, path: str, push_wip: bool, detail: str) -> None:
+    """Stop a task permanently when the continuation cap is reached."""
+    cp.status = "blocked"
+    cp.phase = "review"
+    cp.last_failure = {
+        "phase": "review",
+        "type": "chain_limit",
+        "message": detail[:900],
+        "model_id": None,
+        "at": now_iso(),
+    }
+    persist(cp, path, push_wip)
+    notify.notify(
+        "Task stopped",
+        f"{cp.task_id} stopped: {detail}. Approve it on the website to continue, or start a new task.",
+        url="./#projects",
+        kind="pipeline",
+    )
+
+
 def _pause_task(cp: Checkpoint, path: str, push_wip: bool, minutes: int, reason: str, detail: str) -> dict:
     """Pause the task and save it. orchestrator.resume dispatches it later."""
     cp.status = "paused"
@@ -615,8 +635,8 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         if _auto_continue():
             cp.cycle_count += 1
             if cp.chain_seq >= _max_chain():
-                _pause_task(cp, path, push_wip, 60, "chain_limit", f"continuous loop reached chain cap {_max_chain()}")
-                return "paused"
+                _block_chain_limit(cp, path, push_wip, f"continuous loop reached chain cap {_max_chain()}")
+                return "blocked"
             cp.chain_seq += 1
             cp.phase = "plan"
             cp.status = "handed_off"
@@ -648,8 +668,8 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()][:MAX_STEPS]
     if verdict == "revise" and steps:
         if cp.chain_seq >= _max_chain():
-            _pause_task(cp, path, push_wip, 60, "chain_limit", f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
-            return "paused"
+            _block_chain_limit(cp, path, push_wip, f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
+            return "blocked"
         cp.phase = "execute"
         cp.remaining_steps = steps
         cp.summary = (cp.summary + "\nReviewer revise requests: " + "; ".join(reasons))[:6000]
@@ -736,11 +756,11 @@ def main(argv: list[str] | None = None) -> int:
                 return finish(False, "paused")
 
             if cp.chain_seq >= _max_chain():
-                _pause_task(
-                    cp, args.checkpoint, push_wip, 60, "chain_limit",
+                _block_chain_limit(
+                    cp, args.checkpoint, push_wip,
                     f"continuation cap {_max_chain()} reached ({stop.reason})",
                 )
-                return finish(False, "paused")
+                return finish(False, "blocked")
 
             # Graceful stop: flush state and dispatch the next job with the exact reference.
             cp.status = "handed_off"
