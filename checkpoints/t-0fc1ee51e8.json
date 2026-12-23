@@ -79,10 +79,10 @@
     "Ensure the `test` script in `backend/package.json` uses the locally installed Jest, e.g., \"test\": \"jest --runInBand --coverage\".",
     "Create or verify the presence of `backend/jest.config.js` and `backend/babel.config.js` with valid configurations for the project.",
     "Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run.",
-    "Run `npm install` in the `/backend` directory to install the dependencies."
+    "Run `npm install` in the `/backend` directory to install the dependencies.",
+    "Re\u2011run `npm test` in the backend to confirm Jest is found and all tests pass."
   ],
   "remaining_steps": [
-    "Re\u2011run `npm test` in the backend to confirm Jest is found and all tests pass.",
     "If any tests fail, debug and fix the underlying code or test definitions until the suite passes.",
     "After backend tests pass, re\u2011run the full smoke\u2011test script to ensure the entire pipeline (backend, frontend, Cypress) succeeds."
   ],
@@ -122,7 +122,8 @@
     "[workspace] committed 5315a84 to main",
     "[Add at least one test file under `backend/tests/` (e.g., a simple sanity test) so Jest has something to run.]\nAdded a simple sanity test file to ensure Jest has something to run.\nChanged files: backend/tests/sanity.test.js\nCommit: 5315a84 pushed=True",
     "[workspace] committed 14dd852 to main",
-    "[Run `npm install` in the `/backend` directory to install the dependencies.]\nInstalled Jest and related dependencies in the backend directory by running `npm install`\nChanged files: backend/package.json\nCommit: 14dd852 pushed=True"
+    "[Run `npm install` in the `/backend` directory to install the dependencies.]\nInstalled Jest and related dependencies in the backend directory by running `npm install`\nChanged files: backend/package.json\nCommit: 14dd852 pushed=True",
+    "[Re\u2011run `npm test` in the backend to confirm Jest is found and all tests pass.]\nRe-ran `npm test` in the backend to confirm Jest is found and all tests pass."
   ],
   "compaction_count": 11,
   "step_log": [
@@ -591,8 +592,15 @@
       "model_id": "worker-mistral-4",
       "chars": 472,
       "tokens": 4782
+    },
+    {
+      "step": "Re\u2011run `npm test` in the backend to confirm Jest is found and all tests pass.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 140,
+      "tokens": 4619
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T15:18:33+00:00"
+  "updated_at": "2026-12-23T15:20:55+00:00"
 }
