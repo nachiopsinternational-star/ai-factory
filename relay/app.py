@@ -333,6 +333,37 @@ class SupabaseConnect(BaseModel):
 _LOCK = asyncio.Lock()
 _IDEMPOTENCY: dict[str, dict] = {}
 _CANCELLED: set[str] = set()
+_ACTIVITY: dict[str, list[dict]] = {}
+ACTIVITY_MAX = 80
+
+
+def _log_activity(task_id: str, event: str, detail: str = "", phase: str = "", user_id: str = "") -> None:
+    tid = str(task_id or "").strip()
+    if not TASK_ID_RE.match(tid):
+        return
+    event_text = str(event or "").strip()[:120]
+    if not event_text:
+        return
+    events = _ACTIVITY.setdefault(tid, [])
+    events.append(
+        {
+            "at": _now_iso(),
+            "event": event_text,
+            "detail": str(detail or "").strip()[:400],
+            "phase": str(phase or "")[:20],
+            "user_id": str(user_id or "")[:60],
+        }
+    )
+    if len(events) > ACTIVITY_MAX:
+        del events[: len(events) - ACTIVITY_MAX]
+
+
+class ActivityRequest(BaseModel):
+    task_id: str = Field(min_length=3, max_length=60)
+    event: str = Field(min_length=1, max_length=120)
+    detail: str = Field(default="", max_length=400)
+    phase: str = Field(default="", max_length=20)
+    user_id: str = Field(default="", max_length=60)
 _REPLIES: list[dict] = []
 _BRIEFS: list[dict] = []
 _DISPATCHES: list[dict] = []
@@ -719,6 +750,10 @@ async def approve_task(
             raise HTTPException(status_code=502, detail=f"dispatch failed: {dispatch_resp.status_code}")
     async with _LOCK:
         _STATUS_CACHE["at"] = 0.0
+    _log_activity(
+        task_id, "approved", "Human approved. Worker will resume at the next job.",
+        phase=str(cp.get("phase") or ""), user_id=str(cp.get("user_id") or auth.get("user_id") or ""),
+    )
     return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
@@ -728,6 +763,7 @@ async def cancel_task(task_id: str, authorization: str | None = Header(default=N
     auth = await resolve_auth(authorization)
     if not TASK_ID_RE.match(task_id or ""):
         raise HTTPException(status_code=422, detail="task_id is not valid")
+    cp = None
     branch = f"wip/chain/{task_id}"
     path = f"checkpoints/{task_id}.json"
     async with httpx.AsyncClient(timeout=20) as client:
@@ -772,9 +808,20 @@ async def cancel_task(task_id: str, authorization: str | None = Header(default=N
         elif ref_resp.status_code != 404:
             raise HTTPException(status_code=502, detail=f"GitHub read failed: {ref_resp.status_code}")
     _CANCELLED.add(task_id)
+    _log_activity(task_id, "cancel requested", "Cancel was requested on the website. Worker stops at the next step.", user_id=str(auth.get("user_id") or (cp.get("user_id") if isinstance(cp, dict) else "") or ""))
     async with _LOCK:
         _STATUS_CACHE["at"] = 0.0
     return {"cancelled": True, "task_id": task_id, "at": _now_iso()}
+
+
+@app.post("/internal/activity")
+async def internal_activity(payload: ActivityRequest, authorization: str | None = Header(default=None)):
+    """Owner-only: worker stages push live progress events for a task."""
+    verify_auth(authorization)
+    if not TASK_ID_RE.match(payload.task_id):
+        raise HTTPException(status_code=422, detail="task_id is not valid")
+    _log_activity(payload.task_id, payload.event, payload.detail, payload.phase, payload.user_id)
+    return {"ok": True, "at": _now_iso()}
 
 
 @app.get("/internal/cancelled/{task_id}")
@@ -858,6 +905,12 @@ def _filter_status_for_user(data: dict, uid: str) -> dict:
     counts["runs"] = 0
     counts["checkpoints"] = 0
     out["counts"] = counts
+    activity = out.get("activity") or {}
+    out["activity"] = {
+        tid: [e for e in events if str(e.get("user_id") or "") == uid]
+        for tid, events in activity.items()
+        if any(str(e.get("user_id") or "") == uid for e in events)
+    }
     return out
 
 
@@ -1246,6 +1299,12 @@ async def send_command(
             },
         )
         del _DISPATCHES[REPLY_MAX_ITEMS:]
+    if item["task_id"]:
+        _log_activity(
+            item["task_id"], "dispatched",
+            f"{item['mode']} command sent to GitHub Actions. Waiting for a runner to pick it up.",
+            user_id=str(auth.get("user_id") or ""),
+        )
     return response
 
 
@@ -1380,6 +1439,10 @@ def _summarize_checkpoint(task_id: str, cp: dict, branch: str, updated_at: str =
         ],
         "test_passed": (cp.get("test_status") or {}).get("passed"),
         "last_failure": cp.get("last_failure"),
+        "completed_steps_list": [str(s)[:160] for s in completed[:15]],
+        "files_touched": [str(f)[:120] for f in (cp.get("files_touched") or [])[:20]],
+        "cycle_count": int(cp.get("cycle_count") or 0),
+        "plan_id": str(cp.get("plan_id") or ""),
         "updated_at": cp.get("updated_at") or updated_at or "",
     }
 
@@ -1527,6 +1590,7 @@ def _with_live(data: dict) -> dict:
     out = dict(data)
     out["replies"] = list(_REPLIES)[:25]
     out["dispatches"] = list(_DISPATCHES)[:20]
+    out["activity"] = {tid: list(events)[-40:] for tid, events in list(_ACTIVITY.items())[-30:]}
     counts = dict(out.get("counts") or {})
     counts["replies"] = len(_REPLIES)
     out["counts"] = counts

@@ -405,7 +405,15 @@
     const checkpoints = Array.isArray(status.checkpoints) ? status.checkpoints : [];
     const runs = Array.isArray(status.runs) ? status.runs : [];
     let changed = false;
+    const activityMap = (status && status.activity) || {};
     for (const item of state.queue) {
+      if (item.task_id) {
+        const acts = Array.isArray(activityMap[item.task_id]) ? activityMap[item.task_id] : [];
+        if (acts.length !== ((item.activity && item.activity.length) || 0) || JSON.stringify(acts) !== JSON.stringify(item.activity || [])) {
+          item.activity = acts.slice(-30);
+          changed = true;
+        }
+      }
       if (item.state === "queued") continue;
       const anyCp = item.task_id ? checkpoints.find((c) => c.task_id === item.task_id) : null;
       const anyCancelled = anyCp && anyCp.status === "blocked" && String((anyCp.last_failure || {}).type || "") === "cancelled";
@@ -426,6 +434,8 @@
         }
         if (item.state === "done") continue;
         const run = findRunForDispatch(item.dispatched_at, runs);
+        const runText = run ? [run.status || "", run.conclusion || ""].filter(Boolean).join(" / ") : "";
+        if (runText !== (item.workflow_status || "")) { item.workflow_status = runText; changed = true; }
         if (run && ["in_progress", "queued", "waiting", "requested", "pending"].includes(run.status)) {
           if (item.state !== "running") { item.state = "running"; changed = true; }
         } else if (run && run.status === "completed") {
@@ -451,6 +461,8 @@
         }
         if (item.state === "done" || item.state === "needs-approval") continue;
         const run = findRunForDispatch(item.dispatched_at, runs);
+        const runText = run ? [run.status || "", run.conclusion || ""].filter(Boolean).join(" / ") : "";
+        if (runText !== (item.workflow_status || "")) { item.workflow_status = runText; changed = true; }
         if (run && ["in_progress", "queued", "waiting", "requested", "pending"].includes(run.status)) {
           if (item.state !== "running") { item.state = "running"; changed = true; }
         } else if (run && run.status === "completed") {
@@ -580,6 +592,26 @@
       sub.style.marginTop = "8px";
       box.appendChild(sub);
     }
+    const doneList = Array.isArray(cp.completed_steps_list) ? cp.completed_steps_list : [];
+    if (doneList.length) {
+      const dl = el("div", "small muted");
+      dl.style.marginTop = "8px";
+      dl.style.whiteSpace = "pre-line";
+      dl.textContent = "Done steps:\n" + doneList.map((s, i) => (i + 1) + ". " + s).join("\n");
+      box.appendChild(dl);
+    }
+    const cpActs = Array.isArray((state.status.activity || {})[cp.task_id]) ? state.status.activity[cp.task_id] : [];
+    if (cpActs.length) {
+      const feed = el("div", "small muted");
+      feed.style.marginTop = "8px";
+      feed.style.paddingLeft = "8px";
+      feed.style.borderLeft = "2px solid rgba(120,160,255,0.35)";
+      feed.style.whiteSpace = "pre-line";
+      feed.textContent = cpActs.slice(-12).map((a) =>
+        (fmtTime(a.at) || "") + " · " + (a.event || "update") + (a.detail ? " — " + a.detail : "")
+      ).join("\n");
+      box.appendChild(feed);
+    }
     if (cp.command) box.appendChild(el("div", "small muted", short(cp.command, 160)));
   }
 
@@ -638,8 +670,34 @@
     const meta = [];
     if (item.task_id) meta.push("task " + item.task_id);
     if (item.phase) meta.push("phase " + item.phase);
+    if (item.checkpoint_summary) meta.push(short(item.checkpoint_summary, 140));
     if (item.error) meta.push(item.error);
-    if (meta.length) node.appendChild(el("div", "small muted", short(meta.join(" · "), 180)));
+    if (meta.length) node.appendChild(el("div", "small muted", short(meta.join(" · "), 260)));
+    const detail = [];
+    if (item.workflow_status) detail.push("GitHub runner: " + item.workflow_status);
+    if (item.current_step) detail.push("Now: " + short(item.current_step, 140));
+    if (item.phase && (item.completed_steps || item.remaining_steps)) {
+      detail.push("Steps: " + String(item.completed_steps || 0) + " done, " + String(item.remaining_steps || 0) + " left");
+    }
+    if (detail.length) {
+      const d = el("div", "small", detail.join("\n"));
+      d.style.whiteSpace = "pre-line";
+      d.style.marginTop = "4px";
+      node.appendChild(d);
+    }
+    const acts = Array.isArray(item.activity) ? item.activity : [];
+    if (acts.length) {
+      const show = item.state === "done" ? acts.slice(-6) : acts.slice(-14);
+      const feed = el("div", "small muted");
+      feed.style.marginTop = "6px";
+      feed.style.paddingLeft = "8px";
+      feed.style.borderLeft = "2px solid rgba(120,160,255,0.35)";
+      feed.style.whiteSpace = "pre-line";
+      feed.textContent = show.map((a) =>
+        (fmtTime(a.at) || "") + " · " + (a.event || "update") + (a.detail ? " — " + a.detail : "")
+      ).join("\n");
+      node.appendChild(feed);
+    }
     if (item.state === "needs-approval" && item.mode === "project" && item.task_id) {
       const btn = el("button", "secondary small", "Approve task");
       btn.type = "button";

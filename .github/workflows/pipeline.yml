@@ -713,6 +713,8 @@ jobs:
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           USER_ID: ${{ needs.prepare.outputs.user_id }}
           USER_RENDER_API_KEY: ${{ env.USER_RENDER_API_KEY }}
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
         run: |
           if [ -n "$USER_ID" ] && [ -z "$USER_RENDER_API_KEY" ]; then
             echo '{"ok":false,"error":"Connect your Render account in My connections to deploy this app on your Render account."}' > deploy_result.json
@@ -731,6 +733,25 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"live_url={url}\n")
               fh.write(f"deploy_note={note.replace(chr(10), ' ')}\n")
+          relay = (os.environ.get("RELAY_URL") or "").rstrip("/")
+          secret = os.environ.get("RELAY_SECRET") or ""
+          task_id = os.environ.get("TASK_ID") or ""
+          if relay and secret and task_id:
+              import urllib.request
+              event = "deploy done" if res.get("ok") else "deploy issue"
+              detail = ("live at " + url) if res.get("ok") else note
+              body = json.dumps({
+                  "task_id": task_id, "event": event, "detail": detail[:400],
+                  "phase": "done", "user_id": os.environ.get("USER_ID") or "",
+              }).encode("utf-8")
+              req = urllib.request.Request(
+                  relay + "/internal/activity", data=body, method="POST",
+                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + secret},
+              )
+              try:
+                  urllib.request.urlopen(req, timeout=8).read()
+              except Exception:
+                  pass
           PY
       - name: Log progress to PROGRESS.md
         env:

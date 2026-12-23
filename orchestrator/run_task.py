@@ -160,6 +160,32 @@ def _task_cancelled(task_id: str) -> bool:
         return False
 
 
+def _report_activity(cp: Checkpoint, event: str, detail: str = "") -> None:
+    """Send one live progress event to the relay for the website timeline."""
+    relay = (os.environ.get("RELAY_URL") or "").strip().rstrip("/")
+    secret = (os.environ.get("RELAY_SECRET") or "").strip()
+    if not relay or not secret:
+        return
+    payload = {
+        "task_id": cp.task_id,
+        "event": str(event)[:120],
+        "detail": str(detail or "")[:400],
+        "phase": str(cp.phase or ""),
+        "user_id": str(cp.user_id or ""),
+    }
+    req = urllib.request.Request(
+        relay + "/internal/activity",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + secret},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read()
+    except Exception:  # noqa: BLE001 - progress reporting must not break the worker
+        return
+
+
 def _report_project_usage(cp: Checkpoint, tokens: int) -> None:
     """Count project-task tokens for a user account and enforce the limit."""
     if not cp.user_id or tokens <= 0:
@@ -191,6 +217,7 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
         guard.check()
         if _task_cancelled(cp.task_id):
             raise TaskBlocked("Cancelled by user.")
+        _report_activity(cp, f"{role} working", f"Model request sent ({role}, attempt {attempt + 1}).")
         try:
             result = router.ask_sync(
                 role=role,
@@ -201,6 +228,12 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
             )
             guard.check()
             cp.quota_failures = 0
+            _report_activity(
+                cp,
+                f"{role} replied",
+                f"model {result.get('model_id') or '?'} · {int(result.get('tokens') or 0)} tokens · "
+                f"{len(result.get('content') or '')} chars",
+            )
             _report_project_usage(cp, int(result.get("tokens") or 0))
             return result
         except (HandoffRequired, TaskBlocked):
@@ -434,6 +467,7 @@ def _refresh_plan(cp: Checkpoint) -> bool:
 
 def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> None:
     guard.check()
+    _report_activity(cp, "planning started", "Architect is writing the step plan.")
     loop_note = ""
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if cp.plan_id and repo:
@@ -492,6 +526,7 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     body = f"{cp.task_id}: {cp.summary[:280] or 'plan ready'}"
     if names:
         body += f" · subagents: {names}"
+    _report_activity(cp, "plan ready", f"{len(cp.remaining_steps)} steps queued · {cp.summary[:220]}")
     notify.notify("Plan ready", body, url="./#projects", kind="pipeline")
 
 
@@ -539,6 +574,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
     if cp.uploads_key:
         uploads_text = _fetch_uploads(os.environ.get("GITHUB_REPOSITORY", "").strip(), cp.uploads_key)
 
+    _report_activity(cp, "execute started", f"Working on branch {branch} · {len(cp.remaining_steps)} steps")
     while cp.remaining_steps:
         guard.check()
         if _refresh_plan(cp):
@@ -546,6 +582,11 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             raise HandoffRequired("plan_updated", f"plan {cp.plan_id} moved to rev {cp.plan_rev}")
         step = cp.remaining_steps[0]
         agent_name, step_text = split_agent_step(step)
+        _report_activity(
+            cp,
+            "step started",
+            f"{len(cp.completed_steps) + 1}/{len(cp.completed_steps) + len(cp.remaining_steps)}: {step_text[:220]}",
+        )
         agent_record = None
         system = WORKER_SYSTEM
         agent_block = ""
@@ -639,12 +680,25 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         if test_cmd:
             cp.test_status = run_tests(test_cmd, cwd=str(root))
         cp.last_failure = None
+        done_bits: list[str] = []
+        if edit_info.get("changed"):
+            done_bits.append("changed: " + ", ".join(edit_info["changed"][:8]))
+        if commit_info.get("commit"):
+            done_bits.append(f"commit {str(commit_info.get('commit'))[:10]} pushed={bool(commit_info.get('pushed'))}")
+        if test_cmd:
+            done_bits.append(f"tests passed={cp.test_status.get('passed')}")
+        _report_activity(cp, "step done", " · ".join(done_bits) or "no file changes")
         persist(cp, path, push_wip)
         if compact.should_compact(cp):
             compact.compact_checkpoint(cp)
             persist(cp, path, push_wip)
-    cp.phase = "review"
+        cp.phase = "review"
+    _report_activity(cp, "execute finished", f"{len(cp.completed_steps)} steps done. Reviewer starts next.")
     persist(cp, path, push_wip)
+
+
+
+
 
 
 def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> str:
@@ -662,6 +716,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         f"Latest notes:\n" + "\n---\n".join(cp.notes[-2:])[-4000:] + "\n\n"
         "Give the verdict JSON now."
     )
+    _report_activity(cp, "reviewing", "Reviewer is checking the changes, tests and files.")
     res = call_role(cp, guard, "reviewer", REVIEWER_SYSTEM, prompt, temperature=0.0)
     data = extract_json(res.get("content", ""))
     if not data or data.get("verdict") not in ("approve", "revise", "reject"):
@@ -709,6 +764,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
             return "cycle"
         cp.phase = "done"
         cp.status = "done"
+        _report_activity(cp, "review approved", "Task finished. Next step: finalize and deploy.")
         persist(cp, path, push_wip)
         return "done"
 
@@ -721,10 +777,12 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         cp.remaining_steps = steps
         cp.summary = (cp.summary + "\nReviewer revise requests: " + "; ".join(reasons))[:6000]
         cp.chain_seq += 1
+        _report_activity(cp, "review: changes requested", "; ".join(reasons)[:300] or "reviewer asked for changes")
         persist(cp, path, push_wip)
         return "revise"
 
     cp.status = "blocked"
+    _report_activity(cp, "review stopped", "; ".join(reasons)[:300] or f"reviewer verdict: {verdict}")
     cp.last_failure = {
         "phase": "review",
         "type": f"reviewer_{verdict}",
