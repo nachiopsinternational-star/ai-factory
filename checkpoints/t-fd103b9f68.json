@@ -24,10 +24,10 @@
     "[subagent:frontend-agent] Create components/BrandStory.tsx containing the \"Bean to Bar\" narrative and an illustrative image.",
     "[subagent:frontend-agent] Create components/FeaturedProducts.tsx that maps over a mock product array and displays cards with image, name, and price.",
     "[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings.",
-    "[subagent:backend-agent] Add pages/api/products.ts that returns a JSON array of mock product objects (id, name, price, image, tags)."
+    "[subagent:backend-agent] Add pages/api/products.ts that returns a JSON array of mock product objects (id, name, price, image, tags).",
+    "[subagent:backend-agent] Add pages/api/checkout.ts that accepts POST requests and returns {status: \"success\"} (no real payment integration)."
   ],
   "remaining_steps": [
-    "[subagent:backend-agent] Add pages/api/checkout.ts that accepts POST requests and returns {status: \"success\"} (no real payment integration).",
     "[subagent:backend-agent] Add pages/api/contact.ts that accepts POST requests, logs the payload to console, and returns {status: \"received\"}."
   ],
   "subagents": [
@@ -42,7 +42,7 @@
       "name": "backend-agent",
       "task": "Provide minimal API endpoints for product data, checkout placeholder, and contact form handling.",
       "total": 3,
-      "done": 1,
+      "done": 2,
       "status": "working"
     }
   ],
@@ -71,7 +71,9 @@
     "[workspace] committed 9f2fc02 to main",
     "[[subagent:frontend-agent] Create components/Testimonials.tsx with three static testimonial cards and star ratings.]\nCreated components/Testimonials.tsx with three static testimonial cards featuring star ratings and customer quotes.\nChanged files: components/Testimonials.tsx\nCommit: 9f2fc02 pushed=True",
     "[workspace] committed 5604631 to main",
-    "[[subagent:backend-agent] Add pages/api/products.ts that returns a JSON array of mock product objects (id, name, price, image, tags).]\nCreate pages/api/products.ts with a mock product array endpoint returning id, name, price, image, and tags.\nChanged files: pages/api/products.ts\nCommit: 5604631 pushed=True"
+    "[[subagent:backend-agent] Add pages/api/products.ts that returns a JSON array of mock product objects (id, name, price, image, tags).]\nCreate pages/api/products.ts with a mock product array endpoint returning id, name, price, image, and tags.\nChanged files: pages/api/products.ts\nCommit: 5604631 pushed=True",
+    "[workspace] committed 4ebd8e5 to main",
+    "[[subagent:backend-agent] Add pages/api/checkout.ts that accepts POST requests and returns {status: \"success\"} (no real payment integration).]\nAdded pages/api/checkout.ts that accepts POST requests and returns a success status placeholder.\nChanged files: pages/api/checkout.ts\nCommit: 4ebd8e5 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -127,8 +129,15 @@
       "model_id": "worker-openrouter-2",
       "chars": 1184,
       "agent": "backend-agent"
+    },
+    {
+      "step": "[subagent:backend-agent] Add pages/api/checkout.ts that accepts POST requests and returns {status: \"success\"} (no real payment integration).",
+      "role": "worker",
+      "model_id": "worker-groq-1",
+      "chars": 563,
+      "agent": "backend-agent"
     }
   ],
   "created_at": "2026-12-23T12:58:29+00:00",
-  "updated_at": "2026-12-23T13:15:11+00:00"
+  "updated_at": "2026-12-23T13:15:17+00:00"
 }
