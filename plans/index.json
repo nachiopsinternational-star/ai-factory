@@ -1,10 +1,10 @@
 [
   {
     "plan_id": "plan-8d6e4d10cc",
-    "goal": "Build a comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory and order management.",
-    "rev": 4,
-    "updated_at": "2026-12-23T11:33:54+00:00",
-    "summary": "## Goal Build a comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory and order management. ## Features / Changes - Responsive homepage featuring featured books, curated categories, and global search. - Book catalog with advanced filtering (genre, author, price, rating) and sorting. - Detailed product pages featuring descriptions, stock status, customer reviews, ratings, and \"Add to Cart\". - Full shopping cart management and secure c",
+    "goal": "Build a massive, comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory, reviews, wishlist, order management, and admin dashboard.",
+    "rev": 5,
+    "updated_at": "2026-12-23T11:34:30+00:00",
+    "summary": "## Goal Build a massive, comprehensive custom e-commerce web application for the user to sell books directly to customers with full inventory, reviews, wishlist, order management, and admin dashboard. ## Features / Changes - Responsive homepage featuring featured books, curated categories, and global search. - Book catalog with advanced filtering (genre, author, price, rating) and sorting. - Detailed product pages featuring descriptions, stock status, customer reviews, ratings, and \"Add to Cart\"",
     "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-8d6e4d10cc.md",
     "thread_id": "plan-8d6e4d10cc",
     "uploads": []
