@@ -142,6 +142,24 @@ def handoff_reason(exc: Exception) -> str | None:
     return None
 
 
+def _task_cancelled(task_id: str) -> bool:
+    """True when the website cancelled this task."""
+    relay = (os.environ.get("RELAY_URL") or "").strip().rstrip("/")
+    secret = (os.environ.get("RELAY_SECRET") or "").strip()
+    if not relay or not secret or not task_id:
+        return False
+    req = urllib.request.Request(
+        relay + f"/internal/cancelled/{task_id}",
+        headers={"Authorization": "Bearer " + secret},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+        return bool(isinstance(data, dict) and data.get("cancelled"))
+    except Exception:  # noqa: BLE001 - keep working when the relay is unreachable
+        return False
+
+
 def _report_project_usage(cp: Checkpoint, tokens: int) -> None:
     """Count project-task tokens for a user account and enforce the limit."""
     if not cp.user_id or tokens <= 0:
@@ -171,6 +189,8 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
     last_exc: Exception | None = None
     for attempt in range(len(BACKOFF_SECONDS) + 1):
         guard.check()
+        if _task_cancelled(cp.task_id):
+            raise TaskBlocked("Cancelled by user.")
         try:
             result = router.ask_sync(
                 role=role,
@@ -230,6 +250,8 @@ def run_tests(cmd: str, cwd: str | None = None) -> dict:
 
 
 def persist(cp: Checkpoint, path: str, push_wip: bool) -> None:
+    if _task_cancelled(cp.task_id):
+        raise TaskBlocked("Cancelled by user.")
     save_checkpoint(cp, path)
     if push_wip:
         record = flush_checkpoint(cp, reason="checkpoint", dispatch=False)
@@ -816,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
             cp.status = "blocked"
             cp.last_failure = {
                 "phase": cp.phase,
-                "type": "task_blocked",
+                "type": "cancelled" if "cancelled" in str(exc).lower() else "task_blocked",
                 "message": str(exc)[:900],
                 "model_id": None,
                 "at": now_iso(),

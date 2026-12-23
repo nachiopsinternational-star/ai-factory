@@ -332,6 +332,7 @@ class SupabaseConnect(BaseModel):
 # short retry cache, never repo data. No secrets are stored here.
 _LOCK = asyncio.Lock()
 _IDEMPOTENCY: dict[str, dict] = {}
+_CANCELLED: set[str] = set()
 _REPLIES: list[dict] = []
 _BRIEFS: list[dict] = []
 _DISPATCHES: list[dict] = []
@@ -721,6 +722,68 @@ async def approve_task(
     return {"approved": True, "task_id": task_id, "at": _now_iso()}
 
 
+@app.post("/task/{task_id}/cancel")
+async def cancel_task(task_id: str, authorization: str | None = Header(default=None)):
+    """Stop a project task now and mark its checkpoint cancelled."""
+    auth = await resolve_auth(authorization)
+    if not TASK_ID_RE.match(task_id or ""):
+        raise HTTPException(status_code=422, detail="task_id is not valid")
+    branch = f"wip/chain/{task_id}"
+    path = f"checkpoints/{task_id}.json"
+    async with httpx.AsyncClient(timeout=20) as client:
+        ref_resp = await client.get(
+            f"{GITHUB_API}/repos/{GITHUB_REPO}/git/ref/heads/{branch}",
+            headers=_github_headers(),
+        )
+        if ref_resp.status_code == 200:
+            content_resp = await client.get(
+                f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/{path}?ref={branch}",
+                headers=_github_headers(),
+            )
+            if content_resp.status_code == 200:
+                data = content_resp.json()
+                try:
+                    cp = json.loads(base64.b64decode(data["content"]).decode("utf-8", "replace"))
+                except Exception:  # noqa: BLE001
+                    cp = None
+                if isinstance(cp, dict):
+                    if auth["role"] == "user" and str(cp.get("user_id") or "") != auth["user_id"]:
+                        raise HTTPException(status_code=403, detail="This task belongs to another account.")
+                    if cp.get("status") != "done":
+                        cp["status"] = "blocked"
+                        cp["last_failure"] = {
+                            "phase": cp.get("phase") or "execute",
+                            "type": "cancelled",
+                            "message": "Cancelled by user",
+                            "at": _now_iso(),
+                        }
+                        cp.setdefault("notes", []).append(f"[cancel] cancelled by user at {_now_iso()}")
+                        encoded = base64.b64encode(json.dumps(cp, indent=2).encode("utf-8")).decode("ascii")
+                        await client.put(
+                            f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/{path}",
+                            headers=_github_headers(),
+                            json={
+                                "message": f"cancel {task_id}",
+                                "content": encoded,
+                                "branch": branch,
+                                "sha": data.get("sha"),
+                            },
+                        )
+        elif ref_resp.status_code != 404:
+            raise HTTPException(status_code=502, detail=f"GitHub read failed: {ref_resp.status_code}")
+    _CANCELLED.add(task_id)
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+    return {"cancelled": True, "task_id": task_id, "at": _now_iso()}
+
+
+@app.get("/internal/cancelled/{task_id}")
+async def internal_cancelled(task_id: str, authorization: str | None = Header(default=None)):
+    """Owner-only: worker stages check whether a task was cancelled."""
+    verify_auth(authorization)
+    return {"task_id": task_id, "cancelled": task_id in _CANCELLED}
+
+
 async def _create_repo(name: str, user_token: str = "") -> tuple[str, str]:
     """Create a new public GitHub repo for a new app so Render can deploy it. Returns (full_name, error)."""
     token = (user_token or "").strip() or (os.environ.get("GITHUB_CREATE_TOKEN") or "").strip() or GITHUB_TOKEN
@@ -1068,6 +1131,19 @@ async def send_command(
                 status_code=429,
                 detail="Token limit reached. Ask the owner to raise your limit.",
             )
+
+    if item["mode"] == "project" and item.get("task_id") and item["task_id"] in _CANCELLED:
+        # A new command with the same text starts fresh after a cancel.
+        tid = item["task_id"]
+        _CANCELLED.discard(tid)
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                await client.delete(
+                    f"{GITHUB_API}/repos/{GITHUB_REPO}/git/refs/heads/wip/chain/{tid}",
+                    headers=_github_headers(),
+                )
+        except Exception:  # noqa: BLE001 - best effort cleanup
+            pass
 
     if item["mode"] == "project" and (item["target_repo"] == "new" or item.get("new_repo")):
         repo_name = str(item.get("new_repo") or "").strip()

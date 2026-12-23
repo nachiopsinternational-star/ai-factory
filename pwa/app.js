@@ -431,12 +431,14 @@
       } else {
         const cp = checkpoints.find((c) => c.task_id && item.task_id && c.task_id === item.task_id);
         if (cp) {
-          const mapped = cp.status === "done" ? "done" : cp.status === "blocked" ? "needs-approval" : "running";
+          const cancelled = cp.status === "blocked" && String((cp.last_failure || {}).type || "") === "cancelled";
+          const mapped = cp.status === "done" || cancelled ? "done" : cp.status === "blocked" ? "needs-approval" : "running";
           if (item.state !== mapped) { item.state = mapped; changed = true; }
           item.phase = cp.phase || "";
           item.current_step = cp.current_step || "";
           item.checkpoint_summary = cp.summary || "";
-          if (cp.last_failure && cp.last_failure.message && mapped === "needs-approval") item.error = ofMessage(cp.last_failure);
+          if (cancelled) item.error = "Cancelled by you";
+          else if (cp.last_failure && cp.last_failure.message && mapped === "needs-approval") item.error = ofMessage(cp.last_failure);
           continue;
         }
         if (item.state === "done" || item.state === "needs-approval") continue;
@@ -637,7 +639,59 @@
       btn.onclick = () => approveTask(item);
       node.appendChild(btn);
     }
+    if (item.mode === "project" && item.state !== "done") {
+      const del = el("button", "secondary small", item.task_id ? "Delete task" : "Remove from queue");
+      del.type = "button";
+      del.style.marginTop = "6px";
+      if (item.task_id) del.style.marginLeft = "8px";
+      del.onclick = () => cancelTask(item);
+      node.appendChild(del);
+    }
     return node;
+  }
+
+  async function cancelTask(item) {
+    if (!item) return;
+    if (!item.task_id) {
+      item.state = "done";
+      item.error = "Removed from queue";
+      saveQueue();
+      renderAll();
+      return;
+    }
+    const ok = window.confirm("Stop and delete task " + item.task_id + "? It will not continue after this.");
+    if (!ok) return;
+    const secret = getSecret();
+    if (!secret) {
+      toast("Save the relay secret first.");
+      return;
+    }
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/task/" + encodeURIComponent(item.task_id) + "/cancel", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + secret },
+      }, 30000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail;
+        const msg = Array.isArray(detail) ? detail.map((d) => d.msg || d).join("; ") : (detail || res.statusText || "cancel failed");
+        toast("Delete failed: " + msg);
+        log("Delete failed: " + msg);
+        return;
+      }
+      item.state = "done";
+      item.error = "Cancelled by you";
+      saveQueue();
+      renderAll();
+      toast("Task deleted. It will stop at the next step.");
+      log("Cancelled task " + item.task_id);
+      refreshStatus();
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Delete failed: " + msg);
+      log("Delete failed: " + msg);
+    }
   }
 
   async function approveTask(item) {
