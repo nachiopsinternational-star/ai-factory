@@ -57,10 +57,10 @@
     "Commit the new/updated files so they are detected by the system.",
     "Add the full project scaffold: package.json, vite.config.js, index.html, src/ folder with main.jsx, App.jsx, index.css, Tailwind config files, and all React component files (Header, Hero, ProductCatalog, OurStory, ContactForm).",
     "Create placeholder assets and product data (e.g., src/data/products.json).",
-    "Ensure the test script in package.json either removes the reference to smoke_test.py or add a minimal smoke_test.py that exits 0."
+    "Ensure the test script in package.json either removes the reference to smoke_test.py or add a minimal smoke_test.py that exits 0.",
+    "Add the unit test files (src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx) if not already present."
   ],
   "remaining_steps": [
-    "Add the unit test files (src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx) if not already present.",
     "Run npm test locally to confirm all tests pass and exit code is 0.",
     "Commit all new/updated files so they are detected by the system."
   ],
@@ -112,7 +112,7 @@
       "step": "Add the unit test files (src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx) if not already present.",
       "explanation": "Reviewer asked for this change: Test suite fails because it tries to run a non\u2011existent smoke_test.py (exit code 2).; No files were actually added to the repository (\"Files touched: (none detected)\").; The website scaffold (project files, components, Tailwind config, etc.) must be created and committed.; The test script in package.json should be updated to run only the existing tests or the missing smoke_test.py should be added.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Run npm test locally to confirm all tests pass and exit code is 0.",
@@ -142,7 +142,8 @@
     "[Add the full project scaffold: package.json, vite.config.js, index.html, src/ folder with main.jsx, App.jsx, index.css, Tailwind config files, and all React component files (Header, Hero, ProductCatalog, OurStory, ContactForm).]\nAdded the full project scaffold including package.json, vite.config.js, index.html, src/ folder with main.jsx, App.jsx, index.css, Tailwind config files, and all React component files (Header, Hero, ProductCatalog, OurStory, ContactForm). Updated the test script in package.json to run only the existing tests.\nChanged files: package.json, vite.config.js, index.html, src/main.jsx, src/App.jsx, src/index.css, src/components/Header.jsx, src/components/Hero.jsx, src/components/ProductCatalog.jsx, src/components/OurStory.jsx, src/components/ContactForm.jsx, src/data/products.json, src/data/db.json, src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx, src/setupTests.js, tailwind.config.js, postcss.config.js, README.md, src/__tests__/smoke_test.py\nCommit: bd28fe6 pushed=True",
     "[workspace] committed b244e02 to main",
     "[Create placeholder assets and product data (e.g., src/data/products.json).]\nUpdated product data with richer descriptions, categories, and additional items to better showcase the boutique chocolate business.\nChanged files: src/data/products.json\nCommit: b244e02 pushed=True",
-    "[Ensure the test script in package.json either removes the reference to smoke_test.py or add a minimal smoke_test.py that exits 0.]\nUpdated the test script in package.json to remove the reference to smoke_test.py and ensure it runs only the existing tests.\nChanged files: package.json\nCommit: - pushed=None"
+    "[Ensure the test script in package.json either removes the reference to smoke_test.py or add a minimal smoke_test.py that exits 0.]\nUpdated the test script in package.json to remove the reference to smoke_test.py and ensure it runs only the existing tests.\nChanged files: package.json\nCommit: - pushed=None",
+    "[Add the unit test files (src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx) if not already present.]\nAdded the unit test files for Header and ProductCatalog components to ensure the test suite runs correctly.\nChanged files: src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx\nCommit: - pushed=None"
   ],
   "compaction_count": 5,
   "step_log": [
@@ -455,8 +456,15 @@
       "model_id": "worker-mistral-4",
       "chars": 318,
       "tokens": 2374
+    },
+    {
+      "step": "Add the unit test files (src/__tests__/Header.test.jsx, src/__tests__/ProductCatalog.test.jsx) if not already present.",
+      "role": "worker",
+      "model_id": "worker-mistral-4",
+      "chars": 1769,
+      "tokens": 2770
     }
   ],
   "created_at": "2026-12-23T13:23:31+00:00",
-  "updated_at": "2026-12-23T15:43:32+00:00"
+  "updated_at": "2026-12-23T15:45:58+00:00"
 }
