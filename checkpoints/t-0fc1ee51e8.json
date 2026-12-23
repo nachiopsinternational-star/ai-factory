@@ -118,10 +118,10 @@
     "Run npm test in backend to verify all tests pass",
     "Re-run smoke test script to confirm entire test pipeline succeeds",
     "Create a Jest setup file (e.g., `backend/jest.setup.js`) that runs `require('dotenv').config();` before any other code.",
-    "Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file."
+    "Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file.",
+    "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call."
   ],
   "remaining_steps": [
-    "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.",
     "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.",
     "Add or verify that at least one test file exists (e.g., `backend/tests/sanity.test.js`) so Jest has something to run.",
     "Run `npm test` in the backend directory locally to confirm all tests pass.",
@@ -365,7 +365,7 @@
       "step": "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.",
       "explanation": "Reviewer asked for this change: Backend test suite fails because Jest configuration reads environment\u2011dependent values before they are loaded.; The current output shows \"call config.load() before reading values\" indicating the Jest config needs a setup step to load .env and lazy\u2011load Prisma.; No file changes were detected in the last run, so the failing tests remain unaddressed.",
       "substeps": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Ensure the Jest config does not import modules that trigger Prisma initialization during config parsing.",
@@ -412,7 +412,9 @@
     "[workspace] committed 4ff107c to main",
     "[Create a Jest setup file (e.g., `backend/jest.setup.js`) that runs `require('dotenv').config();` before any other code.]\nRewrote `backend/jest.setup.js` so `require('dotenv').config()` runs first (loading `.env`/`.env.test` with safe defaults) before any Prisma or app code is touched, keeping the Prisma client lazy.\nChanged files: backend/jest.setup.js\nCommit: 4ff107c pushed=True",
     "[workspace] committed f3cd9a3 to main",
-    "[Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file.]\nRewrote `backend/jest.config.js` so it contains no environment-variable or Prisma reads at module load time, and instead wires `setupFilesAfterEnv` to `backend/jest.setup.js` (which loads dotenv first) plus a static coverage/reporting config.\nChanged files: backend/jest.config.js\nCommit: f3cd9a3 pushed=True"
+    "[Update `backend/jest.config.js` to remove direct references to environment variables or Prisma client at module load time; instead, use `setupFilesAfterEnv` to point to the new setup file.]\nRewrote `backend/jest.config.js` so it contains no environment-variable or Prisma reads at module load time, and instead wires `setupFilesAfterEnv` to `backend/jest.setup.js` (which loads dotenv first) plus a static coverage/reporting config.\nChanged files: backend/jest.config.js\nCommit: f3cd9a3 pushed=True",
+    "[workspace] committed ea75e26 to main",
+    "[Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.]\nModified backend/src/prisma.js to implement lazy loading of PrismaClient after environment variables are loaded\nChanged files: backend/src/prisma.js\nCommit: ea75e26 pushed=True"
   ],
   "compaction_count": 18,
   "step_log": [
@@ -1196,8 +1198,15 @@
       "model_id": "worker-nvidia-3",
       "chars": 1719,
       "tokens": 5201
+    },
+    {
+      "step": "Modify `backend/src/prisma.js` (or wherever the PrismaClient is instantiated) to lazily create the client after the environment is loaded, e.g., export a function that returns a new PrismaClient on first call.",
+      "role": "worker",
+      "model_id": "worker-zai-5",
+      "chars": 454,
+      "tokens": 4796
     }
   ],
   "created_at": "2026-12-23T12:46:46+00:00",
-  "updated_at": "2026-12-23T16:53:23+00:00"
+  "updated_at": "2026-12-23T16:55:52+00:00"
 }
