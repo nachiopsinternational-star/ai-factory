@@ -1211,7 +1211,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         data = extract_json(content)
         edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
         if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
-            if step_tokens >= 3000:
+            if "groq" in str(res.get("model_id") or "").lower() and step_tokens >= 3000:
                 guard.sleep(60.0)
             retry_prompt = (
                 prompt
@@ -1298,10 +1298,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         _report_activity(cp, "step done", " · ".join(done_bits) or "no file changes")
         # Free-tier rate limits count tokens per minute. A short pause after a
         # big reply keeps the next step on the fast primary model.
-        if step_tokens >= 5000:
-            guard.sleep(60.0)
-        elif step_tokens >= 3000:
-            guard.sleep(30.0)
+        if "groq" in str(res.get("model_id") or "").lower():
+            # The free Groq tier allows about 10k tokens per minute.
+            guard.sleep(60.0 if step_tokens >= 5000 else 30.0)
         persist(cp, path, push_wip)
         if compact.should_compact(cp):
             compact.compact_checkpoint(cp)
