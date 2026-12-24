@@ -4,7 +4,7 @@
   "target_repo": "",
   "schema_version": 1,
   "chain_id": "demo-clothing-001",
-  "chain_seq": 0,
+  "chain_seq": 1,
   "cycle_count": 0,
   "review_revises": 0,
   "quota_failures": 0,
@@ -16,7 +16,7 @@
   "uploads_key": "",
   "user_id": "",
   "phase": "execute",
-  "status": "running",
+  "status": "handed_off",
   "completed_steps": [
     "Brand Foundation & Shared Shell",
     "Rich Product Data & Catalog Store",
@@ -112,14 +112,14 @@
       "substeps": [
         {
           "text": "Build contact page with validation and success state",
-          "status": "pending"
+          "status": "working"
         },
         {
           "text": "Add comprehensive FAQ accordion and store hours",
-          "status": "pending"
+          "status": "working"
         }
       ],
-      "status": "pending"
+      "status": "working"
     },
     {
       "step": "Cart, Checkout & Interactive Application Logic",
@@ -160,7 +160,13 @@
     "output_tail": ": explicit provider fallback order for architect\nPASS  litellm: explicit provider fallback order for worker\nPASS  litellm: explicit provider fallback order for reviewer\nPASS  providers: runtime config built from one configured key\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nFAIL  pwa: plan tab, plan export, speech-to-text and text-to-speech\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env at least one provider: 6/6 set\n\n48/49 checks passed.\nFailed: pwa: plan tab, plan export, speech-to-text and text-to-speech"
   },
   "litellm_session_id": "sid-187eafac3a4f4c0bbdad6a5e6b4fda55",
-  "last_failure": null,
+  "last_failure": {
+    "phase": "execute",
+    "type": "provider_unavailable",
+    "message": "worker: worker call timed out after 180s; worker-fb6: RateLimitError litellm.RateLimitError: RateLimitError: OpenrouterException - Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per da | worker-fb3: RateLimitError litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit reached for requests",
+    "model_id": null,
+    "at": "2026-12-24T09:37:28+00:00"
+  },
   "summary": "Create a premium B2C ecommerce website for Thread & Loom featuring 16 artisanal clothing products across 4 curated categories, interactive search, multi-criteria filtering and sorting, a fully functional shopping bag drawer, a streamlined checkout flow, dedicated About and Contact pages, and a responsive design system.\nDesign brief: {\"brand\": \"Thread & Loom \u2014 Artisanal Menswear & Womenswear\", \"mood\": \"Sophisticated, warm, tactile, modern heritage\", \"palette\": {\"background\": \"#FDFBF7\", \"surface\": \"#F4EFE6\", \"ink\": \"#2C2A29\", \"muted\": \"#7A7570\", \"primary\": \"#3B4D3C\", \"accent\": \"#C48CB3\"}, \"fonts\": \"Playfair Display + Plus Jakarta Sans\", \"pages\": [\"index.html\", \"shop.html\", \"product.html\", \"about.html\", \"contact.html\", \"cart.html\", \"checkout.html\"], \"sections\": [\"hero\", \"trust strip\", \"category showcase\", \"best sellers\", \"story teaser\", \"testimonials\", \"newsletter\"], \"interactions\": [\"mobile hamburger menu\", \"live instant search\", \"category & price filters\", \"sort dropdown\", \"slide-over cart drawer with quantity updates\", \"checkout success modal\", \"scroll reveal animations\", \"toast notifications\"]}",
   "notes": [
     "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
@@ -213,5 +219,5 @@
     }
   ],
   "created_at": "2026-12-24T09:28:42+00:00",
-  "updated_at": "2026-12-24T09:36:51+00:00"
+  "updated_at": "2026-12-24T09:37:28+00:00"
 }
