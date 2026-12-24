@@ -1,5 +1,16 @@
 [
   {
+    "plan_id": "plan-d9bc50f272",
+    "user_id": "u-c6378d49f1e2",
+    "goal": "Create a comprehensive, safe, and enjoyable road trip plan from Bangalore to Nagpur.",
+    "rev": 1,
+    "updated_at": "2026-12-24T16:18:54+00:00",
+    "summary": "## Goal Create a comprehensive, safe, and enjoyable road trip plan from Bangalore to Nagpur. ## Features / Changes - Route Planning: Map out the primary route via NH44 passing through Anantapur, Kurnool, Hyderabad, and Adilabad. - Itinerary Breakdown: Divide the ~1,000 km journey into a manageable two-day schedule with a recommended overnight halt in Hyderabad. - Pitstops and Amenities: Identify recommended rest stops, fuel stations, and dining locations along the highway. - Vehicle Preparation:",
+    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-d9bc50f272.md",
+    "thread_id": "plan-d9bc50f272",
+    "uploads": []
+  },
+  {
     "plan_id": "plan-13f4b009dc",
     "user_id": "u-c6378d49f1e2",
     "goal": "Create a responsive, elegant website for a boutique chocolate business to showcase products, share the brand story, and enable customer contact or ordering.",
