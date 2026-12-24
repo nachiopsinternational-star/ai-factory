@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -48,46 +49,61 @@ MAX_REVIEW_REVISES = 1  # stop repeated reviewer revise loops and finish the tas
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
-Turn the task command into a short plan, a list of concrete steps, and optional subagents.
-Rules: each step is one self-contained unit of work (one file or one check). Use as many main steps as the task needs, with no upper limit. A larger app can need 20 or more steps; cover every part fully.
-Each step is an object with three fields:
-- "title": one short line, concrete: name the files to change and the behaviour to add.
-- "explanation": 1-3 simple sentences that tell the user what this step does, why it is needed, and how it fits the task.
-- "substeps": 2 to 5 smaller actions that complete the step. Each substep is one small action, for example: read the current file, add one function, add one route, run one check.
-The Worker executes the substeps one by one in order, then commits the edits to the default branch (main).
-Subagents: use 0 to 5 subagents when the work splits into clear areas (for example frontend, backend, tests, docs).
-Each subagent has a short name (lowercase letters, digits, dash), one specific task, and as many concrete step objects as its task needs (same shape: title, explanation, substeps).
-Total steps across main and subagents have no upper limit. Steps are executed in order; keep dependencies ordered.
-Do not include steps that read secrets or deploy.
+Turn the task command into a short, high-quality plan. Read the repo context in the prompt first.
+
+Website quality rules:
+- If the target repo is empty or has no app yet, build a STATIC website: index.html, styles.css, app.js (plus small data.js or extra .html pages if needed). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
+- If the repo already has a working stack, keep that stack. Do not add a backend, database, login, or payment system unless the command asks for it.
+- All content must be real and specific to the command: pages, headings, item lists, prices, descriptions, contact info, images. No lorem ipsum, no "coming soon", no empty pages, no dead buttons.
+- Every nav link, button, form, search, filter and cart must work. Keep shared data in one place and reuse it.
+- Make it responsive and visually strong: clear colors and fonts, good spacing, cards, grids, hover/focus states, mobile menu. No plain unstyled pages.
+
+Plan rules:
+- Keep it short and fast: 6 to 9 steps for a website. Each step is a large complete unit of work. Do not split one page or file into many tiny steps.
+- Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display). The Worker completes the whole step in one turn.
+- Order steps by dependency: design + page shell, content/data, pages, interactions, final check. The last step must check every page, link, button, responsive layout and fix errors.
+- Subagents: use [] for a website. Use subagents only for a large app with separate areas.
+- Do not include steps that read secrets or deploy.
 Reply with ONE JSON object and nothing else:
-{"summary": "2-3 sentence plan", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["action 1", "action 2"]}, ...], "subagents": [{"name": "frontend", "task": "specific task", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["action 1"]}]}]}
-If no subagents are needed, use "subagents": []."""
+{"summary": "2-3 sentence design plan", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["part 1", "part 2"]}, ...], "subagents": []}"""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
-Do only the current step. Follow the rolling summary and the repo file list in the prompt.
-The worker runtime applies your edits to the checked-out repository and commits them directly to the default branch.
+Complete the CURRENT STEP in one reply. If substeps are listed, do all of them in this reply.
+The runtime applies your edits to the checked-out repository and commits them to the default branch.
+
+Quality rules:
+- Build a finished, logical website, not a demo. Use real text, real items, real links and working interactions.
+- When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "...".
+- Keep the app consistent: every import/export matches, every imported file exists or is in the repo file list, shared data has one source, and class names and IDs match between HTML, CSS and JS.
+- If the repo is empty, use a static site: index.html + styles.css + app.js (+ optional data.js). Do not add package.json or npm packages for a static site.
+- If the repo already uses a framework, keep its stack and patterns. For find/replace, copy the exact current text from "Relevant file contents".
+- Every nav link and button must go to a real section/page or run real logic. No dead buttons, empty pages, or lorem ipsum.
+- Design: modern responsive layout, cohesive color palette, clear typography, spacing, hover/focus states, cards, mobile menu. Avoid unstyled text walls.
+- For cart, filter, search and forms: use real state, render results, and save cart/wishlist in localStorage when needed. Do not call missing APIs; use local data in the repo.
+- Never print or request secrets, tokens, API keys, or private keys. Do not edit workflow secrets or deploy files.
+- If package.json has \"type\": \"module\", write config files with export default, not module.exports.
+- For Vite apps on Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js.
+
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
 Each entry in "files" is ONE of:
 - {"path": "rel/path", "content": "full file text"} to create or replace a whole file
-- {"path": "rel/path", "find": "exact existing text", "replace": "new text"} to patch an existing file (prefer this for small changes; "find" must match the current file text exactly)
+- {"path": "rel/path", "find": "exact existing text", "replace": "new text"} to patch an existing file
 - {"path": "rel/path", "append": "text for the end of the file"}
 - {"path": "rel/path", "delete": true}
-Rules:
-- Paths are relative to the repo root. Never use absolute paths, .., .git, or .env files.
-- Only touch files related to the current step. Use existing language, style, and imports.
-- If no file change is needed, reply {"summary": "...", "files": [], "deletes": []}.
-- Never print or request secrets, tokens, API keys, or private keys.
-- Do not edit workflow secrets or deploy files.
-- If package.json has \"type\": \"module\", write config files such as postcss.config.js and tailwind.config.js with export default, not module.exports.
-- For Vite apps deployed to Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js so the public onrender.com host is not blocked."""
+Paths are relative to the repo root. Never use absolute paths, .., .git, or .env files."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
-Check the completed work against the task command, the rolling summary, and the test status.
+Check the completed work against the task command, the rolling summary, repo files and test/build status.
+Approve only when the website/app is complete and logical for the request:
+- all planned pages and sections exist with real content (no lorem ipsum, placeholders, TODOs or empty pages)
+- every nav link, button, search, filter, cart and form does something real; no dead controls
+- imports, exports and file paths are consistent; build and tests pass when available
+- design is responsive and cohesive, not an unstyled wall of text
+- no key feature from the command is missing
+Use "revise" with a few concrete steps only for real missing or broken behaviour. Use "reject" only for unsafe or off-task work.
 Reply with ONE JSON object and nothing else:
-{"verdict": "approve" | "revise" | "reject", "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}
-Use "approve" when the goal is met and tests (if any) pass. Use "revise" with concrete small steps when more work fixes it.
-Use "reject" when the work is unsafe, off-task, or cannot be fixed by the remaining chain budget."""
+{"verdict": "approve" | "revise" | "reject", "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}"""
 
 
 class TaskBlocked(Exception):
@@ -301,11 +317,13 @@ def _resolve_test_cmd(cmd: str, cwd: str | None = None) -> tuple[str, str]:
                 break
         if not found:
             try:
-                for p in base.rglob(name):
-                    rel = p.relative_to(base).as_posix()
-                    if ".git/" in rel or "node_modules/" in rel:
-                        continue
-                    if p.is_file():
+                for dirpath, dirnames, filenames in os.walk(base):
+                    dirnames[:] = [
+                        d for d in dirnames
+                        if d not in (".git", "node_modules", "dist", "build", "coverage", ".next", ".vite")
+                    ]
+                    if name in filenames:
+                        rel = (Path(dirpath) / name).relative_to(base).as_posix()
                         found = rel
                         break
             except OSError:
@@ -330,6 +348,142 @@ def run_tests(cmd: str, cwd: str | None = None) -> dict:
         return {"ran": True, "passed": False, "exit_code": 127, "output_tail": str(exc)[:500]}
 
 
+def _find_build_dir(root: Path) -> tuple[Path | None, str]:
+    """Find the folder to run npm build in. Returns (dir, error)."""
+    pkg_path = root / "package.json"
+    candidates: list[Path] = []
+    if pkg_path.is_file():
+        try:
+            pkg = json.loads(pkg_path.read_text(encoding="utf-8", errors="replace"))
+        except Exception as exc:  # noqa: BLE001
+            return None, f"package.json is not valid JSON: {exc}"
+        if not isinstance(pkg, dict):
+            return None, "package.json must be a JSON object"
+        scripts = pkg.get("scripts")
+        if isinstance(scripts, dict) and scripts.get("build"):
+            return root, ""
+        workspaces = pkg.get("workspaces")
+        dirs: list[object] = []
+        if isinstance(workspaces, list):
+            dirs = workspaces
+        elif isinstance(workspaces, dict) and isinstance(workspaces.get("packages"), list):
+            dirs = workspaces["packages"]
+        for item in dirs:
+            clean = str(item).replace("*", "").strip("/")
+            if clean:
+                candidates.append(root / clean)
+    for name in ("frontend", "client", "web", "site", "app", "ui"):
+        candidates.append(root / name)
+    seen: set[Path] = set()
+    for cand in candidates:
+        if cand in seen or not (cand / "package.json").is_file():
+            continue
+        seen.add(cand)
+        try:
+            cpkg = json.loads((cand / "package.json").read_text(encoding="utf-8", errors="replace"))
+        except Exception as exc:  # noqa: BLE001
+            return None, f"{cand.relative_to(root)}/package.json is not valid JSON: {exc}"
+        if isinstance(cpkg, dict) and isinstance(cpkg.get("scripts"), dict) and cpkg["scripts"].get("build"):
+            return cand, ""
+    return None, ""
+
+
+def run_quality_checks(root: Path | str) -> dict:
+    """Check a static site or build a JS app before review/deploy."""
+    base = Path(root)
+    notes: list[str] = []
+    passed = True
+    exit_code = 0
+    ran = False
+
+    def fail(msg: str, code: int = 1) -> None:
+        nonlocal passed, exit_code, ran
+        ran = True
+        passed = False
+        exit_code = code
+        notes.append(msg)
+
+    pkg = base / "package.json"
+    html_files = sorted(base.glob("*.html"))
+    if html_files:
+        ran = True
+        for page in html_files[:20]:
+            html = page.read_text(encoding="utf-8", errors="replace")
+            if page.name == "index.html" and len(html.strip()) < 400:
+                fail("index.html is too small to be a real page")
+            if re.search(r"lorem ipsum|coming soon|under construction|TODO:", html, re.I):
+                fail(f"{page.name} still has placeholder text")
+            for ref in re.findall(r'(?:src|href)=["\']([^"\']+)["\']', html):
+                clean = ref.split("#", 1)[0].split("?", 1)[0].strip()
+                if not clean or clean.startswith(("http://", "https://", "//", "mailto:", "tel:", "data:", "javascript:")):
+                    continue
+                if "favicon" in clean.lower():
+                    continue
+                target = (base / clean.lstrip("/")) if clean.startswith("/") else (page.parent / clean).resolve()
+                if not target.is_file():
+                    fail(f"{page.name} links to missing file: {ref}")
+    build_dir, pkg_error = _find_build_dir(base)
+    if pkg_error:
+        fail(pkg_error)
+    node = shutil.which("node")
+    if node and base.is_dir():
+        js_candidates: list[Path] = []
+        for folder in (base, base / "src", base / "app", base / "js", base / "frontend" / "src"):
+            if folder.is_dir():
+                js_candidates.extend(p for p in folder.glob("*.js") if p.is_file())
+                js_candidates.extend(p for p in folder.glob("*.mjs") if p.is_file())
+        seen_js: set[Path] = set()
+        for js in sorted(js_candidates):
+            if js in seen_js or "node_modules" in js.parts:
+                continue
+            seen_js.add(js)
+            if len(seen_js) > 20:
+                break
+            try:
+                proc = subprocess.run([node, "--check", str(js)], capture_output=True, text=True, timeout=30)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if proc.returncode != 0:
+                tail = (proc.stderr or proc.stdout).strip()[-400:]
+                fail(f"JavaScript syntax error in {js.relative_to(base)}: {tail}")
+    if build_dir and not pkg_error:
+        npm = shutil.which("npm")
+        if not npm:
+            notes.append("npm not available; skipped build check")
+        else:
+            env = dict(os.environ)
+            env["CI"] = "false"
+            install_dir = base if pkg.is_file() else build_dir
+            if build_dir != base and pkg.is_file():
+                try:
+                    root_pkg = json.loads(pkg.read_text(encoding="utf-8", errors="replace"))
+                except Exception:  # noqa: BLE001
+                    root_pkg = {}
+                if not isinstance(root_pkg, dict) or not root_pkg.get("workspaces"):
+                    install_dir = build_dir
+            steps = [("npm install", [npm, "install", "--no-audit", "--no-fund"], install_dir),
+                     ("npm run build", [npm, "run", "build"], build_dir)]
+            for label, cmd, cwd in steps:
+                ran = True
+                try:
+                    proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=300, env=env)
+                except subprocess.TimeoutExpired:
+                    fail(f"{label} timed out after 300s")
+                    break
+                if proc.returncode != 0:
+                    tail = (proc.stdout + "\n" + proc.stderr).strip()[-1500:]
+                    fail(f"{label} failed (exit {proc.returncode}):\n{tail}")
+                    break
+    if not ran:
+        return {"ran": False, "passed": None, "exit_code": None, "output_tail": "no build or static page found"}
+    return {
+        "ran": True,
+        "passed": passed,
+        "exit_code": exit_code,
+        "output_tail": "; ".join(notes)[-1500:] if notes else "ok",
+    }
+
+
 def persist(cp: Checkpoint, path: str, push_wip: bool) -> None:
     if _task_cancelled(cp.task_id):
         raise TaskBlocked("Cancelled by user.")
@@ -342,7 +496,7 @@ def persist(cp: Checkpoint, path: str, push_wip: bool) -> None:
 
 SUBAGENT_STEP_RE = re.compile(r"^\[subagent:([a-z0-9-]+)\]\s*(.*)$")
 MAX_SUBAGENTS = 5
-MAX_TOTAL_STEPS = 16
+MAX_TOTAL_STEPS = 10
 
 
 def split_agent_step(step: str) -> tuple[str, str]:
@@ -577,10 +731,12 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
             f"This is a continuous project loop (cycle {cp.cycle_count + 1}, continuation {cp.chain_seq}). "
             "Inspect the current repository state and plan the next useful improvements. Do not repeat work already done.\n\n"
         )
+    root = workspace.workspace_root()
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Target repository: {cp.target_repo or 'current repo'}\n\n"
         f"Existing summary (may be empty):\n{cp.summary or '(none)'}\n\n"
+        f"Repository context:\n{repo_context(root, cp.command, 8000)}\n\n"
         f"{loop_note}"
         "Produce the plan JSON now."
     )
@@ -629,7 +785,7 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     if not steps:
         raise TaskBlocked("architect plan had no steps")
     subagent_records, subagent_steps = parse_subagents(data, details)
-    queue = steps + subagent_steps
+    queue = (steps + subagent_steps)[:MAX_TOTAL_STEPS]
     cp.summary = str(data.get("summary", "")).strip()[:2000]
     cp.notes = []
     cp.subagents = subagent_records
@@ -647,33 +803,66 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     notify.notify("Plan ready", body, url="./#projects", kind="pipeline")
 
 
-def repo_context(root: Path, step_text: str) -> str:
-    """Compact repo file list plus snippets of files named in the step."""
+def repo_context(root: Path, step_text: str = "", max_chars: int = 15000) -> str:
+    """Repo file list plus relevant file contents for the worker/reviewer."""
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), "ls-files"], capture_output=True, text=True, timeout=30
         )
-        files = [f for f in proc.stdout.splitlines() if f.strip()][:400]
+        raw_files = [f.strip() for f in proc.stdout.splitlines() if f.strip()]
     except (OSError, subprocess.TimeoutExpired):
-        files = []
+        raw_files = []
+    skip_parts = {"node_modules", ".git", "dist", "build", ".next", ".vite", "coverage", "vendor", "__pycache__"}
+    files = [
+        f for f in raw_files
+        if not any(part in skip_parts for part in Path(f).parts)
+        and Path(f).name not in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml")
+    ][:500]
     if not files:
-        return "Repo file list: (not available)"
+        return "Repo file list: (empty repo)"
     parts = ["Repo file list:", "\n".join(files)]
-    picked: list[tuple[str, str]] = []
-    allowed_ext = (".py", ".ts", ".tsx", ".js", ".jsx", ".astro", ".md", ".json", ".sql", ".css", ".html")
+    allowed_ext = (".html", ".css", ".js", ".jsx", ".mjs", ".json", ".ts", ".tsx", ".py", ".md", ".sql", ".svg")
+    key_names = {
+        "index.html", "styles.css", "style.css", "app.js", "main.js", "data.js", "app.css",
+        "package.json", "vite.config.js", "vite.config.ts", "readme.md",
+        "app.jsx", "app.tsx", "index.js", "index.jsx", "index.css", "main.jsx", "main.tsx",
+    }
+    haystack = (step_text or "").lower()
+    ranked: list[tuple[int, str]] = []
     for rel in files:
         p = Path(rel)
-        if p.name and p.suffix.lower() in allowed_ext and p.name in step_text:
-            try:
-                text = (root / rel).read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            picked.append((rel, text[:2500]))
+        low = rel.lower()
+        name = p.name.lower()
+        if p.suffix.lower() not in allowed_ext:
+            continue
+        score = 0
+        if name in key_names or low in key_names:
+            score += 2
+        if name in haystack or low in haystack or p.stem.lower() in haystack:
+            score += 4
+        if low.startswith(("src/", "frontend/src/", "app/", "pages/", "components/", "public/")):
+            score += 1
+        if score > 0:
+            ranked.append((score, rel))
+    ranked.sort(key=lambda item: (-item[0], len(item[1]), item[1]))
+    budget = max_chars - len("\n".join(parts)) - 40
+    picked: list[tuple[str, str]] = []
+    for _score, rel in ranked[:14]:
+        if budget <= 200:
+            break
+        try:
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        limit = min(len(text), 8000, budget)
+        clipped = text[:limit] + ("\n... (truncated)" if len(text) > limit else "")
+        picked.append((rel, clipped))
+        budget -= len(clipped) + 30
     if picked:
         parts.append("\nRelevant file contents:")
-        for rel, text in picked[:5]:
+        for rel, text in picked:
             parts.append(f"--- {rel} ---\n{text}")
-    return "\n".join(parts)[:9000]
+    return "\n".join(parts)[:max_chars]
 
 
 def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, test_cmd: str) -> None:
@@ -731,115 +920,88 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
                 agent_block = (
                     f"Subagent assignment:\n- Name: {agent_name}\n- Task: {agent_record.get('task', '')}\n\n"
                 )
-        units: list[tuple[int | None, str]] = []
+        substep_texts: list[str] = []
         for sub_idx, sub in enumerate(substeps):
             if isinstance(sub, str):
                 sub = {"text": sub, "status": "pending"}
                 substeps[sub_idx] = sub
-            if isinstance(sub, dict) and str(sub.get("text") or "").strip() and sub.get("status") != "done":
-                units.append((sub_idx, str(sub.get("text") or "").strip()))
-        if not units:
-            units = [(None, "")]
-        step_changed: list[str] = []
-        step_commit: dict = {}
-        step_errors: list[str] = []
-        step_model = ""
-        step_chars = 0
-        step_tokens = 0
-        for sub_idx, sub_text in units:
-            guard.check()
-            focus = sub_text or step_text
-            if sub_idx is not None:
-                substeps[sub_idx]["status"] = "working"
-                _report_activity(
-                    cp,
-                    "substep started",
-                    f"Substep {sub_idx + 1}/{len(substeps)}: {focus[:180]}"
-                    + (f" — {explanation[:120]}" if explanation else ""),
-                )
-                persist(cp, path, push_wip)
-            recent = "\n---\n".join(cp.notes[-3:])[-6000:] if cp.notes else "(none)"
-            prompt = (
-                f"Task command: {cp.command}\n\n"
-                f"Target repository: {cp.target_repo or 'current repo'}"
-                + (" (checked out at target/)" if cp.target_repo else "")
-                + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
-                f"Recent step notes:\n{recent}\n\n"
-                f"{agent_block}"
-                + (f"Uploaded project files (reference):\n{uploads_text}\n\n" if uploads_text else "")
-                + f"Current step:\n{step_text}\n"
-                + (f"Why this step matters:\n{explanation}\n" if explanation else "")
-                + (f"Current substep ({sub_idx + 1} of {len(substeps)}):\n{sub_text}\n" if sub_idx is not None else "")
-                + f"\n{repo_context(root, focus)}\n\n"
-                "Do this " + ("substep" if sub_idx is not None else "step") + " now. Reply with the JSON edit object only."
+            if isinstance(sub, dict):
+                text = str(sub.get("text") or "").strip()
+                if text:
+                    substep_texts.append(text)
+                sub["status"] = "working"
+        parts_text = "\n".join(f"{i + 1}. {text}" for i, text in enumerate(substep_texts))
+        recent = "\n---\n".join(cp.notes[-3:])[-5000:] if cp.notes else "(none)"
+        focus = step_text + (" " + " ".join(substep_texts) if substep_texts else "")
+        prompt = (
+            f"Task command: {cp.command}\n\n"
+            f"Target repository: {cp.target_repo or 'current repo'}"
+            + (" (checked out at target/)" if cp.target_repo else "")
+            + f"\n\nRolling summary:\n{cp.summary or '(none)'}\n\n"
+            f"Recent step notes:\n{recent}\n\n"
+            f"{agent_block}"
+            + (f"Uploaded project files (reference):\n{uploads_text}\n\n" if uploads_text else "")
+            + f"Current step:\n{step_text}\n"
+            + (f"Why this step matters:\n{explanation}\n" if explanation else "")
+            + (f"Step parts to complete together in this reply:\n{parts_text}\n" if parts_text else "")
+            + f"\n{repo_context(root, focus)}\n\n"
+            "Complete the whole step now. Reply with the JSON edit object only."
+        )
+        res = call_role(cp, guard, "worker", system, prompt)
+        content = (res.get("content") or "").strip()
+        step_model = str(res.get("model_id") or "")
+        step_chars = len(content)
+        step_tokens = int(res.get("tokens") or 0)
+        data = extract_json(content)
+        edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
+        if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
+            retry_prompt = (
+                prompt
+                + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
+                "You cannot read files yourself; use the repo context above. "
+                "Reply with ONLY the JSON edit object now."
             )
-            res = call_role(cp, guard, "worker", system, prompt)
+            res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
             content = (res.get("content") or "").strip()
-            step_model = step_model or str(res.get("model_id") or "")
             step_chars += len(content)
             step_tokens += int(res.get("tokens") or 0)
             data = extract_json(content)
-            edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
-            if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
-                retry_prompt = (
-                    prompt
-                    + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
-                    "You cannot read files yourself; use the repo context above. "
-                    "Reply with ONLY the JSON edit object now."
+        edit_info: dict = {}
+        commit_info: dict = {}
+        if isinstance(data, dict) and (
+            any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content"))
+        ):
+            edit_info = workspace.apply_edits(root, data)
+            if edit_info.get("changed"):
+                commit_info = workspace.commit_and_push(
+                    root, f"agent: {step_text[:72]} ({cp.task_id})", branch, tok, edit_info.get("changed")
                 )
-                res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
-                content = (res.get("content") or "").strip()
-                step_chars += len(content)
-                step_tokens += int(res.get("tokens") or 0)
-                data = extract_json(content)
-            edit_info: dict = {}
-            commit_info: dict = {}
-            if isinstance(data, dict) and (
-                any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content"))
-            ):
-                edit_info = workspace.apply_edits(root, data)
-                if edit_info.get("changed"):
-                    commit_info = workspace.commit_and_push(
-                        root, f"agent: {focus[:72]} ({cp.task_id})", branch, tok
+                if commit_info.get("pushed"):
+                    cp.notes.append(
+                        f"[workspace] committed {commit_info.get('commit') or '-'} to {branch}"
                     )
-                    if commit_info.get("pushed"):
-                        cp.notes.append(
-                            f"[workspace] committed {commit_info.get('commit') or '-'} to {branch}"
-                        )
-                    elif commit_info.get("error"):
-                        cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
-                note_body = str(data.get("summary") or "").strip()[:1500]
-                if edit_info.get("changed"):
-                    note_body += f"\nChanged files: {', '.join(edit_info['changed'][:20])}"
-                if edit_info.get("errors"):
-                    note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
-                if commit_info:
-                    note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
-            else:
-                note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
-            cp.notes.append(
-                f"[{step}" + (f" / substep {sub_idx + 1}" if sub_idx is not None else "") + f"]\n{note_body[:4000]}"
-            )
-            step_changed.extend(edit_info.get("changed") or [])
-            step_errors.extend(edit_info.get("errors") or [])
-            if commit_info.get("commit"):
-                step_commit = commit_info
-            if sub_idx is not None:
-                substeps[sub_idx]["status"] = "done"
-                sub_bits: list[str] = []
-                if edit_info.get("changed"):
-                    sub_bits.append("changed: " + ", ".join(edit_info["changed"][:6]))
-                if commit_info.get("commit"):
-                    sub_bits.append(f"commit {str(commit_info.get('commit'))[:10]}")
-                _report_activity(
-                    cp,
-                    "substep done",
-                    f"Substep {sub_idx + 1}/{len(substeps)}: {sub_text[:150]}"
-                    + (" · " + " · ".join(sub_bits) if sub_bits else " · no file changes"),
-                )
-                persist(cp, path, push_wip)
-        edit_info = {"changed": step_changed, "errors": step_errors}
-        commit_info = step_commit
+                elif commit_info.get("error"):
+                    cp.notes.append(f"[workspace] push warning: {commit_info['error'][:200]}")
+            note_body = str(data.get("summary") or "").strip()[:1500]
+            if edit_info.get("changed"):
+                note_body += f"\nChanged files: {', '.join(edit_info['changed'][:20])}"
+            if edit_info.get("errors"):
+                note_body += f"\nEdit errors: {'; '.join(edit_info['errors'][:5])}"
+            if commit_info:
+                note_body += f"\nCommit: {commit_info.get('commit') or '-'} pushed={commit_info.get('pushed')}"
+        else:
+            note_body = "No file edits applied (worker reply was not edit JSON).\n" + content[:3000]
+        cp.notes.append(f"[{step}]\n{note_body[:4000]}")
+        for sub in substeps:
+            if isinstance(sub, dict):
+                sub["status"] = "done"
+        _report_activity(
+            cp,
+            "step worked",
+            ", ".join(edit_info.get("changed") or [])[:240] or "no file changes",
+        )
+        edit_info = {"changed": edit_info.get("changed") or [], "errors": edit_info.get("errors") or []}
+        commit_info = commit_info or {}
         cp.completed_steps.append(step)
         cp.remaining_steps.pop(0)
         detail["status"] = "done"
@@ -880,6 +1042,79 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             compact.compact_checkpoint(cp)
             persist(cp, path, push_wip)
         cp.phase = "review"
+    _report_activity(cp, "checking site", "Running build and quality checks.")
+    quality = run_quality_checks(root)
+    quality_attempt = 0
+    while quality.get("ran") and quality.get("passed") is False and quality_attempt < 2:
+        quality_attempt += 1
+        guard.check()
+        err_text = str(quality.get("output_tail") or "")
+        _report_activity(cp, "fixing site", f"Check failed; fix attempt {quality_attempt}: {err_text[:180]}")
+        fix_prompt = (
+            f"Task command: {cp.command}\n\n"
+            f"Rolling summary:\n{cp.summary or '(none)'}\n\n"
+            f"The build or site check failed. Fix all errors below and keep the whole site working.\n\n"
+            f"Check output:\n{err_text[:3000]}\n\n"
+            f"{repo_context(root, 'index.html package.json ' + err_text[:600], 10000)}\n\n"
+            "Reply with the JSON edit object only. Write complete fixed files when needed."
+        )
+        res = call_role(
+            cp, guard, "worker",
+            WORKER_SYSTEM + "\nYou are fixing build and site check errors for the current task.",
+            fix_prompt, temperature=0.0,
+        )
+        content = (res.get("content") or "").strip()
+        data = extract_json(content)
+        fix_changed: list[str] = []
+        if isinstance(data, dict) and any(k in data for k in ("files", "edits", "deletes", "path", "content")):
+            fix_info = workspace.apply_edits(root, data)
+            fix_changed = fix_info.get("changed") or []
+            if fix_changed:
+                fix_commit = workspace.commit_and_push(
+                    root, f"fix: site checks ({cp.task_id})", branch, tok, fix_changed
+                )
+                cp.notes.append(
+                    f"[quality fix {quality_attempt}] changed: {', '.join(fix_changed[:10])} · "
+                    f"commit {fix_commit.get('commit') or '-'} pushed={bool(fix_commit.get('pushed'))}"
+                )
+                _report_activity(cp, "site fix committed", ", ".join(fix_changed[:8])[:240])
+            elif fix_info.get("errors"):
+                cp.notes.append(f"[quality fix {quality_attempt}] errors: {'; '.join(fix_info['errors'][:5])}")
+        cp.notes.append(
+            f"[quality fix {quality_attempt}] "
+            f"{str(data.get('summary') if isinstance(data, dict) else '')[:600]}"
+        )
+        cp.step_log.append({
+            "step": f"quality fix {quality_attempt}",
+            "role": "worker",
+            "model_id": str(res.get("model_id") or ""),
+            "chars": len(content),
+            "tokens": int(res.get("tokens") or 0),
+        })
+        quality = run_quality_checks(root)
+    if test_cmd:
+        test_res = run_tests(test_cmd, cwd=str(root))
+        if quality.get("ran") and quality.get("passed") is False:
+            test_res["ran"] = True
+            test_res["passed"] = False
+            test_res["exit_code"] = test_res.get("exit_code") or 1
+            test_res["output_tail"] = (
+                str(quality.get("output_tail") or "") + "\n" + str(test_res.get("output_tail") or "")
+            )[-1500:]
+            cp.test_status = test_res
+        elif not test_res.get("ran") and quality.get("ran"):
+            cp.test_status = quality
+        else:
+            cp.test_status = test_res
+    else:
+        cp.test_status = quality
+    if quality.get("ran") and quality.get("passed") is False:
+        cp.notes.append("[quality] site check still failing: " + str(quality.get("output_tail") or "")[:800])
+        _report_activity(cp, "site check failed", str(quality.get("output_tail") or "")[:240])
+    elif quality.get("ran"):
+        _report_activity(cp, "site check passed", "Build and site checks passed.")
+    cp.files_touched = detect_files(root)
+    persist(cp, path, push_wip)
     _report_activity(cp, "execute finished", f"{len(cp.completed_steps)} steps done. Reviewer starts next.")
     persist(cp, path, push_wip)
 
@@ -895,7 +1130,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     persist(cp, path, push_wip)
 
     root = workspace.workspace_root()
-    repo_files = repo_context(root, "")[:6000]
+    repo_files = repo_context(root, "", 9000)
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Rolling summary:\n{cp.summary or '(none)'}\n\n"

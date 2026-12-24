@@ -221,8 +221,35 @@ def ensure_branch(root: Path | str, branch: str, tok: str) -> dict:
     return {"branch": branch, "resumed": False, "new": True}
 
 
-def commit_and_push(root: Path | str, message: str, branch: str, tok: str) -> dict:
-    code, out = _run_git(root, ["add", "-A"])
+def _add_local_excludes(root: Path | str) -> None:
+    """Keep build output and installed packages out of local commits."""
+    git_dir = Path(root) / ".git"
+    if not git_dir.is_dir():
+        return
+    exclude = git_dir / "info" / "exclude"
+    try:
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        current = exclude.read_text(encoding="utf-8", errors="replace") if exclude.exists() else ""
+        wanted = ["node_modules/", "dist/", "build/", ".next/", ".vite/", "coverage/"]
+        lines = [line.strip() for line in current.splitlines()]
+        missing = [item for item in wanted if item not in lines]
+        if missing:
+            add = ("" if not current or current.endswith("\n") else "\n") + "\n".join(missing) + "\n"
+            with open(exclude, "a", encoding="utf-8") as fh:
+                fh.write(add)
+    except OSError:
+        pass
+
+
+def commit_and_push(
+    root: Path | str, message: str, branch: str, tok: str, paths: list[str] | None = None
+) -> dict:
+    _add_local_excludes(root)
+    if paths:
+        safe_paths = [str(p).replace("\\", "/") for p in paths if str(p).strip()]
+        code, out = _run_git(root, ["add", "-A", "--"] + safe_paths) if safe_paths else (0, "")
+    else:
+        code, out = _run_git(root, ["add", "-A"])
     if code != 0:
         return {"committed": False, "error": out[-300:]}
     code, _ = _run_git(root, ["diff", "--cached", "--quiet"])
