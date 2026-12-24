@@ -44,6 +44,9 @@ ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 40, "worker": 60, "reviewer": 40}
 # provider cannot slow down every step of the task.
 _COOLDOWN: dict[str, float] = {}
 _DEPLOYMENT_CACHE: dict[str, dict[str, dict]] = {}
+# Token load per provider group. Used to spread calls evenly across providers
+# instead of always hitting the first one in the list.
+_PROVIDER_LOAD: dict[str, float] = {}
 
 
 class ProvidersUnavailable(RuntimeError):
@@ -231,7 +234,14 @@ async def _ask_deployments(
     deadline = time.monotonic() + ROLE_DEADLINE_SECONDS.get(role, 120)
     provider_timeout = ROLE_PROVIDER_TIMEOUT_SECONDS.get(role, 50)
     errors: list[str] = []
-    for group, params in deployments:
+    # Pick the least-loaded available provider first, so all providers are used
+    # evenly. Providers on cooldown are tried last, after the cooldown ends.
+    now0 = time.monotonic()
+    available = [(i, g, pm) for i, (g, pm) in enumerate(deployments) if _COOLDOWN.get(f"{role}:{g}", 0) <= now0]
+    if not available:
+        available = [(i, g, pm) for i, (g, pm) in enumerate(deployments)]
+    ordered = sorted(available, key=lambda x: (_PROVIDER_LOAD.get(x[1], 0.0) / max(int(x[2].get("tpm") or 1), 1), x[0]))
+    for _idx, group, params in ordered:
         now = time.monotonic()
         if deadline - now <= 3:
             break
@@ -248,6 +258,7 @@ async def _ask_deployments(
             if not (content or "").strip():
                 raise RuntimeError("empty reply")
             _COOLDOWN.pop(cooldown_key, None)
+            _PROVIDER_LOAD[group] = _PROVIDER_LOAD.get(group, 0.0) + max(int(tokens or 0), 1)
             return content, model_id or group, tokens
         except asyncio.TimeoutError:
             _COOLDOWN[cooldown_key] = time.monotonic() + 120
