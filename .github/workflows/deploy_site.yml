@@ -1,0 +1,34 @@
+name: Deploy a site to Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Target repo owner/name"
+        type: string
+        required: true
+      branch:
+        description: "Branch"
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Deploy to Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          TARGET_REPO_TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m orchestrator.deploy --repo "${{ inputs.repo }}" --branch "${{ inputs.branch }}" --json
