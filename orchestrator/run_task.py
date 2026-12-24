@@ -45,49 +45,49 @@ from orchestrator.handoff import (
 
 MAX_STEPS = 0  # 0 = no limit on how many steps a plan can have
 MAX_CHAIN = 0  # 0 = no limit on automatic continuations
-MAX_REVIEW_REVISES = 1  # stop repeated reviewer revise loops and finish the task
+MAX_REVIEW_REVISES = 2  # allow two quality revise rounds, then finish the task
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
-Turn the task command into a short, high-quality plan. Read the repo context in the prompt first.
+Turn the task command into a plan for a 10/10 website. Read the repo context in the prompt first.
 
-Website quality rules:
-- If the target repo is empty or has no app yet, build a STATIC website: index.html, styles.css, app.js (plus data.js and a few real .html pages if needed). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
+10/10 website quality standard:
+- If the target repo is empty or has no app yet, build a STATIC website: index.html, brand.css, app.js, data.js (+ real pages like shop.html, about.html, contact.html). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
+- A premium starter styles.css (design system with CSS variables and ready components) is already in the repo during execute. Plan to create brand.css with brand colors, fonts and custom section styles, and use the starter classes in the HTML. Do not plan to rewrite styles.css.
 - If the repo already has a working stack, keep that stack. Do not add a backend, database, login, or payment system unless the command asks for it.
-- A website is not a one-page demo. Plan real depth: home page with hero, featured items, benefits, story and contact; a full catalog or services section; detail view; about page; contact/cart flow. For a shop, plan at least 8 to 12 real products with name, price, category, description and a real image.
-- All content must be real and specific to the command: headings, item lists, prices, descriptions, contact info, offers, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text.
-- Never point to an image file that will not exist. Create each image as a real .svg file in the repo, or draw it with inline SVG or CSS gradients. Do not use /images/photo.jpg style paths unless the plan creates those files.
-- Every nav link, button, form, search, filter, sort and cart must work. No href="#" links. Keep shared data in one place and reuse it.
-- Make it responsive and visually strong: clear colors and fonts, good spacing, cards, grids, hover/focus states, mobile menu, sticky header. No plain unstyled pages.
+- Plan real depth: a strong home page (hero, trust strip, featured items, benefits, story, testimonials, FAQ, contact/newsletter) plus shop/catalog page, item detail view, about page and contact/cart flow. For a shop, plan at least 12 real products with name, price, category, description and rating.
+- All content must be real and specific to the command: brand name, tagline, headings, item lists, prices, descriptions, testimonials with names, contact address/phone/email/hours, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text.
+- Never point to an image file that will not exist. Draw product and hero art with CSS gradients, inline SVG, or real .svg files you create. Do not write /images/photo.jpg paths.
+- Every nav link, button, form, search, filter, sort, cart and mobile menu must work. No href="#" links. Keep shared data in one place and reuse it.
 
 Plan rules:
-- Keep it short and fast: 6 to 9 steps for a website. Each step is a large complete unit of work. Do not split one page or file into many tiny steps.
-- Step 1 must include the full design (styles.css with color palette, fonts, layout, media queries) and the page shell. Later steps add data, pages, working interactions and a final full check.
-- Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display). The Worker completes the whole step in one turn.
-- Order steps by dependency: design + page shell, content/data, pages, interactions, final check. The last step must check every page, link, button, responsive layout and fix errors.
+- Keep it fast: 6 to 9 steps for a website. Each step is a large complete unit of work; the Worker writes several complete files in one turn.
+- Step 1: page shell + brand.css design (palette, fonts, header, footer, hero, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: extra pages. Step 5: app.js with search, filter, sort, cart, forms and scroll reveal. Steps 6-7: final polish check (every link, image, responsive layout, console errors).
+- Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display).
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
 - Do not include steps that read secrets or deploy.
 Reply with ONE JSON object and nothing else:
-{"summary": "2-3 sentence design plan", "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["part 1", "part 2"]}, ...], "subagents": []}"""
+{"summary": "2-3 sentence plan", "design": {"brand": "name + one-line positioning", "mood": "3-5 words", "palette": {"background": "#hex", "surface": "#hex", "ink": "#hex", "muted": "#hex", "primary": "#hex", "accent": "#hex"}, "fonts": "display font + body font", "pages": ["index.html", "..."], "sections": ["hero", "..."], "interactions": ["mobile menu", "search", "filter", "cart drawer", "toast", "scroll reveal"]}, "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["part 1", "part 2"]}, ...], "subagents": []}"""
 
 WORKER_SYSTEM = """You are the Worker in an autonomous software pipeline on a GitHub repo.
 Complete the CURRENT STEP in one reply. If substeps are listed, do all of them in this reply.
 The runtime applies your edits to the checked-out repository and commits them to the default branch.
 
-Quality rules:
-- Build a finished, logical website, not a demo. Use real text, real items, real links and working interactions. Each page needs several complete sections with real copy, not 3 short cards.
-- When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "...".
-- Keep the app consistent: every import/export matches, every imported file exists or is in the repo file list, shared data has one source, and class names and IDs match between HTML, CSS and JS.
-- If the repo is empty, use a static site: index.html + styles.css + app.js + data.js (+ optional extra pages). Do not add package.json or npm packages for a static site.
-- Images: never write an image path that does not exist in the repo. Either write a real .svg file yourself (for example images/hero.svg), or use inline <svg> / CSS gradients / colored art blocks. No /images/x.jpg paths, no placeholder images, no broken images.
-- For a shop or catalog, write at least 8 to 12 real items with name, price, category, description and an image. Keep the data in data.js or one JSON file.
+10/10 website standard:
+- Build a premium, complete website, not a demo. Every page has several full sections with real copy. The home page needs at least 5 sections and 250+ words of visible text.
+- Follow the design brief in the rolling summary (brand, palette, fonts, pages, sections). Cohesive colors, strong typography, generous spacing, layered hero, cards, badges, hover/focus states, sticky header, mobile menu, footer with links, scroll reveal animation.
+- For a new static site, styles.css in the repo is a premium base design system. Do NOT delete or rewrite it. Create brand.css with :root brand overrides (--bg, --surface, --surface-2, --ink, --muted, --primary, --primary-ink, --accent, --font-display, --font-body) and your custom section styles. Link styles.css first and brand.css second. Use the starter classes: container, section, section-alt, section-head, eyebrow, lead, grid grid-2 grid-3 grid-4, site-header, nav, brand, brand-mark, nav-links, nav-toggle, nav-actions, icon-btn, btn, btn-primary, btn-accent, btn-ghost, btn-sm, badge, tag, hero, hero-grid, hero-copy, hero-actions, hero-art, hero-card, card, card-media, card-body, card-foot, price, rating, feature, icon-badge, split, quote, avatar, stats, stat, cta-band, field, form-row, footer, footer-grid, footer-bottom, overlay, drawer, drawer-head, drawer-body, drawer-foot, toast, reveal.
+- When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "..." and no cut-off arrays.
+- Content: real brand name, realistic prices, 12 catalog items for a shop (name, category, price, description, rating), 3+ named testimonials, real address/phone/email/hours, 4+ FAQs. Write specific, useful copy, not generic filler.
+- Images: never write an image path that does not exist in the repo. Use card-media gradient art, inline SVG, or create real .svg files yourself. No /images/x.jpg paths, no placeholder images, no broken images.
+- Interactions with real state and localStorage: search, category filter, sort, cart drawer with add/remove/quantity and total, toast messages, form validation with success state, mobile menu, scroll reveal, back-to-top. Show empty states. Do not call missing APIs; use local data in the repo.
+- Accessibility: alt text, aria-labels, labels for inputs, visible focus states, keyboard close for drawers.
 - If the repo already uses a framework, keep its stack and patterns. For find/replace, copy the exact current text from "Relevant file contents".
 - Every nav link and button must go to a real section/page or run real logic. No dead buttons, no href="#", no empty pages, or lorem ipsum.
-- Design: modern responsive layout, cohesive color palette, clear typography, spacing, hover/focus states, cards, mobile menu, sticky header. Avoid unstyled text walls.
-- For cart, filter, search, sort and forms: use real state, render results, show empty and success states, and save cart/wishlist in localStorage when needed. Do not call missing APIs; use local data in the repo.
 - Never print or request secrets, tokens, API keys, or private keys. Do not edit workflow secrets or deploy files.
 - If package.json has \"type\": \"module\", write config files with export default, not module.exports.
 - For Vite apps on Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js.
+- Write complete files for the files this step needs; do not repeat unchanged files.
 
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
@@ -100,18 +100,18 @@ Paths are relative to the repo root. Never use absolute paths, .., .git, or .env
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, repo files and test/build status.
-Approve only when the website/app is complete and logical for the request:
-- all planned pages and sections exist with real content (no lorem ipsum, placeholders, TODOs or empty pages); a thin demo with only 3 items or 2 short sections is NOT done
-- for a shop or catalog: at least 8 real items with name, price and description; search, filter, sort, cart and detail view work
-- every image path exists in the repo or is inline SVG/CSS; broken images, missing /images/ files and placeholder.jpg are blocking problems
+Score the website 1 to 10 like a demanding design director. A 10 is a polished studio-level site: strong visual design, deep real content, all interactions working, responsive and accessible.
+Approve only when score is 9 or 10 and:
+- all planned pages and sections exist with real content; home has 5+ sections and real copy; no lorem ipsum, placeholders, TODOs or empty pages
+- for a shop or catalog: at least 8 real items (12 ideal) with name, price and description; search, filter, sort, cart and detail view work
+- every image path exists in the repo or is CSS/inline SVG art; no broken images or placeholder files
 - every nav link, button, search, filter, cart and form does something real; no dead controls and no href="#" links
 - imports, exports and file paths are consistent; build and tests pass when available
-- design is responsive and cohesive, not an unstyled wall of text
+- design is responsive and cohesive: brand colors, typography, spacing, cards, hover/focus states, mobile menu
 - no key feature from the command is missing
-If the site is shallow, has broken images or dead links, use "revise" with concrete steps to add real content and fix them.
-Use "revise" with a few concrete steps only for real missing or broken behaviour. Use "reject" only for unsafe or off-task work.
+If score is below 9, use "revise" with concrete steps to fix the biggest gaps (content depth, design, interactions). Use "reject" only for unsafe or off-task work.
 Reply with ONE JSON object and nothing else:
-{"verdict": "approve" | "revise" | "reject", "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}"""
+{"verdict": "approve" | "revise" | "reject", "score": 1-10, "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}"""
 
 
 class TaskBlocked(Exception):
@@ -531,13 +531,13 @@ def run_quality_checks(root: Path | str) -> dict:
             html = page.read_text(encoding="utf-8", errors="replace")
             visible = _visible_text(html)
             page_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html))
-            if page.name == "index.html":
-                if len(visible) < 700:
-                    fail(f"index.html has only {len(visible)} characters of real text; a complete page needs at least 700")
+            if page.name == "index.html" and not pkg.is_file():
+                if len(visible) < 1200:
+                    fail(f"index.html has only {len(visible)} characters of real text; a complete page needs at least 1200")
                 sections = len(re.findall(r"<(?:section|article)\b", html, re.I))
-                if sections < 3:
-                    fail(f"index.html has only {sections} content sections; add real sections (hero, features, catalog, story, contact)")
-            elif len(visible) < 150:
+                if sections < 5:
+                    fail(f"index.html has only {sections} content sections; add real sections (hero, features, catalog, story, testimonials, FAQ, contact)")
+            elif page.name != "index.html" and len(visible) < 150:
                 fail(f"{page.name} has almost no text ({len(visible)} characters)")
             if PLACEHOLDER_RE.search(visible):
                 fail(f"{page.name} still has placeholder text")
@@ -573,10 +573,25 @@ def run_quality_checks(root: Path | str) -> dict:
                             css_text += css_path.read_text(encoding="utf-8", errors="replace")
                         except OSError:
                             pass
-            if len(css_text.strip()) < 600:
-                fail("the stylesheet is missing or too small; the site needs real CSS design")
+            if len(css_text.strip()) < 2500:
+                fail("the stylesheet is missing or too small; the site needs a full styled design system")
             elif "@media" not in css_text:
                 fail("the stylesheet has no @media rules; the site must be responsive")
+            js_text = ""
+            for page in html_files[:20]:
+                html = page.read_text(encoding="utf-8", errors="replace")
+                for src in re.findall(r"""<script[^>]+src=["']([^"']+\.js)[^"']*["']""", html, re.I):
+                    ref = src.split("?", 1)[0].strip()
+                    if ref.startswith(("http://", "https://", "//")):
+                        continue
+                    js_path = (base / ref.lstrip("/")) if ref.startswith("/") else (page.parent / ref).resolve()
+                    if js_path.is_file():
+                        try:
+                            js_text += js_path.read_text(encoding="utf-8", errors="replace")
+                        except OSError:
+                            pass
+            if len(js_text.strip()) < 500:
+                fail("the site needs a working JavaScript file (app.js) of at least 500 characters for real interactions")
     build_dir, pkg_error = _find_build_dir(base)
     if pkg_error:
         fail(pkg_error)
@@ -622,7 +637,7 @@ def run_quality_checks(root: Path | str) -> dict:
                 fail(f"{rel} has placeholder text (lorem ipsum, coming soon or TODO)")
             for ref in _missing_images(base, text, src):
                 fail(f"{rel} uses a missing image file: {ref}")
-        if pkg.is_file() and total_source < 5000:
+        if pkg.is_file() and total_source < 12000:
             fail(f"the app source is too thin ({total_source} characters); the website needs real pages, data and logic")
     for data_file in _json_data_files(base):
         try:
@@ -639,8 +654,8 @@ def run_quality_checks(root: Path | str) -> dict:
             ran = True
             fail(f"{rel} uses a placeholder image")
     catalog_sizes = _catalog_sizes(base)
-    if catalog_sizes and min(catalog_sizes) < 6:
-        fail(f"the catalog data has only {min(catalog_sizes)} items; add at least 8 real items with name, price and description")
+    if catalog_sizes and min(catalog_sizes) < 8:
+        fail(f"the catalog data has only {min(catalog_sizes)} items; add at least 12 real items with name, price and description")
     if build_dir and not pkg_error:
         npm = shutil.which("npm")
         if not npm:
@@ -907,6 +922,30 @@ def _refresh_plan(cp: Checkpoint) -> bool:
     return False
 
 
+def seed_static_starter(root: Path, tok: str, branch: str, task_id: str) -> None:
+    """Seed a new static website repo with the premium base stylesheet."""
+    from orchestrator.static_starter import STARTER_CSS
+
+    try:
+        if not root.is_dir() or (root / "package.json").is_file():
+            return
+        if any(root.glob("*.html")) or (root / "styles.css").is_file():
+            return
+        info = workspace.apply_edits(
+            root,
+            {
+                "files": [{"path": "styles.css", "content": STARTER_CSS}],
+                "summary": "Seed premium base design system",
+            },
+        )
+        if info.get("changed"):
+            workspace.commit_and_push(
+                root, f"chore: seed premium design system ({task_id})", branch, tok, info.get("changed")
+            )
+    except Exception:  # noqa: BLE001 - seeding must never block the task
+        return
+
+
 def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> None:
     guard.check()
     _report_activity(cp, "planning started", "Architect is writing the step plan.")
@@ -927,10 +966,18 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
             "Inspect the current repository state and plan the next useful improvements. Do not repeat work already done.\n\n"
         )
     root = workspace.workspace_root()
+    starter_note = ""
+    if root.is_dir() and not (root / "package.json").is_file() and not any(root.glob("*.html")):
+        starter_note = (
+            "This is a new static website repo. A premium starter styles.css is already in the repo "
+            "during execute (design system with CSS variables and components). Plan brand.css "
+            "overrides and custom styles; do not plan to rewrite styles.css.\n\n"
+        )
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Target repository: {cp.target_repo or 'current repo'}\n\n"
         f"Existing summary (may be empty):\n{cp.summary or '(none)'}\n\n"
+        f"{starter_note}"
         f"Repository context:\n{repo_context(root, cp.command, 8000)}\n\n"
         f"{loop_note}"
         "Produce the plan JSON now."
@@ -1071,6 +1118,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
     branch_info = workspace.ensure_branch(root, branch, tok)
     if branch_info.get("error"):
         cp.notes.append(f"[workspace] branch setup warning: {branch_info['error'][:300]}")
+    seed_static_starter(root, tok, branch, cp.task_id)
     uploads_text = ""
     if cp.uploads_key:
         uploads_text = _fetch_uploads(os.environ.get("GITHUB_REPOSITORY", "").strip(), cp.uploads_key)
@@ -1368,6 +1416,12 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
 
     verdict = data["verdict"]
     reasons = [str(r) for r in (data.get("reasons") or [])][:10]
+    try:
+        review_score = int(data.get("score"))
+    except (TypeError, ValueError):
+        review_score = None
+    if review_score is not None:
+        cp.notes.append(f"[review] score {review_score}/10")
     cp.step_log.append({"step": "review", "role": "reviewer", "model_id": str(res.get("model_id") or ""), "chars": len(res.get("content") or ""), "tokens": int(res.get("tokens") or 0)})
 
     if verdict == "approve":

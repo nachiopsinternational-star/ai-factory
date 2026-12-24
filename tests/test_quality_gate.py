@@ -4,28 +4,64 @@ import unittest
 from pathlib import Path
 
 from orchestrator.run_task import run_quality_checks
+from orchestrator.static_starter import STARTER_CSS
 
 GOOD_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sweet Shop</title><link rel="stylesheet" href="styles.css"></head>
+<title>Sweet Shop</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="brand.css"></head>
 <body>
-<header><nav><a href="#products">Products</a><a href="#story">Story</a><a href="contact.html">Contact</a></nav></header>
+<header class="site-header"><nav class="nav container"><a class="brand" href="index.html">Sweet Shop</a>
+<ul class="nav-links"><li><a href="#products">Products</a></li><li><a href="#story">Story</a></li><li><a href="#faq">FAQ</a></li><li><a href="contact.html">Contact</a></li></ul></nav></header>
 <main>
-<section id="hero"><h1>Fresh chocolate made by hand</h1><p>We make small batches of chocolate in our shop every morning. Pick a box for a gift or a treat for yourself.</p><button id="order">Order now</button></section>
-<section id="products"><h2>Our products</h2><p>Explore truffles, bars and gift boxes. Each item has a clear price, weight and ingredients list so you can choose fast.</p>
-<div class="grid"><article><h3>Dark Truffles</h3><p>Rich cocoa with a soft center.</p><span>$12</span></article></div></section>
-<section id="story"><h2>Our story</h2><p>Our family started this shop in 1998 and still roasts each batch by hand. We buy beans from small farms and pay a fair price.</p><p>Every box is packed on the same day you order it. You can pick it up in the shop or ask us to send it to your door.</p></section>
-<section id="visit"><h2>Visit the shop</h2><p>We are open every day of the week. Our staff can help you build a gift box for any budget, and we offer free tasting on weekends.</p></section>
+<section id="hero"><h1>Fresh chocolate made by hand every morning</h1>
+<p class="lead">We make small batches of chocolate in our shop every day. Pick a box for a gift or a treat for yourself, and taste the difference fresh cocoa makes.</p>
+<button class="btn btn-primary" id="order">Order now</button></section>
+<section id="products"><h2>Our products</h2><p>Explore truffles, bars and gift boxes. Each item has a clear price, weight and ingredients list so you can choose fast and order with confidence.</p>
+<div class="grid grid-3"><article class="card"><h3>Dark Truffles</h3><p>Rich cocoa with a soft center, rolled in bitter cocoa powder for a deep finish.</p><span class="price">$12</span></article></div></section>
+<section id="story"><h2>Our story</h2><p>Our family started this shop in 1998 and still roasts each batch by hand. We buy beans from small farms and pay a fair price for every harvest.</p>
+<p>Every box is packed on the same day you order it. You can pick it up in the shop or ask us to send it to your door across the city.</p></section>
+<section id="reviews"><h2>What guests say</h2><p>More than 400 regular guests visit us each week. They come for the dark truffles, the seasonal gift boxes and the free tasting table on Saturdays.</p>
+<p>Our staff know most guests by name and always pack a small sample with every order. Bring a friend and try the hot cocoa on the house.</p></section>
+<section id="faq"><h2>Common questions</h2><p>We ship every weekday and offer same day pickup. Gift notes are free, and we can wrap any box for a birthday or a holiday.</p></section>
 </main>
-<footer><p>Open daily from 9:00 to 19:00. Call us at 555-0100.</p></footer>
+<footer class="site-footer"><p>Open daily from 9:00 to 19:00. Call us at 555-0100.</p></footer>
 <script src="app.js"></script></body></html>"""
 
-GOOD_CSS = ("body{font-family:sans-serif;color:#222;background:#fff;margin:0;padding:0;line-height:1.6}"
-            ".grid{display:grid;gap:16px;padding:24px}"
-            "section{padding:48px 24px;max-width:1100px;margin:0 auto}"
-            "header nav a{color:#5b2c0c;text-decoration:none;padding:8px 12px}"
-            "header nav a:hover{text-decoration:underline}"
-            "@media (min-width:768px){.grid{grid-template-columns:repeat(3,1fr)}}") * 2
+BRAND_CSS = """
+:root { --primary: #4a2511; --accent: #d49a45; --bg: #fffaf3; --font-display: Georgia, serif; }
+#hero { background: linear-gradient(180deg, #fffaf3, #f5e9da); }
+"""
+
+GOOD_JS = """
+(function () {
+  var products = [
+    { id: 1, name: 'Dark Truffles', price: 12 },
+    { id: 2, name: 'Cocoa Bar', price: 8 }
+  ];
+  var cart = JSON.parse(localStorage.getItem('sweet-cart') || '[]');
+  function saveCart() { localStorage.setItem('sweet-cart', JSON.stringify(cart)); }
+  function addToCart(id) {
+    var found = cart.find(function (item) { return item.id === id; });
+    if (found) { found.qty += 1; } else { cart.push({ id: id, qty: 1 }); }
+    saveCart();
+    showToast('Added to your box');
+  }
+  function showToast(text) {
+    var wrap = document.querySelector('.toast-wrap');
+    if (!wrap) { return; }
+    var node = document.createElement('div');
+    node.className = 'toast';
+    node.textContent = text;
+    wrap.appendChild(node);
+    setTimeout(function () { node.remove(); }, 2600);
+  }
+  function toggleMenu() {
+    var links = document.querySelector('.nav-links');
+    if (links) { links.classList.toggle('is-open'); }
+  }
+  document.getElementById('order').addEventListener('click', function () { addToCart(products[0].id); });
+})();
+"""
 
 
 class QualityGateTests(unittest.TestCase):
@@ -37,8 +73,9 @@ class QualityGateTests(unittest.TestCase):
                 "<!doctype html><html><body><h1>Contact us</h1><p>Visit our shop at 12 Main Street or call us any day of the week for orders and gift boxes.</p>"
                 "<p>Send us a message and we will reply within one working day. We also take orders for parties and events.</p>"
                 '<a href="index.html">Home</a></body></html>', encoding="utf-8")
-            (base / "styles.css").write_text(GOOD_CSS, encoding="utf-8")
-            (base / "app.js").write_text("document.getElementById('order').addEventListener('click', function () {});\n", encoding="utf-8")
+            (base / "styles.css").write_text(STARTER_CSS, encoding="utf-8")
+            (base / "brand.css").write_text(BRAND_CSS, encoding="utf-8")
+            (base / "app.js").write_text(GOOD_JS, encoding="utf-8")
             res = run_quality_checks(base)
             self.assertTrue(res["passed"], res["output_tail"])
 
@@ -54,11 +91,12 @@ class QualityGateTests(unittest.TestCase):
     def test_dead_anchor_and_missing_image_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            html = GOOD_HTML.replace('<div class="grid">', '<img src="/images/hero.jpg"><a href="#missing">x</a><div class="grid">')
+            html = GOOD_HTML.replace('<div class="grid grid-3">', '<img src="/images/hero.jpg"><a href="#missing">x</a><div class="grid grid-3">')
             (base / "index.html").write_text(html, encoding="utf-8")
             (base / "contact.html").write_text("<html><body><p>Contact page with enough text to pass the small page check for testing.</p></body></html>", encoding="utf-8")
-            (base / "styles.css").write_text(GOOD_CSS, encoding="utf-8")
-            (base / "app.js").write_text("console.log('ok');\n", encoding="utf-8")
+            (base / "styles.css").write_text(STARTER_CSS, encoding="utf-8")
+            (base / "brand.css").write_text(BRAND_CSS, encoding="utf-8")
+            (base / "app.js").write_text(GOOD_JS, encoding="utf-8")
             res = run_quality_checks(base)
             self.assertFalse(res["passed"])
             self.assertIn("missing section #missing", res["output_tail"])
