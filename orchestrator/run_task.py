@@ -56,14 +56,15 @@ Turn the task command into a plan for a 10/10 website. Read the repo context in 
 - A premium starter styles.css (design system with CSS variables and ready components) is already in the repo during execute. Plan to create brand.css with brand colors, fonts and custom section styles, and use the starter classes in the HTML. Do not plan to rewrite styles.css.
 - If the repo already has a working stack, keep that stack. Do not add a backend, database, login, or payment system unless the command asks for it.
 - The home page file MUST be named index.html (not home.html). Other pages use clear names like shop.html, checkout.html, about.html, contact.html.
+- Every page uses one shared header: <header class="site-header"><div class="nav container"> the .brand link, ul.nav-links, div.nav-actions and button.nav-toggle all inside that .nav container </div></header>. Put the same header and footer on every page.
 - Plan real depth: a strong home page (hero, trust strip, featured items, benefits, story, testimonials, FAQ, contact/newsletter) plus shop/catalog page, item detail view, about page and contact/cart flow. For a shop, plan at least 12 real products with name, price, category, description and rating. For a grocery or department store, plan 20+ products across several departments.
-- All content must be real and specific to the command: brand name, tagline, headings, item lists, prices, descriptions, testimonials with names, contact address/phone/email/hours, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text.
+- All content must be real and specific to the command: brand name, tagline, headings, item lists, prices, descriptions, testimonials with names, contact address/phone/email/hours, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text. Product descriptions are 2 specific sentences (what it is, where it comes from, how to use it), not "Fresh X, perfect for Y" one-liners. Deals and best sellers reuse products from the main list by id.
 - Never point to an image file that will not exist. Draw product and hero art with CSS gradients, inline SVG, or real .svg files you create. Do not write /images/photo.jpg paths.
 - Every nav link, button, form, search, filter, sort, cart and mobile menu must work. No href="#" links. Keep shared data in one place and reuse it.
 
 Plan rules:
 - Keep it to 8 to 10 steps for a website. Each step must fit in one Worker reply (at most about 15 KB of code), so give each big page or big script its own step. Do not plan tiny file-by-file steps.
-- Step 1: brand.css + shared HTML shell (header, footer, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: menu/shop page. Step 5: about/story page. Step 6: contact/reservation page. Step 7: app.js with search, filter, sort, cart, forms and scroll reveal. Step 8: final polish check (every link, image, responsive layout, console errors).
+- Step 1: brand.css + shared HTML shell (header, footer, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: menu/shop page. Step 5: about/story page. Step 6: contact/reservation page. Step 7: app.js with search, filter, sort, cart, forms and scroll reveal. Step 8: final polish check only (fix concrete broken links, layout and console errors; never rewrite a file that already works and never add a second app.js init block).
 - Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display).
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
 - Do not include steps that read secrets or deploy.
@@ -77,6 +78,11 @@ The runtime applies your edits to the checked-out repository and commits them to
 10/10 website standard:
 - Build a premium, complete website, not a demo. Every page has several full sections with real copy. The home page needs at least 5 sections and 250+ words of visible text. The home page file is index.html; every page links styles.css, brand.css and app.js.
 - Follow the design brief in the rolling summary (brand, palette, fonts, pages, sections). Cohesive colors, strong typography, generous spacing, layered hero, cards, badges, hover/focus states, sticky header, mobile menu, footer with links, scroll reveal animation.
+- Header markup must match the starter layout: <header class="site-header"><div class="nav container"><a class="brand" href="index.html">...</a><ul class="nav-links" id="nav-links">...</ul><div class="nav-actions">...</div><button class="nav-toggle" aria-label="Menu">...</button></div></header>. All four children sit inside ONE .nav container; never put .brand outside .nav. Use the same header on every page.
+- Contrast: --ink on --surface/--bg must reach 7:1 and --muted at least 4.5:1. Do not use pale gray-blue text on white.
+- Hero art: make a detailed composition (market basket, storefront, product collage or layered cards) with at least 8 SVG/CSS shapes. Do not ship two circles and a line as the hero image.
+- Product descriptions: 2 specific sentences (what it is, origin or producer, taste or use). Deals and best sellers reuse the same products by id; do not invent copies with generic one-line copy.
+- Polish/QA steps: fix only concrete errors. Do NOT rewrite pages or scripts that already work. app.js must have ONE init block and ONE DOMContentLoaded listener total; never paste code twice.
 - For a new static site, styles.css in the repo is a premium base design system. Do NOT delete or rewrite it. Create brand.css with :root brand overrides (--bg, --surface, --surface-2, --ink, --muted, --primary, --primary-ink, --accent, --font-display, --font-body) and your custom section styles. Link styles.css first and brand.css second. Use the starter classes: container, section, section-alt, section-head, eyebrow, lead, grid grid-2 grid-3 grid-4, site-header, nav, brand, brand-mark, nav-links, nav-toggle, nav-actions, icon-btn, btn, btn-primary, btn-accent, btn-ghost, btn-sm, badge, tag, hero, hero-grid, hero-copy, hero-actions, hero-art, hero-card, card, card-media, card-body, card-foot, price, rating, feature, icon-badge, split, quote, avatar, stats, stat, cta-band, field, form-row, footer, footer-grid, footer-bottom, overlay, drawer, drawer-head, drawer-body, drawer-foot, toast, reveal.
 - When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "..." and no cut-off arrays.
 - Content: real brand name, realistic prices, 12 catalog items for a shop (name, category, price, description, rating), 3+ named testimonials, real address/phone/email/hours, 4+ FAQs. Write specific, useful copy, not generic filler.
@@ -108,7 +114,9 @@ Approve only when score is 9 or 10 and:
 - every image path exists in the repo or is CSS/inline SVG art; no broken images or placeholder files
 - every nav link, button, search, filter, cart and form does something real; no dead controls and no href="#" links
 - imports, exports and file paths are consistent; build and tests pass when available
-- design is responsive and cohesive: brand colors, typography, spacing, cards, hover/focus states, mobile menu
+- design is responsive and cohesive: brand colors, typography, spacing, cards, hover/focus states, mobile menu; the header keeps brand, links and actions on one row on desktop; text contrast is strong
+- product descriptions are specific 2-sentence copy, not generic "Fresh X, perfect for Y" lines; hero art is a detailed composition, not simple placeholder shapes
+- app.js has one startup block (no duplicated init code) and no uncaught console errors
 - no key feature from the command is missing
 If score is below 9, use "revise" with 1 to 3 concrete steps to fix the biggest gaps (content depth, design, interactions). Each step must fit in one Worker reply (at most about 15 KB of code); do not ask for five pages in one step. Use "reject" only for unsafe or off-task work.
 Reply with ONE JSON object and nothing else:
@@ -515,6 +523,35 @@ def _catalog_sizes(base: Path) -> list[int]:
     return sizes
 
 
+def _hex_rgb(value: str | None):
+    s = str(value or "").strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(ch * 2 for ch in s)
+    if len(s) not in (6, 8):
+        return None
+    try:
+        return tuple(int(s[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def _contrast_ratio(fg: str | None, bg: str | None) -> float | None:
+    a, b = _hex_rgb(fg), _hex_rgb(bg)
+    if not a or not b:
+        return None
+
+    def lum(rgb):
+        def channel(c):
+            return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+        r, g, bl = (channel(c) for c in rgb)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+
+    la, lb = lum(a), lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def run_quality_checks(root: Path | str) -> dict:
     """Check a static site or build a JS app before review/deploy."""
     base = Path(root)
@@ -579,6 +616,18 @@ def run_quality_checks(root: Path | str) -> dict:
                     fail(f"{page.name} links to missing file: {ref}")
             for ref in _missing_images(base, html, page):
                 fail(f"{page.name} shows a missing image: {ref}")
+            if not pkg.is_file():
+                header = re.search(r"<header\b[^>]*>(.*?)</header>", html, re.S | re.I)
+                if not header:
+                    fail(f"{page.name} has no header; use the shared site header")
+                else:
+                    nav_match = re.search(r"<nav\b[^>]*>(.*?)</nav>", header.group(1), re.S | re.I)
+                    nav_block = nav_match.group(1) if nav_match else ""
+                    if not nav_match or "brand" not in nav_block or "nav-links" not in nav_block:
+                        fail(
+                            f'{page.name}: header layout is broken; put .brand, .nav-links and .nav-actions inside one '
+                            '<nav class="nav container"> inside the header'
+                        )
         if not pkg.is_file():
             css_text = ""
             for page in html_files[:20]:
@@ -597,7 +646,20 @@ def run_quality_checks(root: Path | str) -> dict:
                 fail("the stylesheet is missing or too small; the site needs a full styled design system")
             elif "@media" not in css_text:
                 fail("the stylesheet has no @media rules; the site must be responsive")
+            color_vars: dict[str, str] = {}
+            for name, value in re.findall(r"--([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b", css_text):
+                color_vars[name] = value
+            bg_hex = color_vars.get("surface") or color_vars.get("bg")
+            if bg_hex:
+                for var_name, minimum in (("ink", 7.0), ("muted", 4.5)):
+                    ratio = _contrast_ratio(color_vars.get(var_name), bg_hex)
+                    if ratio is not None and ratio < minimum:
+                        fail(
+                            f"the {var_name} text color {color_vars.get(var_name)} has low contrast on {bg_hex} "
+                            f"({ratio:.1f}:1); use at least {minimum:.1f}:1"
+                        )
             js_text = ""
+            js_seen: set[Path] = set()
             for page in html_files[:20]:
                 html = page.read_text(encoding="utf-8", errors="replace")
                 for src in re.findall(r"""<script[^>]+src=["']([^"']+\.js)[^"']*["']""", html, re.I):
@@ -605,13 +667,19 @@ def run_quality_checks(root: Path | str) -> dict:
                     if ref.startswith(("http://", "https://", "//")):
                         continue
                     js_path = (base / ref.lstrip("/")) if ref.startswith("/") else (page.parent / ref).resolve()
-                    if js_path.is_file():
+                    if js_path.is_file() and js_path not in js_seen:
+                        js_seen.add(js_path)
                         try:
                             js_text += js_path.read_text(encoding="utf-8", errors="replace")
                         except OSError:
                             pass
             if len(js_text.strip()) < 500:
                 fail("the site needs a working JavaScript file (app.js) of at least 500 characters for real interactions")
+            init_hits = re.findall(
+                r"DOMContentLoaded|window\.addEventListener\(\s*['\"]load['\"]", js_text
+            )
+            if len(init_hits) > 1:
+                fail(f"app.js repeats its startup code ({len(init_hits)} page-load listeners); keep one init block")
     build_dir, pkg_error = _find_build_dir(base)
     if pkg_error:
         fail(pkg_error)

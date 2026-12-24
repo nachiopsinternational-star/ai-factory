@@ -70,7 +70,9 @@ class QualityGateTests(unittest.TestCase):
             base = Path(tmp)
             (base / "index.html").write_text(GOOD_HTML, encoding="utf-8")
             (base / "contact.html").write_text(
-                "<!doctype html><html><body><h1>Contact us</h1><p>Visit our shop at 12 Main Street or call us any day of the week for orders and gift boxes.</p>"
+                "<!doctype html><html><body><header class=\"site-header\"><nav class=\"nav container\">"
+                '<a class="brand" href="index.html">Sweet Shop</a><ul class="nav-links"><li><a href="index.html">Home</a></li></ul></nav></header>'
+                "<h1>Contact us</h1><p>Visit our shop at 12 Main Street or call us any day of the week for orders and gift boxes.</p>"
                 "<p>Send us a message and we will reply within one working day. We also take orders for parties and events.</p>"
                 '<a href="index.html">Home</a></body></html>', encoding="utf-8")
             (base / "styles.css").write_text(STARTER_CSS, encoding="utf-8")
@@ -78,6 +80,30 @@ class QualityGateTests(unittest.TestCase):
             (base / "app.js").write_text(GOOD_JS, encoding="utf-8")
             res = run_quality_checks(base)
             self.assertTrue(res["passed"], res["output_tail"])
+
+    def test_broken_header_low_contrast_and_duplicate_init_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            broken = GOOD_HTML.replace('href="contact.html"', 'href="#faq"').replace(
+                '<nav class="nav container"><a class="brand" href="index.html">Sweet Shop</a>\n<ul class="nav-links">',
+                '<a class="brand" href="index.html">Sweet Shop</a><nav class="nav">\n<ul class="nav-links">',
+            )
+            (base / "index.html").write_text(broken, encoding="utf-8")
+            (base / "styles.css").write_text(STARTER_CSS, encoding="utf-8")
+            (base / "brand.css").write_text(
+                ":root { --muted: #b8c4d0; --surface: #ffffff; --ink: #2c3e50; }\n", encoding="utf-8")
+            (base / "app.js").write_text(
+                GOOD_JS
+                + "\ndocument.addEventListener('DOMContentLoaded', function () { console.log('one'); });\n"
+                + "document.addEventListener('DOMContentLoaded', function () { console.log('two'); });\n",
+                encoding="utf-8",
+            )
+            res = run_quality_checks(base)
+            self.assertFalse(res["passed"])
+            tail = res["output_tail"]
+            self.assertIn("header layout is broken", tail)
+            self.assertIn("low contrast", tail)
+            self.assertIn("repeats its startup code", tail)
 
     def test_thin_site_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
