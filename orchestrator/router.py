@@ -24,6 +24,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -35,7 +36,18 @@ DEFAULT_CONFIG = ROOT / "litellm" / "config.yaml"
 ROLE_MAX_TOKENS = {"architect": 3000, "worker": 8000, "reviewer": 1200}
 # Hard wall-clock cap per call, including provider fallbacks. A slow provider
 # must never hold a task for many minutes.
-ROLE_DEADLINE_SECONDS = {"architect": 90, "worker": 180, "reviewer": 90}
+ROLE_DEADLINE_SECONDS = {"architect": 70, "worker": 170, "reviewer": 70}
+# Time allowed for one provider attempt before moving to the next provider.
+ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 40, "worker": 60, "reviewer": 40}
+
+# Providers that recently failed are skipped for a short cooldown so one bad
+# provider cannot slow down every step of the task.
+_COOLDOWN: dict[str, float] = {}
+_DEPLOYMENT_CACHE: dict[str, dict[str, dict]] = {}
+
+
+class ProvidersUnavailable(RuntimeError):
+    """Every provider for a role failed within the call budget."""
 
 # router_settings keys that the LiteLLM Router constructor accepts.
 ROUTER_KEYS = {
@@ -156,6 +168,101 @@ async def _with_deadline(awaitable, role: str):
         raise TimeoutError(f"{role} call timed out after {budget}s") from None
 
 
+def _role_deployments(role: str, config_path: str | os.PathLike | None = None) -> list[tuple[str, dict]]:
+    """Return (group_name, litellm_params) in fallback order for one role."""
+    p = Path(config_path or os.environ.get("LITELLM_CONFIG", DEFAULT_CONFIG))
+    key = str(p.resolve())
+    by_role = _DEPLOYMENT_CACHE.get(key)
+    if by_role is None:
+        models, _, _, _ = load_config(p)
+        for version in (p, p.with_name("config.yaml")):
+            by_role = _build_deployment_map(version)
+            if any(role in by_role for role in ("architect", "worker", "reviewer")):
+                break
+        if not by_role:
+            by_role = {}
+            for m in models:
+                params = dict(m["litellm_params"])
+                params.pop("api_key", None) if not params.get("api_key") else None
+                by_role.setdefault(m["model_name"], {})[m["model_name"]] = params
+        _DEPLOYMENT_CACHE[key] = by_role
+    return list(by_role.get(role, {}).items())
+
+
+def _build_deployment_map(config_file: Path) -> dict[str, dict[str, dict]]:
+    """Map role -> ordered {group_name: sanitized_params} using the config fallbacks."""
+    try:
+        raw = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return {}
+    entries: dict[str, dict] = {}
+    for entry in raw.get("model_list", []):
+        params = dict(entry.get("litellm_params", {}))
+        resolved = {k: _resolve(v) for k, v in params.items()}
+        if "api_key" in resolved and not resolved["api_key"]:
+            continue
+        entries[entry["model_name"]] = resolved
+    chains: dict[str, list[str]] = {}
+    for item in (raw.get("router_settings", {}) or {}).get("fallbacks", []) or []:
+        if isinstance(item, dict):
+            chains.update({str(k): [str(x) for x in (v or [])] for k, v in item.items()})
+    order: dict[str, dict[str, dict]] = {}
+    for role in ("architect", "worker", "reviewer"):
+        names = [role] + list(chains.get(role, []))
+        picked: dict[str, dict] = {}
+        for name in names:
+            if name in entries and name not in picked:
+                picked[name] = entries[name]
+        if picked:
+            order[role] = picked
+    return order
+
+
+async def _ask_deployments(
+    role: str, messages: list[dict], session_id: str, max_tokens: int, temperature: float,
+    config_path: str | os.PathLike | None,
+) -> tuple[str, str | None, int]:
+    """Try each provider for the role in order with its own short timeout."""
+    from litellm import acompletion
+
+    deployments = _role_deployments(role, config_path)
+    if not deployments:
+        raise ProvidersUnavailable(f"{role}: no provider key is configured")
+    deadline = time.monotonic() + ROLE_DEADLINE_SECONDS.get(role, 120)
+    provider_timeout = ROLE_PROVIDER_TIMEOUT_SECONDS.get(role, 50)
+    errors: list[str] = []
+    for group, params in deployments:
+        now = time.monotonic()
+        if deadline - now <= 3:
+            break
+        cooldown_key = f"{role}:{group}"
+        if _COOLDOWN.get(cooldown_key, 0) > now:
+            continue
+        wait_for = min(provider_timeout, deadline - now)
+        kwargs = {k: v for k, v in params.items() if k not in ("rpm", "tpm", "weight")}
+        kwargs.update(messages=messages, max_tokens=max_tokens, temperature=temperature, timeout=wait_for)
+        started = time.monotonic()
+        try:
+            response = await asyncio.wait_for(acompletion(**kwargs), timeout=wait_for + 3)
+            content, model_id, tokens = _content_of(response)
+            if not (content or "").strip():
+                raise RuntimeError("empty reply")
+            _COOLDOWN.pop(cooldown_key, None)
+            return content, model_id or group, tokens
+        except asyncio.TimeoutError:
+            _COOLDOWN[cooldown_key] = time.monotonic() + 120
+            errors.append(f"{group}: slow ({wait_for:.0f}s)")
+        except Exception as exc:  # noqa: BLE001 - provider errors are logged and the next one is tried
+            status = getattr(exc, "status_code", None)
+            text = str(exc).replace("\n", " ")[:160]
+            low = text.lower()
+            rate = status == 429 or "rate limit" in low or "ratelimit" in low or "quota" in low
+            _COOLDOWN[cooldown_key] = time.monotonic() + (60 if rate else 30)
+            errors.append(f"{group}: {type(exc).__name__} {text}")
+        print(f"provider {group} failed after {time.monotonic() - started:.1f}s: {errors[-1]}", file=sys.stderr)
+    raise ProvidersUnavailable(f"{role} call timed out after {ROLE_DEADLINE_SECONDS.get(role, 120)}s; " + " | ".join(errors[-5:]))
+
+
 async def ask(
     role: str,
     prompt: str,
@@ -177,18 +284,9 @@ async def ask(
             _ask_proxy(role, messages, session_id, budget, temperature), role
         )
     else:
-        router, _ = build_router(config_path)
-        response = await _with_deadline(
-            router.acompletion(
-                model=role,
-                messages=messages,
-                metadata={"session_id": session_id},
-                max_tokens=budget,
-                temperature=temperature,
-            ),
-            role,
+        content, model_id, tokens = await _ask_deployments(
+            role, messages, session_id, budget, temperature, config_path
         )
-        content, model_id, tokens = _content_of(response)
     return {"role": role, "session_id": session_id, "model_id": model_id, "content": content, "tokens": tokens}
 
 

@@ -271,6 +271,8 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
             raise
         except Exception as exc:  # noqa: BLE001
             reason = handoff_reason(exc)
+            if type(exc).__name__ == "ProvidersUnavailable":
+                raise HandoffRequired("provider_unavailable", f"{role}: {str(exc)[:400]}") from None
             if "timed out after" in str(exc).lower():
                 # The router already tried its fallbacks. Do not sit on a slow
                 # provider: continue in a fresh job with clean state.
