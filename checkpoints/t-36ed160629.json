@@ -21,10 +21,10 @@
     "Step 1 \u2013 Brand overrides & shared layout",
     "Step 2 \u2013 Central data file",
     "Step 3 \u2013 Home page (index.html)",
-    "Step 4 \u2013 Shop page (shop.html)"
+    "Step 4 \u2013 Shop page (shop.html)",
+    "Step 5 \u2013 About page (about.html)"
   ],
   "remaining_steps": [
-    "Step 5 \u2013 About page (about.html)",
     "Step 6 \u2013 Contact page (contact.html)",
     "Step 7 \u2013 Checkout page (checkout.html)",
     "Step 8 \u2013 Core JavaScript (app.js)",
@@ -114,18 +114,18 @@
       "substeps": [
         {
           "text": "Insert shared header/footer.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Create story sections using starter layout components.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Add a testimonial carousel that re\u2011uses data from data.js.",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 6 \u2013 Contact page (contact.html)",
@@ -222,7 +222,9 @@
     "[workspace] committed 54209a6 to main",
     "[Step 3 \u2013 Home page (index.html)]\nCreated the complete home page (index.html) with all required sections, semantic HTML, and applied starter component classes. Added placeholder SVG/gradient images for hero and department tiles.\nChanged files: index.html\nCommit: 54209a6 pushed=True",
     "[workspace] committed c9e3c88 to main",
-    "[Step 4 \u2013 Shop page (shop.html)]\nCreated the complete shop page (shop.html) with header, footer, filter bar, and product cards using window.FRESH_DATA.products\nChanged files: shop.html\nCommit: c9e3c88 pushed=True"
+    "[Step 4 \u2013 Shop page (shop.html)]\nCreated the complete shop page (shop.html) with header, footer, filter bar, and product cards using window.FRESH_DATA.products\nChanged files: shop.html\nCommit: c9e3c88 pushed=True",
+    "[workspace] committed e5bd28c to main",
+    "[Step 5 \u2013 About page (about.html)]\nCreated the complete about page (about.html) with shared header/footer, story sections, and testimonial carousel using data from data.js\nChanged files: about.html\nCommit: e5bd28c pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -253,8 +255,15 @@
       "model_id": "codestral-latest",
       "chars": 23679,
       "tokens": 10574
+    },
+    {
+      "step": "Step 5 \u2013 About page (about.html)",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 11083,
+      "tokens": 7939
     }
   ],
   "created_at": "2026-12-24T05:02:05+00:00",
-  "updated_at": "2026-12-24T05:10:33+00:00"
+  "updated_at": "2026-12-24T05:11:52+00:00"
 }
