@@ -1032,7 +1032,11 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
         raise TaskBlocked("architect plan had no steps")
     subagent_records, subagent_steps = parse_subagents(data, details)
     queue = (steps + subagent_steps)[:MAX_TOTAL_STEPS]
-    cp.summary = str(data.get("summary", "")).strip()[:2000]
+    summary = str(data.get("summary", "")).strip()[:2000]
+    design = data.get("design")
+    if design:
+        summary = (summary + "\nDesign brief: " + json.dumps(design, ensure_ascii=False)).strip()
+    cp.summary = summary[:4000]
     cp.notes = []
     cp.subagents = subagent_records
     cp.remaining_steps = queue
@@ -1100,6 +1104,8 @@ def repo_context(root: Path, step_text: str = "", max_chars: int = 15000) -> str
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        if Path(rel).name == "styles.css" and "Premium base design system (starter)" in text[:400]:
+            continue  # starter CSS is already described in the system prompt
         limit = min(len(text), 8000, budget)
         clipped = text[:limit] + ("\n... (truncated)" if len(text) > limit else "")
         picked.append((rel, clipped))
@@ -1191,7 +1197,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
             + f"Current step:\n{step_text}\n"
             + (f"Why this step matters:\n{explanation}\n" if explanation else "")
             + (f"Step parts to complete together in this reply:\n{parts_text}\n" if parts_text else "")
-            + f"\n{repo_context(root, focus)}\n\n"
+            + f"\n{repo_context(root, focus, 10000)}\n\n"
             "Complete the whole step now. Reply with the JSON edit object only."
         )
         res = call_role(cp, guard, "worker", system, prompt)
@@ -1284,6 +1290,10 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         if test_cmd:
             done_bits.append(f"tests passed={cp.test_status.get('passed')}")
         _report_activity(cp, "step done", " · ".join(done_bits) or "no file changes")
+        # Free-tier rate limits count tokens per minute. A short pause after a
+        # big reply keeps the next step on the fast primary model.
+        if step_tokens >= 4000:
+            guard.sleep(float(min(60, max(20, int(step_tokens / 10000 * 60)))))
         persist(cp, path, push_wip)
         if compact.should_compact(cp):
             compact.compact_checkpoint(cp)
