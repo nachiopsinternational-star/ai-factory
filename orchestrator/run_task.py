@@ -61,7 +61,7 @@ Turn the task command into a plan for a 10/10 website. Read the repo context in 
 - Every nav link, button, form, search, filter, sort, cart and mobile menu must work. No href="#" links. Keep shared data in one place and reuse it.
 
 Plan rules:
-- Keep it to 7 to 9 steps for a website. Each step must fit in one Worker reply (at most about 25 KB of code), so give each big page or big script its own step. Do not plan tiny file-by-file steps.
+- Keep it to 8 to 10 steps for a website. Each step must fit in one Worker reply (at most about 15 KB of code), so give each big page or big script its own step. Do not plan tiny file-by-file steps.
 - Step 1: brand.css + shared HTML shell (header, footer, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: menu/shop page. Step 5: about/story page. Step 6: contact/reservation page. Step 7: app.js with search, filter, sort, cart, forms and scroll reveal. Step 8: final polish check (every link, image, responsive layout, console errors).
 - Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display).
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
@@ -87,7 +87,7 @@ The runtime applies your edits to the checked-out repository and commits them to
 - Never print or request secrets, tokens, API keys, or private keys. Do not edit workflow secrets or deploy files.
 - If package.json has \"type\": \"module\", write config files with export default, not module.exports.
 - For Vite apps on Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js.
-- Write complete files for the files this step needs; do not repeat unchanged files.
+- Write complete files, but keep each reply within the output budget: at most 2 big files or about 15 KB of code in one reply. If a step lists more files, write the most important ones now and use a short patch in the next step for the rest. Never cut a file in half.
 
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
@@ -109,9 +109,9 @@ Approve only when score is 9 or 10 and:
 - imports, exports and file paths are consistent; build and tests pass when available
 - design is responsive and cohesive: brand colors, typography, spacing, cards, hover/focus states, mobile menu
 - no key feature from the command is missing
-If score is below 9, use "revise" with concrete steps to fix the biggest gaps (content depth, design, interactions). Use "reject" only for unsafe or off-task work.
+If score is below 9, use "revise" with 1 to 3 concrete steps to fix the biggest gaps (content depth, design, interactions). Each step must fit in one Worker reply (at most about 15 KB of code); do not ask for five pages in one step. Use "reject" only for unsafe or off-task work.
 Reply with ONE JSON object and nothing else:
-{"verdict": "approve" | "revise" | "reject", "score": 1-10, "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}"""
+{"verdict": "approve" | "revise" | "reject", "score": 1-10, "reasons": ["short reason", ...], "remaining_steps": ["only for revise, max 3"]}"""
 
 
 class TaskBlocked(Exception):
@@ -1208,11 +1208,14 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         data = extract_json(content)
         edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
         if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
+            if step_tokens >= 4000:
+                guard.sleep(float(min(60, max(20, int(step_tokens / 10000 * 60)))))
             retry_prompt = (
                 prompt
-                + "\n\nYour last reply was not a JSON edit object. Do not call tools or run commands. "
-                "You cannot read files yourself; use the repo context above. "
-                "Reply with ONLY the JSON edit object now."
+                + "\n\nYour last reply was not a valid JSON edit object. It may have been cut off because it was too long. "
+                "Do not call tools or run commands. You cannot read files yourself; use the repo context above. "
+                "Keep this reply small: at most 2 complete files or about 15 KB of code. Never cut a file in half; "
+                "later steps can add more files. Reply with ONLY the JSON edit object now."
             )
             res = call_role(cp, guard, "worker", system, retry_prompt, temperature=0.0)
             content = (res.get("content") or "").strip()
@@ -1483,7 +1486,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         return "done"
 
     if verdict == "revise":
-        steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()]
+        steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()][:3]
         done_keys = {s.strip().lower() for s in cp.completed_steps}
         pending_keys = {s.strip().lower() for s in cp.remaining_steps}
         new_steps = [s for s in steps if s.strip().lower() not in done_keys and s.strip().lower() not in pending_keys]
