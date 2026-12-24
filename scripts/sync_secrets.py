@@ -44,6 +44,7 @@ API = "https://api.github.com"
 
 GROUPS: dict[str, list[str]] = {
     "api": [
+        "HMS_API_KEY",
         "KILO_API_KEY",
         "XKIRO_API_KEY",
         "NARAROUTER_API_KEY",

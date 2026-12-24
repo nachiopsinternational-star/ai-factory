@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "worker": ["KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "reviewer": ["KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "architect": ["HMS_API_KEY", "KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "worker": ["HMS_API_KEY", "KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "reviewer": ["HMS_API_KEY", "KILO_API_KEY", "XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -102,6 +102,9 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("KILO_API_KEY", "architect"): ("openai/nvidia/nemotron-3.5-lightning:free", 20, 100000),
     ("KILO_API_KEY", "worker"): ("openai/nvidia/nemotron-3.5-lightning:free", 20, 100000),
     ("KILO_API_KEY", "reviewer"): ("openai/nvidia/nemotron-3.5-lightning:free", 20, 100000),
+    ("HMS_API_KEY", "architect"): ("openai/deepseek-v4.1-flash-free", 5, 100000),
+    ("HMS_API_KEY", "worker"): ("openai/deepseek-v4.1-flash-free", 5, 100000),
+    ("HMS_API_KEY", "reviewer"): ("openai/deepseek-v4.1-flash-free", 5, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
@@ -141,8 +144,15 @@ MODEL_PARAMS.update({
     for role in ROLES
 })
 
+MODEL_PARAMS.update({
+    (key, role): {"api_base": "https://100milionseek.top/v1"}
+    for key in ("HMS_API_KEY",)
+    for role in ROLES
+})
+
 
 PROVIDER_KEYS = [
+    "HMS_API_KEY",
     "KILO_API_KEY",
     "XKIRO_API_KEY",
     "NARAROUTER_API_KEY",
