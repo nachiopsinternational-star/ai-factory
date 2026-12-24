@@ -36,9 +36,9 @@ DEFAULT_CONFIG = ROOT / "litellm" / "config.yaml"
 ROLE_MAX_TOKENS = {"architect": 3000, "worker": 8000, "reviewer": 1200}
 # Hard wall-clock cap per call, including provider fallbacks. A slow provider
 # must never hold a task for many minutes.
-ROLE_DEADLINE_SECONDS = {"architect": 70, "worker": 170, "reviewer": 70}
+ROLE_DEADLINE_SECONDS = {"architect": 60, "worker": 120, "reviewer": 60}
 # Time allowed for one provider attempt before moving to the next provider.
-ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 40, "worker": 60, "reviewer": 40}
+ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 30, "worker": 30, "reviewer": 30}
 
 # Providers that recently failed are skipped for a short cooldown so one bad
 # provider cannot slow down every step of the task.
@@ -264,6 +264,7 @@ async def _ask_deployments(
         _PROVIDER_LOAD.get(x[1], 0.0) / max(int(x[2].get("tpm") or 1), 1),
         (x[0] - rr) % n,
     ))
+    consecutive_rate_limits = 0
     for _idx, group, params in ordered:
         now = time.monotonic()
         if deadline - now <= 3:
@@ -291,8 +292,14 @@ async def _ask_deployments(
             text = str(exc).replace("\n", " ")[:160]
             low = text.lower()
             rate = status == 429 or "rate limit" in low or "ratelimit" in low or "quota" in low
-            _COOLDOWN[cooldown_key] = time.monotonic() + (60 if rate else 30)
+            _COOLDOWN[cooldown_key] = time.monotonic() + (120 if rate else 30)
             errors.append(f"{group}: {type(exc).__name__} {text}")
+            if rate:
+                consecutive_rate_limits += 1
+                if consecutive_rate_limits >= 2:
+                    break
+            else:
+                consecutive_rate_limits = 0
         print(f"provider {group} failed after {time.monotonic() - started:.1f}s: {errors[-1]}", file=sys.stderr)
     raise ProvidersUnavailable(f"{role} call timed out after {ROLE_DEADLINE_SECONDS.get(role, 120)}s; " + " | ".join(errors[-5:]))
 
