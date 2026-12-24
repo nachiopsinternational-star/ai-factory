@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["SAMBANOVA_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "worker": ["SAMBANOVA_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "reviewer": ["SAMBANOVA_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "architect": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "worker": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "reviewer": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -93,9 +93,9 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("REQUESTY_API_KEY", "architect"): ("openai/gpt-4o-mini", 20, 100000),
     ("REQUESTY_API_KEY", "worker"): ("openai/gpt-4o-mini", 20, 100000),
     ("REQUESTY_API_KEY", "reviewer"): ("openai/gpt-4o-mini", 20, 100000),
-    ("SAMBANOVA_API_KEY", "architect"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
-    ("SAMBANOVA_API_KEY", "worker"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
-    ("SAMBANOVA_API_KEY", "reviewer"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
+    ("architect"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
+    ("worker"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
+    ("reviewer"): ("openai/Meta-Llama-3.3-70B-Instruct", 20, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
@@ -117,14 +117,9 @@ MODEL_PARAMS.update({
     for key in ("REQUESTY_API_KEY",)
     for role in ROLES
 })
-MODEL_PARAMS.update({
-    (key, role): {"api_base": "https://api.sambanova.ai/v1"}
-    for key in ("SAMBANOVA_API_KEY",)
-    for role in ROLES
-})
+
 
 PROVIDER_KEYS = [
-    "SAMBANOVA_API_KEY",
     "AIHUBMIX_API_KEY",
     "REQUESTY_API_KEY",
     "CEREBRAS_API_KEY",
