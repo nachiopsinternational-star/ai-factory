@@ -621,12 +621,23 @@ def run_quality_checks(root: Path | str) -> dict:
                 if not header:
                     fail(f"{page.name} has no header; use the shared site header")
                 else:
-                    nav_match = re.search(r"<nav\b[^>]*>(.*?)</nav>", header.group(1), re.S | re.I)
+                    nav_match = None
+                    for _pat in (r'<div\b[^>]*class="[^"]*nav[^"]*"[^>]*>(.*?)</div>',
+                                r"<div\b[^>]*class='[^']*nav[^']*'[^>]*>(.*?)</div>",
+                                r"<nav\b[^>]*>(.*?)</nav>"):
+                        _m = re.search(_pat, header.group(1), re.S | re.I)
+                        if _m and "brand" in (_m.group(1) or "") and "nav-links" in (_m.group(1) or ""):
+                            nav_match = _m
+                            break
+                    if not nav_match:
+                        nav_match = re.search(r'<div\b[^>]*class="[^"]*nav[^"]*"[^>]*>(.*?)</div>', header.group(1), re.S | re.I)
+                    if not nav_match:
+                        nav_match = re.search(r"<nav\b[^>]*>(.*?)</nav>", header.group(1), re.S | re.I)
                     nav_block = nav_match.group(1) if nav_match else ""
                     if not nav_match or "brand" not in nav_block or "nav-links" not in nav_block:
                         fail(
                             f'{page.name}: header layout is broken; put .brand, .nav-links and .nav-actions inside one '
-                            '<nav class="nav container"> inside the header'
+                            '<div class="nav container"> inside the header'
                         )
         if not pkg.is_file():
             css_text = ""
@@ -1391,7 +1402,7 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
     _report_activity(cp, "checking site", "Running build and quality checks.")
     quality = run_quality_checks(root)
     quality_attempt = 0
-    while quality.get("ran") and quality.get("passed") is False and quality_attempt < 2:
+    while quality.get("ran") and quality.get("passed") is False and quality_attempt < 3:
         quality_attempt += 1
         guard.check()
         err_text = str(quality.get("output_tail") or "")
