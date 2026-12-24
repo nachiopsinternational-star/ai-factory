@@ -47,6 +47,8 @@ _DEPLOYMENT_CACHE: dict[str, dict[str, dict]] = {}
 # Token load per provider group. Used to spread calls evenly across providers
 # instead of always hitting the first one in the list.
 _PROVIDER_LOAD: dict[str, float] = {}
+# Round-robin cursor per role, so the first provider rotates between calls.
+_PROVIDER_RR: dict[str, int] = {}
 
 
 class ProvidersUnavailable(RuntimeError):
@@ -234,13 +236,34 @@ async def _ask_deployments(
     deadline = time.monotonic() + ROLE_DEADLINE_SECONDS.get(role, 120)
     provider_timeout = ROLE_PROVIDER_TIMEOUT_SECONDS.get(role, 50)
     errors: list[str] = []
+    try:
+        import litellm as _litellm
+        _litellm.drop_params = True
+    except Exception:  # noqa: BLE001
+        pass
     # Pick the least-loaded available provider first, so all providers are used
     # evenly. Providers on cooldown are tried last, after the cooldown ends.
     now0 = time.monotonic()
-    available = [(i, g, pm) for i, (g, pm) in enumerate(deployments) if _COOLDOWN.get(f"{role}:{g}", 0) <= now0]
+    estimated = max(1, (len(str(messages)) // 4) + int(max_tokens or 0))
+    available = []
+    for i, (g, pm) in enumerate(deployments):
+        if _COOLDOWN.get(f"{role}:{g}", 0) > now0:
+            continue
+        # Skip providers whose token budget is too small for this request,
+        # unless no provider can take it.
+        if int(pm.get("tpm") or 0) >= estimated or int(pm.get("tpm") or 0) <= 0:
+            available.append((i, g, pm))
+    if not available:
+        available = [(i, g, pm) for i, (g, pm) in enumerate(deployments) if _COOLDOWN.get(f"{role}:{g}", 0) <= now0]
     if not available:
         available = [(i, g, pm) for i, (g, pm) in enumerate(deployments)]
-    ordered = sorted(available, key=lambda x: (_PROVIDER_LOAD.get(x[1], 0.0) / max(int(x[2].get("tpm") or 1), 1), x[0]))
+    rr = _PROVIDER_RR.get(role, 0)
+    _PROVIDER_RR[role] = rr + 1
+    n = max(1, len(available))
+    ordered = sorted(available, key=lambda x: (
+        _PROVIDER_LOAD.get(x[1], 0.0) / max(int(x[2].get("tpm") or 1), 1),
+        (x[0] - rr) % n,
+    ))
     for _idx, group, params in ordered:
         now = time.monotonic()
         if deadline - now <= 3:
@@ -250,7 +273,7 @@ async def _ask_deployments(
             continue
         wait_for = min(provider_timeout, deadline - now)
         kwargs = {k: v for k, v in params.items() if k not in ("rpm", "tpm", "weight")}
-        kwargs.update(messages=messages, max_tokens=max_tokens, temperature=temperature, timeout=wait_for)
+        kwargs.update(messages=messages, max_tokens=max_tokens, temperature=temperature, timeout=wait_for, drop_params=True)
         started = time.monotonic()
         try:
             response = await asyncio.wait_for(acompletion(**kwargs), timeout=wait_for + 3)
