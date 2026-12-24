@@ -19,10 +19,10 @@
   "status": "running",
   "completed_steps": [
     "Step 1 \u2013 Brand CSS & Shared Header/Footer",
-    "Step 2 \u2013 Central Data File (data.js)"
+    "Step 2 \u2013 Central Data File (data.js)",
+    "Step 3 \u2013 Home Page (index.html)"
   ],
   "remaining_steps": [
-    "Step 3 \u2013 Home Page (index.html)",
     "Step 4 \u2013 Shop Page (shop.html)",
     "Step 5 \u2013 About Page (about.html)",
     "Step 6 \u2013 Contact & Checkout Pages (contact.html & checkout.html)",
@@ -75,18 +75,18 @@
       "substeps": [
         {
           "text": "Insert hero section with 8 layered shapes (circles, rectangles, polygons) styled via CSS variables.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Add department\u2011tile grid linking to shop.html?dept=\u2026 and weekly\u2011deal carousel using data from data.js.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Create sections for best\u2011sellers, why\u2011us, testimonials, FAQ (collapsible), and newsletter (simple email input).",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 4 \u2013 Shop Page (shop.html)",
@@ -198,7 +198,9 @@
     "[workspace] committed a1b5298 to main",
     "[Step 1 \u2013 Brand CSS & Shared Header/Footer]\nRewrote brand.css with the correct high-contrast Fresh Basket palette, typography, and custom section styles, and created a shared header/footer fragment for reuse across all pages.\nChanged files: brand.css, partials/header.html, partials/footer.html\nCommit: a1b5298 pushed=True",
     "[workspace] committed 45c3a4a to main",
-    "[Step 2 \u2013 Central Data File (data.js)]\nCreated data.js with 24 real products across 8 departments, weekly deals, best sellers, FAQs, testimonials, team members, and store information, exposed on window for app.js consumption\nChanged files: data.js\nCommit: 45c3a4a pushed=True"
+    "[Step 2 \u2013 Central Data File (data.js)]\nCreated data.js with 24 real products across 8 departments, weekly deals, best sellers, FAQs, testimonials, team members, and store information, exposed on window for app.js consumption\nChanged files: data.js\nCommit: 45c3a4a pushed=True",
+    "[workspace] committed e0bba2c to main",
+    "[Step 3 \u2013 Home Page (index.html)]\nCreated the home page with layered hero art, department tiles, weekly deals carousel, best-sellers grid, why-shop section, testimonials, FAQ accordion, and newsletter signup form.\nChanged files: index.html\nCommit: e0bba2c pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -215,8 +217,15 @@
       "model_id": "codestral-latest",
       "chars": 8632,
       "tokens": 7821
+    },
+    {
+      "step": "Step 3 \u2013 Home Page (index.html)",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 12526,
+      "tokens": 8716
     }
   ],
   "created_at": "2026-12-24T05:48:56+00:00",
-  "updated_at": "2026-12-24T05:53:22+00:00"
+  "updated_at": "2026-12-24T05:53:41+00:00"
 }
