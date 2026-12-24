@@ -23,10 +23,10 @@
     "Step 3 \u2013 Home page (index.html)",
     "Step 4 \u2013 Shop page (shop.html)",
     "Step 5 \u2013 About page (about.html)",
-    "Step 6 \u2013 Contact page (contact.html)"
+    "Step 6 \u2013 Contact page (contact.html)",
+    "Step 7 \u2013 Checkout page (checkout.html)"
   ],
   "remaining_steps": [
-    "Step 7 \u2013 Checkout page (checkout.html)",
     "Step 8 \u2013 Core JavaScript (app.js)",
     "Step 9 \u2013 Final polish & QA"
   ],
@@ -152,18 +152,18 @@
       "substeps": [
         {
           "text": "Add header/footer (cart icon shows current items).",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Render cart items, subtotal, delivery note input, and delivery slot radio group.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Create address form (name, street, city, zip, phone) with HTML5 validation; on submit, store order in localStorage and show a confirmation modal.",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 8 \u2013 Core JavaScript (app.js)",
@@ -226,7 +226,9 @@
     "[workspace] committed e5bd28c to main",
     "[Step 5 \u2013 About page (about.html)]\nCreated the complete about page (about.html) with shared header/footer, story sections, and testimonial carousel using data from data.js\nChanged files: about.html\nCommit: e5bd28c pushed=True",
     "[workspace] committed 4dce838 to main",
-    "[Step 6 \u2013 Contact page (contact.html)]\nCreated the complete contact page (contact.html) with shared header/footer, contact form, address block, and newsletter signup\nChanged files: contact.html\nCommit: 4dce838 pushed=True"
+    "[Step 6 \u2013 Contact page (contact.html)]\nCreated the complete contact page (contact.html) with shared header/footer, contact form, address block, and newsletter signup\nChanged files: contact.html\nCommit: 4dce838 pushed=True",
+    "[workspace] committed bfcedf2 to main",
+    "[Step 7 \u2013 Checkout page (checkout.html)]\nCreated the complete checkout page (checkout.html) with shared header/footer, cart items, subtotal, delivery note input, delivery slot radio group, address form with validation, and order confirmation modal\nChanged files: checkout.html\nCommit: bfcedf2 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -271,8 +273,15 @@
       "model_id": "codestral-latest",
       "chars": 9290,
       "tokens": 7500
+    },
+    {
+      "step": "Step 7 \u2013 Checkout page (checkout.html)",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 13845,
+      "tokens": 8399
     }
   ],
   "created_at": "2026-12-24T05:02:05+00:00",
-  "updated_at": "2026-12-24T05:14:12+00:00"
+  "updated_at": "2026-12-24T05:15:33+00:00"
 }
