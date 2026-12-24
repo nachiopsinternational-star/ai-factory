@@ -42,7 +42,7 @@ ROLES = ("architect", "worker", "reviewer")
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
     "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CLOUDFLARE_API_KEY"],
-    "worker": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "MISTRAL_API_KEY", "OPENCODE_API_KEY", "CLOUDFLARE_API_KEY"],
+    "worker": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "OPENCODE_API_KEY", "CLOUDFLARE_API_KEY"],
     "reviewer": ["GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "CLOUDFLARE_API_KEY"],
 }
 
@@ -135,7 +135,7 @@ ROUTER_SETTINGS = {
     "enable_pre_call_checks": True,
     "default_max_parallel_requests": 2,
     "num_retries": 1,
-    "timeout": 180,
+    "timeout": 100,
     "allowed_fails": 1,
     "cooldown_time": 30,
     "retry_policy": {
@@ -149,7 +149,7 @@ ROUTER_SETTINGS = {
 
 LITELLM_SETTINGS = {
     "drop_params": True,
-    "request_timeout": 180,
+    "request_timeout": 100,
     "num_retries": 1,
     "telemetry": False,
     "set_verbose": False,

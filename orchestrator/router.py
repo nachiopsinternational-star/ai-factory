@@ -32,7 +32,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "litellm" / "config.yaml"
 
 # Per-role output budget. Keeps free-tier token spend bounded.
-ROLE_MAX_TOKENS = {"architect": 4000, "worker": 16000, "reviewer": 1500}
+ROLE_MAX_TOKENS = {"architect": 3000, "worker": 8000, "reviewer": 1200}
+# Hard wall-clock cap per call, including provider fallbacks. A slow provider
+# must never hold a task for many minutes.
+ROLE_DEADLINE_SECONDS = {"architect": 90, "worker": 180, "reviewer": 90}
 
 # router_settings keys that the LiteLLM Router constructor accepts.
 ROUTER_KEYS = {
@@ -145,6 +148,14 @@ async def _ask_proxy(role: str, messages: list[dict], session_id: str, max_token
     return _content_of(response)
 
 
+async def _with_deadline(awaitable, role: str):
+    budget = ROLE_DEADLINE_SECONDS.get(role, 120)
+    try:
+        return await asyncio.wait_for(awaitable, timeout=budget)
+    except asyncio.TimeoutError:
+        raise TimeoutError(f"{role} call timed out after {budget}s") from None
+
+
 async def ask(
     role: str,
     prompt: str,
@@ -162,15 +173,20 @@ async def ask(
     budget = max_tokens or ROLE_MAX_TOKENS.get(role, 2000)
 
     if os.environ.get("LITELLM_PROXY_URL"):
-        content, model_id, tokens = await _ask_proxy(role, messages, session_id, budget, temperature)
+        content, model_id, tokens = await _with_deadline(
+            _ask_proxy(role, messages, session_id, budget, temperature), role
+        )
     else:
         router, _ = build_router(config_path)
-        response = await router.acompletion(
-            model=role,
-            messages=messages,
-            metadata={"session_id": session_id},
-            max_tokens=budget,
-            temperature=temperature,
+        response = await _with_deadline(
+            router.acompletion(
+                model=role,
+                messages=messages,
+                metadata={"session_id": session_id},
+                max_tokens=budget,
+                temperature=temperature,
+            ),
+            role,
         )
         content, model_id, tokens = _content_of(response)
     return {"role": role, "session_id": session_id, "model_id": model_id, "content": content, "tokens": tokens}

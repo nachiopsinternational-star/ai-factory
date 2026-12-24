@@ -327,7 +327,7 @@ router_settings:
   enable_pre_call_checks: true
   default_max_parallel_requests: 2
   num_retries: 1
-  timeout: 180
+  timeout: 100
   allowed_fails: 1
   cooldown_time: 30
   retry_policy:
@@ -349,7 +349,7 @@ router_settings:
 
 litellm_settings:
   drop_params: true
-  request_timeout: 180
+  request_timeout: 100
   num_retries: 1
   telemetry: false
   set_verbose: false

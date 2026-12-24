@@ -61,8 +61,8 @@ Turn the task command into a plan for a 10/10 website. Read the repo context in 
 - Every nav link, button, form, search, filter, sort, cart and mobile menu must work. No href="#" links. Keep shared data in one place and reuse it.
 
 Plan rules:
-- Keep it fast: 6 to 9 steps for a website. Each step is a large complete unit of work; the Worker writes several complete files in one turn.
-- Step 1: page shell + brand.css design (palette, fonts, header, footer, hero, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: extra pages. Step 5: app.js with search, filter, sort, cart, forms and scroll reveal. Steps 6-7: final polish check (every link, image, responsive layout, console errors).
+- Keep it to 7 to 9 steps for a website. Each step must fit in one Worker reply (at most about 25 KB of code), so give each big page or big script its own step. Do not plan tiny file-by-file steps.
+- Step 1: brand.css + shared HTML shell (header, footer, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: menu/shop page. Step 5: about/story page. Step 6: contact/reservation page. Step 7: app.js with search, filter, sort, cart, forms and scroll reveal. Step 8: final polish check (every link, image, responsive layout, console errors).
 - Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display).
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
 - Do not include steps that read secrets or deploy.
@@ -270,6 +270,10 @@ def call_role(cp: Checkpoint, guard: GracefulStop, role: str, system: str, promp
             raise
         except Exception as exc:  # noqa: BLE001
             reason = handoff_reason(exc)
+            if "timed out after" in str(exc).lower():
+                # The router already tried its fallbacks. Do not sit on a slow
+                # provider: continue in a fresh job with clean state.
+                raise HandoffRequired("provider_unavailable", f"{role}: {str(exc)[:200]}") from None
             if reason == "rate_limit_or_quota":
                 # LiteLLM already tried retries and fallbacks; all providers are limited.
                 raise HandoffRequired(reason, f"{role}: {str(exc)[:200]}") from None
