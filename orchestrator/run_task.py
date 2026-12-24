@@ -55,7 +55,8 @@ Turn the task command into a plan for a 10/10 website. Read the repo context in 
 - If the target repo is empty or has no app yet, build a STATIC website: index.html, brand.css, app.js, data.js (+ real pages like shop.html, about.html, contact.html). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
 - A premium starter styles.css (design system with CSS variables and ready components) is already in the repo during execute. Plan to create brand.css with brand colors, fonts and custom section styles, and use the starter classes in the HTML. Do not plan to rewrite styles.css.
 - If the repo already has a working stack, keep that stack. Do not add a backend, database, login, or payment system unless the command asks for it.
-- Plan real depth: a strong home page (hero, trust strip, featured items, benefits, story, testimonials, FAQ, contact/newsletter) plus shop/catalog page, item detail view, about page and contact/cart flow. For a shop, plan at least 12 real products with name, price, category, description and rating.
+- The home page file MUST be named index.html (not home.html). Other pages use clear names like shop.html, checkout.html, about.html, contact.html.
+- Plan real depth: a strong home page (hero, trust strip, featured items, benefits, story, testimonials, FAQ, contact/newsletter) plus shop/catalog page, item detail view, about page and contact/cart flow. For a shop, plan at least 12 real products with name, price, category, description and rating. For a grocery or department store, plan 20+ products across several departments.
 - All content must be real and specific to the command: brand name, tagline, headings, item lists, prices, descriptions, testimonials with names, contact address/phone/email/hours, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text.
 - Never point to an image file that will not exist. Draw product and hero art with CSS gradients, inline SVG, or real .svg files you create. Do not write /images/photo.jpg paths.
 - Every nav link, button, form, search, filter, sort, cart and mobile menu must work. No href="#" links. Keep shared data in one place and reuse it.
@@ -74,7 +75,7 @@ Complete the CURRENT STEP in one reply. If substeps are listed, do all of them i
 The runtime applies your edits to the checked-out repository and commits them to the default branch.
 
 10/10 website standard:
-- Build a premium, complete website, not a demo. Every page has several full sections with real copy. The home page needs at least 5 sections and 250+ words of visible text.
+- Build a premium, complete website, not a demo. Every page has several full sections with real copy. The home page needs at least 5 sections and 250+ words of visible text. The home page file is index.html; every page links styles.css, brand.css and app.js.
 - Follow the design brief in the rolling summary (brand, palette, fonts, pages, sections). Cohesive colors, strong typography, generous spacing, layered hero, cards, badges, hover/focus states, sticky header, mobile menu, footer with links, scroll reveal animation.
 - For a new static site, styles.css in the repo is a premium base design system. Do NOT delete or rewrite it. Create brand.css with :root brand overrides (--bg, --surface, --surface-2, --ink, --muted, --primary, --primary-ink, --accent, --font-display, --font-body) and your custom section styles. Link styles.css first and brand.css second. Use the starter classes: container, section, section-alt, section-head, eyebrow, lead, grid grid-2 grid-3 grid-4, site-header, nav, brand, brand-mark, nav-links, nav-toggle, nav-actions, icon-btn, btn, btn-primary, btn-accent, btn-ghost, btn-sm, badge, tag, hero, hero-grid, hero-copy, hero-actions, hero-art, hero-card, card, card-media, card-body, card-foot, price, rating, feature, icon-badge, split, quote, avatar, stats, stat, cta-band, field, form-row, footer, footer-grid, footer-bottom, overlay, drawer, drawer-head, drawer-body, drawer-foot, toast, reveal.
 - When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "..." and no cut-off arrays.
@@ -1208,8 +1209,8 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         data = extract_json(content)
         edit_keys = ("files", "edits", "deletes", "summary", "path", "content", "find", "append")
         if not (isinstance(data, dict) and any(k in data for k in edit_keys)):
-            if step_tokens >= 4000:
-                guard.sleep(float(min(60, max(20, int(step_tokens / 10000 * 60)))))
+            if step_tokens >= 3000:
+                guard.sleep(60.0)
             retry_prompt = (
                 prompt
                 + "\n\nYour last reply was not a valid JSON edit object. It may have been cut off because it was too long. "
@@ -1295,8 +1296,10 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         _report_activity(cp, "step done", " · ".join(done_bits) or "no file changes")
         # Free-tier rate limits count tokens per minute. A short pause after a
         # big reply keeps the next step on the fast primary model.
-        if step_tokens >= 4000:
-            guard.sleep(float(min(60, max(20, int(step_tokens / 10000 * 60)))))
+        if step_tokens >= 5000:
+            guard.sleep(60.0)
+        elif step_tokens >= 3000:
+            guard.sleep(30.0)
         persist(cp, path, push_wip)
         if compact.should_compact(cp):
             compact.compact_checkpoint(cp)
