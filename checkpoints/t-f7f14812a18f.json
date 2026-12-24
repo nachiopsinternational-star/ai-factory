@@ -18,10 +18,10 @@
   "phase": "execute",
   "status": "running",
   "completed_steps": [
-    "Step 1 \u2013 Brand CSS & Shared Header/Footer"
+    "Step 1 \u2013 Brand CSS & Shared Header/Footer",
+    "Step 2 \u2013 Central Data File (data.js)"
   ],
   "remaining_steps": [
-    "Step 2 \u2013 Central Data File (data.js)",
     "Step 3 \u2013 Home Page (index.html)",
     "Step 4 \u2013 Shop Page (shop.html)",
     "Step 5 \u2013 About Page (about.html)",
@@ -56,18 +56,18 @@
       "substeps": [
         {
           "text": "Create product array: id, name, price, unit, category, rating, description (2 sentences).",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Add arrays for deals, bestSellers, FAQs, testimonials, team, and storeInfo (address, hours, phone, email).",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Expose the object on window for app.js consumption.",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 3 \u2013 Home Page (index.html)",
@@ -196,7 +196,9 @@
   "summary": "Rebuild Fresh Basket into a high\u2011contrast, fully functional static grocery site with real product data, shared header/footer, and a single app.js handling UI, cart, search, filters, checkout validation and scroll reveals.\nDesign brief: {\"brand\": \"Fresh Basket \u2013 Portland\u2019s neighborhood grocery, fresh every day\", \"mood\": \"friendly, local, vibrant, trustworthy\", \"palette\": {\"background\": \"#F5F5F5\", \"surface\": \"#FFFFFF\", \"ink\": \"#212121\", \"muted\": \"#6D6D6D\", \"primary\": \"#00695C\", \"accent\": \"#FF6F00\"}, \"fonts\": \"Playfair Display (display) + Open Sans (body)\", \"pages\": [\"index.html\", \"shop.html\", \"checkout.html\", \"about.html\", \"contact.html\"], \"sections\": [\"hero\", \"department-tiles\", \"weekly-deals\", \"best-sellers\", \"why-us\", \"testimonials\", \"faq\", \"newsletter\", \"product-grid\", \"filters\", \"cart-drawer\", \"checkout-form\", \"story\", \"timeline\", \"team\", \"values\", \"contact-info\", \"map\"], \"interactions\": [\"mobile menu\", \"search\", \"department filter\", \"price range filter\", \"sort dropdown\", \"quick view modal\", \"cart drawer\", \"toast notifications\", \"scroll reveal animations\"]}",
   "notes": [
     "[workspace] committed a1b5298 to main",
-    "[Step 1 \u2013 Brand CSS & Shared Header/Footer]\nRewrote brand.css with the correct high-contrast Fresh Basket palette, typography, and custom section styles, and created a shared header/footer fragment for reuse across all pages.\nChanged files: brand.css, partials/header.html, partials/footer.html\nCommit: a1b5298 pushed=True"
+    "[Step 1 \u2013 Brand CSS & Shared Header/Footer]\nRewrote brand.css with the correct high-contrast Fresh Basket palette, typography, and custom section styles, and created a shared header/footer fragment for reuse across all pages.\nChanged files: brand.css, partials/header.html, partials/footer.html\nCommit: a1b5298 pushed=True",
+    "[workspace] committed 45c3a4a to main",
+    "[Step 2 \u2013 Central Data File (data.js)]\nCreated data.js with 24 real products across 8 departments, weekly deals, best sellers, FAQs, testimonials, team members, and store information, exposed on window for app.js consumption\nChanged files: data.js\nCommit: 45c3a4a pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -206,8 +208,15 @@
       "model_id": "codestral-latest",
       "chars": 40593,
       "tokens": 26445
+    },
+    {
+      "step": "Step 2 \u2013 Central Data File (data.js)",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 8632,
+      "tokens": 7821
     }
   ],
   "created_at": "2026-12-24T05:48:56+00:00",
-  "updated_at": "2026-12-24T05:53:03+00:00"
+  "updated_at": "2026-12-24T05:53:22+00:00"
 }
