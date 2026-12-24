@@ -52,14 +52,17 @@ ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline o
 Turn the task command into a short, high-quality plan. Read the repo context in the prompt first.
 
 Website quality rules:
-- If the target repo is empty or has no app yet, build a STATIC website: index.html, styles.css, app.js (plus small data.js or extra .html pages if needed). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
+- If the target repo is empty or has no app yet, build a STATIC website: index.html, styles.css, app.js (plus data.js and a few real .html pages if needed). Use plain HTML/CSS/JS with NO build step and NO package.json, unless the command asks for a framework or the repo already uses one.
 - If the repo already has a working stack, keep that stack. Do not add a backend, database, login, or payment system unless the command asks for it.
-- All content must be real and specific to the command: pages, headings, item lists, prices, descriptions, contact info, images. No lorem ipsum, no "coming soon", no empty pages, no dead buttons.
-- Every nav link, button, form, search, filter and cart must work. Keep shared data in one place and reuse it.
-- Make it responsive and visually strong: clear colors and fonts, good spacing, cards, grids, hover/focus states, mobile menu. No plain unstyled pages.
+- A website is not a one-page demo. Plan real depth: home page with hero, featured items, benefits, story and contact; a full catalog or services section; detail view; about page; contact/cart flow. For a shop, plan at least 8 to 12 real products with name, price, category, description and a real image.
+- All content must be real and specific to the command: headings, item lists, prices, descriptions, contact info, offers, FAQs. No lorem ipsum, no "coming soon", no empty pages, no dead buttons, no filler text.
+- Never point to an image file that will not exist. Create each image as a real .svg file in the repo, or draw it with inline SVG or CSS gradients. Do not use /images/photo.jpg style paths unless the plan creates those files.
+- Every nav link, button, form, search, filter, sort and cart must work. No href="#" links. Keep shared data in one place and reuse it.
+- Make it responsive and visually strong: clear colors and fonts, good spacing, cards, grids, hover/focus states, mobile menu, sticky header. No plain unstyled pages.
 
 Plan rules:
 - Keep it short and fast: 6 to 9 steps for a website. Each step is a large complete unit of work. Do not split one page or file into many tiny steps.
+- Step 1 must include the full design (styles.css with color palette, fonts, layout, media queries) and the page shell. Later steps add data, pages, working interactions and a final full check.
 - Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display). The Worker completes the whole step in one turn.
 - Order steps by dependency: design + page shell, content/data, pages, interactions, final check. The last step must check every page, link, button, responsive layout and fix errors.
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
@@ -72,14 +75,16 @@ Complete the CURRENT STEP in one reply. If substeps are listed, do all of them i
 The runtime applies your edits to the checked-out repository and commits them to the default branch.
 
 Quality rules:
-- Build a finished, logical website, not a demo. Use real text, real items, real links and working interactions.
+- Build a finished, logical website, not a demo. Use real text, real items, real links and working interactions. Each page needs several complete sections with real copy, not 3 short cards.
 - When you create or rewrite a file, write the COMPLETE file. No placeholders, no TODO, no "...".
 - Keep the app consistent: every import/export matches, every imported file exists or is in the repo file list, shared data has one source, and class names and IDs match between HTML, CSS and JS.
-- If the repo is empty, use a static site: index.html + styles.css + app.js (+ optional data.js). Do not add package.json or npm packages for a static site.
+- If the repo is empty, use a static site: index.html + styles.css + app.js + data.js (+ optional extra pages). Do not add package.json or npm packages for a static site.
+- Images: never write an image path that does not exist in the repo. Either write a real .svg file yourself (for example images/hero.svg), or use inline <svg> / CSS gradients / colored art blocks. No /images/x.jpg paths, no placeholder images, no broken images.
+- For a shop or catalog, write at least 8 to 12 real items with name, price, category, description and an image. Keep the data in data.js or one JSON file.
 - If the repo already uses a framework, keep its stack and patterns. For find/replace, copy the exact current text from "Relevant file contents".
-- Every nav link and button must go to a real section/page or run real logic. No dead buttons, empty pages, or lorem ipsum.
-- Design: modern responsive layout, cohesive color palette, clear typography, spacing, hover/focus states, cards, mobile menu. Avoid unstyled text walls.
-- For cart, filter, search and forms: use real state, render results, and save cart/wishlist in localStorage when needed. Do not call missing APIs; use local data in the repo.
+- Every nav link and button must go to a real section/page or run real logic. No dead buttons, no href="#", no empty pages, or lorem ipsum.
+- Design: modern responsive layout, cohesive color palette, clear typography, spacing, hover/focus states, cards, mobile menu, sticky header. Avoid unstyled text walls.
+- For cart, filter, search, sort and forms: use real state, render results, show empty and success states, and save cart/wishlist in localStorage when needed. Do not call missing APIs; use local data in the repo.
 - Never print or request secrets, tokens, API keys, or private keys. Do not edit workflow secrets or deploy files.
 - If package.json has \"type\": \"module\", write config files with export default, not module.exports.
 - For Vite apps on Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js.
@@ -96,11 +101,14 @@ Paths are relative to the repo root. Never use absolute paths, .., .git, or .env
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, repo files and test/build status.
 Approve only when the website/app is complete and logical for the request:
-- all planned pages and sections exist with real content (no lorem ipsum, placeholders, TODOs or empty pages)
-- every nav link, button, search, filter, cart and form does something real; no dead controls
+- all planned pages and sections exist with real content (no lorem ipsum, placeholders, TODOs or empty pages); a thin demo with only 3 items or 2 short sections is NOT done
+- for a shop or catalog: at least 8 real items with name, price and description; search, filter, sort, cart and detail view work
+- every image path exists in the repo or is inline SVG/CSS; broken images, missing /images/ files and placeholder.jpg are blocking problems
+- every nav link, button, search, filter, cart and form does something real; no dead controls and no href="#" links
 - imports, exports and file paths are consistent; build and tests pass when available
 - design is responsive and cohesive, not an unstyled wall of text
 - no key feature from the command is missing
+If the site is shallow, has broken images or dead links, use "revise" with concrete steps to add real content and fix them.
 Use "revise" with a few concrete steps only for real missing or broken behaviour. Use "reject" only for unsafe or off-task work.
 Reply with ONE JSON object and nothing else:
 {"verdict": "approve" | "revise" | "reject", "reasons": ["short reason", ...], "remaining_steps": ["only for revise"]}"""
@@ -388,6 +396,118 @@ def _find_build_dir(root: Path) -> tuple[Path | None, str]:
     return None, ""
 
 
+PLACEHOLDER_RE = re.compile(
+    r"lorem ipsum|coming soon|under construction|TODO:|your text here|insert text here|add your text|sample text",
+    re.I,
+)
+
+
+def _visible_text(html: str) -> str:
+    text = re.sub(r"<(script|style|noscript)\b[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"&[a-zA-Z#0-9]+;", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _site_source_files(base: Path) -> list[Path]:
+    """App source files for framework/JS websites."""
+    dirs: list[Path] = []
+    for name in ("src", "app", "components", "pages", "frontend/src", "client/src", "web/src"):
+        folder = base / name
+        if folder.is_dir() and folder not in dirs:
+            dirs.append(folder)
+    skip = {"node_modules", ".git", "dist", "build", ".next", ".vite", "coverage", "__tests__", "tests"}
+    files: list[Path] = []
+    for folder in dirs:
+        for path in sorted(folder.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in (".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte"):
+                continue
+            if any(part in skip for part in path.relative_to(base).parts):
+                continue
+            files.append(path)
+    return files[:200]
+
+
+def _missing_images(base: Path, text: str, source: Path | None = None) -> list[str]:
+    """Local image paths in text that do not exist in the repo."""
+    missing: list[str] = []
+    seen: set[str] = set()
+    pattern = re.compile(r"""['"`]([^'"`\s()]+\.(?:png|jpe?g|webp|gif|svg|avif|ico))['"`]""", re.I)
+    for raw in pattern.findall(text or ""):
+        ref = raw.split("?", 1)[0].split("#", 1)[0].strip()
+        if not ref or ref in seen or "${" in ref:
+            continue
+        if ref.startswith(("http://", "https://", "//", "data:", "blob:")):
+            continue
+        seen.add(ref)
+        if source is not None:
+            if ref.startswith("/"):
+                rel = ref.lstrip("/")
+                candidates = [
+                    base / rel,
+                    base / "public" / rel,
+                    base / "frontend" / "public" / rel,
+                    base / "static" / rel,
+                ]
+            else:
+                candidates = [(source.parent / ref).resolve(), (base / ref).resolve()]
+        elif ref.startswith("/"):
+            candidates = [base / ref.lstrip("/")]
+        else:
+            candidates = [(base / ref).resolve()]
+        if not any(c.is_file() for c in candidates):
+            missing.append(ref)
+    return missing
+
+
+def _json_data_files(base: Path) -> list[Path]:
+    skip_parts = {"node_modules", ".git", "dist", "build", "coverage", "checkpoint"}
+    skip_names = {
+        "package.json", "package-lock.json", "tsconfig.json", "jsconfig.json",
+        "manifest.json", "vercel.json", "render.yaml", ".eslintrc.json",
+    }
+    files: list[Path] = []
+    for path in sorted(base.rglob("*.json")):
+        try:
+            rel_parts = path.relative_to(base).parts
+        except ValueError:
+            continue
+        if any(part in skip_parts for part in rel_parts) or path.name in skip_names or len(rel_parts) > 6:
+            continue
+        files.append(path)
+    return files[:100]
+
+
+def _catalog_sizes(base: Path) -> list[int]:
+    """Item counts of catalog arrays (objects with name + price) in data JSON files."""
+    sizes: list[int] = []
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            items = [x for x in node[:20] if isinstance(x, dict)]
+            if items:
+                keys = set().union(*(set(x.keys()) for x in items))
+                if "name" in keys and "price" in keys:
+                    sizes.append(len(node))
+            for item in node[:200]:
+                if isinstance(item, (list, dict)):
+                    walk(item)
+        elif isinstance(node, dict):
+            for value in node.values():
+                if isinstance(value, (list, dict)):
+                    walk(value)
+
+    for path in _json_data_files(base):
+        try:
+            if path.stat().st_size > 400_000:
+                continue
+            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        except Exception:  # noqa: BLE001
+            continue
+        walk(data)
+    return sizes
+
+
 def run_quality_checks(root: Path | str) -> dict:
     """Check a static site or build a JS app before review/deploy."""
     base = Path(root)
@@ -409,10 +529,25 @@ def run_quality_checks(root: Path | str) -> dict:
         ran = True
         for page in html_files[:20]:
             html = page.read_text(encoding="utf-8", errors="replace")
-            if page.name == "index.html" and len(html.strip()) < 400:
-                fail("index.html is too small to be a real page")
-            if re.search(r"lorem ipsum|coming soon|under construction|TODO:", html, re.I):
+            visible = _visible_text(html)
+            page_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html))
+            if page.name == "index.html":
+                if len(visible) < 700:
+                    fail(f"index.html has only {len(visible)} characters of real text; a complete page needs at least 700")
+                sections = len(re.findall(r"<(?:section|article)\b", html, re.I))
+                if sections < 3:
+                    fail(f"index.html has only {sections} content sections; add real sections (hero, features, catalog, story, contact)")
+            elif len(visible) < 150:
+                fail(f"{page.name} has almost no text ({len(visible)} characters)")
+            if PLACEHOLDER_RE.search(visible):
                 fail(f"{page.name} still has placeholder text")
+            if re.search(r"\bhref=[\"']#[\"']", html, re.I):
+                fail(f'{page.name} has a dead href="#" link')
+            for anchor in re.findall(r"""href=["']#([^"']+)["']""", html, re.I):
+                if anchor.startswith(("http", "mailto")) or "." in anchor or "/" in anchor:
+                    continue
+                if anchor not in page_ids:
+                    fail(f"{page.name} links to missing section #{anchor}")
             for ref in re.findall(r'(?:src|href)=["\']([^"\']+)["\']', html):
                 clean = ref.split("#", 1)[0].split("?", 1)[0].strip()
                 if not clean or clean.startswith(("http://", "https://", "//", "mailto:", "tel:", "data:", "javascript:")):
@@ -422,6 +557,26 @@ def run_quality_checks(root: Path | str) -> dict:
                 target = (base / clean.lstrip("/")) if clean.startswith("/") else (page.parent / clean).resolve()
                 if not target.is_file():
                     fail(f"{page.name} links to missing file: {ref}")
+            for ref in _missing_images(base, html, page):
+                fail(f"{page.name} shows a missing image: {ref}")
+        if not pkg.is_file():
+            css_text = ""
+            for page in html_files[:20]:
+                html = page.read_text(encoding="utf-8", errors="replace")
+                for href in re.findall(r"""<link[^>]+href=["']([^"']+\.css)[^"']*["']""", html, re.I):
+                    ref = href.split("?", 1)[0].strip()
+                    if ref.startswith(("http://", "https://", "//")):
+                        continue
+                    css_path = (base / ref.lstrip("/")) if ref.startswith("/") else (page.parent / ref).resolve()
+                    if css_path.is_file():
+                        try:
+                            css_text += css_path.read_text(encoding="utf-8", errors="replace")
+                        except OSError:
+                            pass
+            if len(css_text.strip()) < 600:
+                fail("the stylesheet is missing or too small; the site needs real CSS design")
+            elif "@media" not in css_text:
+                fail("the stylesheet has no @media rules; the site must be responsive")
     build_dir, pkg_error = _find_build_dir(base)
     if pkg_error:
         fail(pkg_error)
@@ -440,12 +595,52 @@ def run_quality_checks(root: Path | str) -> dict:
             if len(seen_js) > 20:
                 break
             try:
+                raw_js = js.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if pkg.is_file() and re.search(r"<[A-Z][A-Za-z0-9]*\b|</[a-zA-Z]|className=", raw_js):
+                continue  # JSX component in a .js file; the build check covers it
+            try:
                 proc = subprocess.run([node, "--check", str(js)], capture_output=True, text=True, timeout=30)
             except (OSError, subprocess.TimeoutExpired):
                 continue
             if proc.returncode != 0:
                 tail = (proc.stderr or proc.stdout).strip()[-400:]
                 fail(f"JavaScript syntax error in {js.relative_to(base)}: {tail}")
+    source_files = _site_source_files(base)
+    if source_files:
+        ran = True
+        total_source = 0
+        for src in source_files:
+            try:
+                text = src.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            total_source += len(text)
+            rel = src.relative_to(base).as_posix()
+            if PLACEHOLDER_RE.search(text):
+                fail(f"{rel} has placeholder text (lorem ipsum, coming soon or TODO)")
+            for ref in _missing_images(base, text, src):
+                fail(f"{rel} uses a missing image file: {ref}")
+        if pkg.is_file() and total_source < 5000:
+            fail(f"the app source is too thin ({total_source} characters); the website needs real pages, data and logic")
+    for data_file in _json_data_files(base):
+        try:
+            raw = data_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if len(raw) > 400_000:
+            continue
+        rel = data_file.relative_to(base).as_posix()
+        for ref in _missing_images(base, raw, data_file):
+            ran = True
+            fail(f"{rel} uses a missing image file: {ref}")
+        if re.search(r"placeholder[^\"'\n]{0,30}\.(?:png|jpe?g|webp|gif|svg)", raw, re.I):
+            ran = True
+            fail(f"{rel} uses a placeholder image")
+    catalog_sizes = _catalog_sizes(base)
+    if catalog_sizes and min(catalog_sizes) < 6:
+        fail(f"the catalog data has only {min(catalog_sizes)} items; add at least 8 real items with name, price and description")
     if build_dir and not pkg_error:
         npm = shutil.which("npm")
         if not npm:
@@ -1111,6 +1306,18 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
     if quality.get("ran") and quality.get("passed") is False:
         cp.notes.append("[quality] site check still failing: " + str(quality.get("output_tail") or "")[:800])
         _report_activity(cp, "site check failed", str(quality.get("output_tail") or "")[:240])
+        cp.last_failure = {
+            "phase": cp.phase,
+            "type": "quality_failed",
+            "message": str(quality.get("output_tail") or "site quality check failed")[:900],
+            "model_id": None,
+            "at": now_iso(),
+        }
+        persist(cp, path, push_wip)
+        raise TaskBlocked(
+            "Site quality check failed after fix attempts, so the task stopped before deploy: "
+            + str(quality.get("output_tail") or "")[:400]
+        )
     elif quality.get("ran"):
         _report_activity(cp, "site check passed", "Build and site checks passed.")
     cp.files_touched = detect_files(root)
@@ -1360,9 +1567,15 @@ def main(argv: list[str] | None = None) -> int:
 
         except TaskBlocked as exc:
             cp.status = "blocked"
+            blocked_text = str(exc).lower()
+            failure_type = "task_blocked"
+            if "quality check failed" in blocked_text:
+                failure_type = "quality_failed"
+            elif "cancelled" in blocked_text:
+                failure_type = "cancelled"
             cp.last_failure = {
                 "phase": cp.phase,
-                "type": "cancelled" if "cancelled" in str(exc).lower() else "task_blocked",
+                "type": failure_type,
                 "message": str(exc)[:900],
                 "model_id": None,
                 "at": now_iso(),

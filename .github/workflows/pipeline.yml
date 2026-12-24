@@ -720,7 +720,23 @@ jobs:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
         run: |
-          if [ -n "$USER_ID" ] && [ -z "$USER_RENDER_API_KEY" ]; then
+          QUALITY_BLOCK=0
+          if [ -f "$CHECKPOINT_FILE" ]; then
+            if python - "$CHECKPOINT_FILE" <<'PY'
+          import json, sys
+          cp = json.load(open(sys.argv[1], encoding="utf-8"))
+          ts = cp.get("test_status") or {}
+          failure = (cp.get("last_failure") or {}).get("type")
+          blocked = ts.get("passed") is False or cp.get("status") == "blocked" or failure == "quality_failed"
+          sys.exit(0 if blocked else 1)
+          PY
+            then
+              QUALITY_BLOCK=1
+            fi
+          fi
+          if [ "$QUALITY_BLOCK" = "1" ]; then
+            echo '{"ok":false,"error":"Site quality check failed. The bad site was not deployed. Read the task failure and run the task again."}' > deploy_result.json
+          elif [ -n "$USER_ID" ] && [ -z "$USER_RENDER_API_KEY" ]; then
             echo '{"ok":false,"error":"Connect your Render account in My connections to deploy this app on your Render account."}' > deploy_result.json
           else
             python -m orchestrator.deploy --repo "$TARGET_REPO" --branch main --json > deploy_result.json || true
