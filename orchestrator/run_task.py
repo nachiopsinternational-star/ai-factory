@@ -79,7 +79,8 @@ Rules:
 - If no file change is needed, reply {"summary": "...", "files": [], "deletes": []}.
 - Never print or request secrets, tokens, API keys, or private keys.
 - Do not edit workflow secrets or deploy files.
-- If package.json has \"type\": \"module\", write config files such as postcss.config.js and tailwind.config.js with export default, not module.exports."""
+- If package.json has \"type\": \"module\", write config files such as postcss.config.js and tailwind.config.js with export default, not module.exports.
+- For Vite apps deployed to Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js so the public onrender.com host is not blocked."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, and the test status.
