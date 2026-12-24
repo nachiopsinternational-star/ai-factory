@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "worker": ["NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "reviewer": ["NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "architect": ["XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "worker": ["XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "reviewer": ["XKIRO_API_KEY", "NARAROUTER_API_KEY", "AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -96,6 +96,9 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("NARAROUTER_API_KEY", "architect"): ("openai/glm-5.3-flash-free", 20, 100000),
     ("NARAROUTER_API_KEY", "worker"): ("openai/glm-5.3-flash-free", 20, 100000),
     ("NARAROUTER_API_KEY", "reviewer"): ("openai/glm-5.3-flash-free", 20, 100000),
+    ("XKIRO_API_KEY", "architect"): ("openai/qwen/qwen3.7-flash:free", 20, 100000),
+    ("XKIRO_API_KEY", "worker"): ("openai/qwen/qwen3.7-flash:free", 20, 100000),
+    ("XKIRO_API_KEY", "reviewer"): ("openai/qwen/qwen3.7-flash:free", 20, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
@@ -123,8 +126,15 @@ MODEL_PARAMS.update({
     for role in ROLES
 })
 
+MODEL_PARAMS.update({
+    (key, role): {"api_base": "https://api.xkiro.com/v1"}
+    for key in ("XKIRO_API_KEY",)
+    for role in ROLES
+})
+
 
 PROVIDER_KEYS = [
+    "XKIRO_API_KEY",
     "NARAROUTER_API_KEY",
     "AIHUBMIX_API_KEY",
     "REQUESTY_API_KEY",
