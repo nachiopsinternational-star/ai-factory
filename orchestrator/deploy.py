@@ -205,6 +205,10 @@ def deploy(repo: str, branch: str) -> dict:
     if existing:
         service_id = str(existing.get("id") or "")
         url = _service_url(existing)
+        # Never auto-deploy work-in-progress commits. Only the final pipeline
+        # deploy step should publish a site, after the quality gate passes.
+        if str(existing.get("autoDeploy") or "").lower() in ("yes", "true"):
+            _request("PATCH", f"{RENDER_API}/services/{service_id}", key, {"autoDeploy": "no"})
     else:
         detected = _detect_service(repo, branch, gh_token)
         if detected.get("error"):
@@ -250,7 +254,7 @@ def deploy(repo: str, branch: str) -> dict:
             "ownerId": owner_id,
             "repo": f"https://github.com/{repo}",
             "branch": branch,
-            "autoDeploy": "yes",
+            "autoDeploy": "no",
             "serviceDetails": details,
         }
         code, svc = _request("POST", f"{RENDER_API}/services", key, payload)
