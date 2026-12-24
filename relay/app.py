@@ -888,22 +888,32 @@ def _filter_status_for_user(data: dict, uid: str) -> dict:
     out = dict(data)
     out["plans"] = [p for p in (out.get("plans") or []) if str(p.get("user_id") or "") == uid]
     out["runs"] = []
-    out["checkpoints"] = [
+    cps = [
         c for c in (out.get("checkpoints") or [])
         if isinstance(c, dict) and str(c.get("user_id") or "") == uid
     ]
+    out["checkpoints"] = cps
     out["briefs"] = [
         b for b in (out.get("briefs") or [])
         if isinstance(b, dict) and str(b.get("user_id") or "") == uid
     ]
+    def _is_active(cp: dict) -> bool:
+        status = cp.get("status")
+        if status == "running":
+            return True
+        if status != "handed_off":
+            return False
+        failure = cp.get("last_failure") or {}
+        return str(failure.get("type") or "") != "chain_limit"
+
     out["latest_run"] = None
-    out["latest_checkpoint"] = None
-    out["active_checkpoint"] = None
-    out["gated_checkpoint"] = None
+    out["latest_checkpoint"] = cps[0] if cps else None
+    out["active_checkpoint"] = next((c for c in cps if _is_active(c)), None)
+    out["gated_checkpoint"] = next((c for c in cps if c.get("status") == "blocked"), None)
     out.pop("target_repos", None)
     counts = dict(out.get("counts") or {})
     counts["runs"] = 0
-    counts["checkpoints"] = 0
+    counts["checkpoints"] = len(cps)
     out["counts"] = counts
     activity = out.get("activity") or {}
     out["activity"] = {

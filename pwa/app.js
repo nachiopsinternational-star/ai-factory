@@ -421,6 +421,35 @@
     const runs = Array.isArray(status.runs) ? status.runs : [];
     let changed = false;
     const activityMap = (status && status.activity) || {};
+    // Show the user's projects saved on the server, even on a new browser or device.
+    for (const cp of checkpoints.slice().reverse()) {
+      if (!cp || !cp.task_id) continue;
+      if (state.queue.some((it) => it.task_id === cp.task_id)) continue;
+      const cancelled = cp.status === "blocked" && String((cp.last_failure || {}).type || "") === "cancelled";
+      const mapped = cp.status === "done" || cancelled ? "done" : cp.status === "blocked" ? "needs-approval" : "running";
+      state.queue.push({
+        id: "remote-" + cp.task_id,
+        mode: "project",
+        thread_id: "",
+        plan_id: cp.plan_id || "",
+        upload_key: "",
+        target_repo: cp.target_repo || "",
+        repo_name: "",
+        message: short(cp.command || cp.summary || cp.task_id, 400),
+        state: mapped,
+        created_at: cp.created_at || cp.updated_at || new Date().toISOString(),
+        dispatched_at: cp.created_at || cp.updated_at || "",
+        task_id: cp.task_id,
+        phase: cp.phase || "",
+        current_step: cp.current_step || "",
+        checkpoint_summary: cp.summary || "",
+        completed_steps: cp.completed_steps || 0,
+        remaining_steps: cp.remaining_steps || 0,
+        error: cancelled ? "Cancelled by you" : (cp.last_failure && cp.last_failure.message && mapped === "needs-approval" ? ofMessage(cp.last_failure) : ""),
+        remote: true,
+      });
+      changed = true;
+    }
     for (const item of state.queue) {
       if (item.task_id) {
         const acts = Array.isArray(activityMap[item.task_id]) ? activityMap[item.task_id] : [];
