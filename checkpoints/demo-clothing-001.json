@@ -20,10 +20,10 @@
   "completed_steps": [
     "Brand Foundation & Shared Shell",
     "Rich Product Data & Catalog Store",
-    "Immersive Home Page"
+    "Immersive Home Page",
+    "Catalog, Search & Product Detail Experience"
   ],
   "remaining_steps": [
-    "Catalog, Search & Product Detail Experience",
     "Brand Story & About Page",
     "Customer Service & Contact Hub",
     "Cart, Checkout & Interactive Application Logic",
@@ -82,14 +82,14 @@
       "substeps": [
         {
           "text": "Build shop.html with responsive filter sidebar and product grid",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Build product.html detail view with size selector, image gallery tabs, and add-to-cart action",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Brand Story & About Page",
@@ -168,7 +168,9 @@
     "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
     "[Rich Product Data & Catalog Store]\nCreated data.js with 16 artisanal clothing products, rich descriptions, ratings, prices, and category helper functions for Thread & Loom.\nChanged files: pwa/data.js\nCommit: 5b67dc7 pushed=False",
     "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
-    "[Immersive Home Page]\nBuild index.html featuring an immersive hero section, trust signals, category highlights, best sellers grid, brand manifesto, and testimonials for Thread & Loom.\nChanged files: pwa/index.html\nCommit: 268f2dd pushed=False"
+    "[Immersive Home Page]\nBuild index.html featuring an immersive hero section, trust signals, category highlights, best sellers grid, brand manifesto, and testimonials for Thread & Loom.\nChanged files: pwa/index.html\nCommit: 268f2dd pushed=False",
+    "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
+    "[Catalog, Search & Product Detail Experience]\nBuild shop.html with category filter, price filters, live search, sorting, and product.html with size selector, image gallery tabs, and add-to-cart action for Thread & Loom.\nChanged files: pwa/shop.html, pwa/product.html\nCommit: cf6f42e pushed=False"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -192,8 +194,15 @@
       "model_id": "gemini-3.5-flash-lite",
       "chars": 18629,
       "tokens": 11936
+    },
+    {
+      "step": "Catalog, Search & Product Detail Experience",
+      "role": "worker",
+      "model_id": "gemini-3.5-flash-lite",
+      "chars": 48538,
+      "tokens": 26066
     }
   ],
   "created_at": "2026-12-24T09:28:42+00:00",
-  "updated_at": "2026-12-24T09:34:11+00:00"
+  "updated_at": "2026-12-24T09:35:28+00:00"
 }
