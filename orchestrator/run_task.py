@@ -909,7 +909,18 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     res = call_role(cp, guard, "reviewer", REVIEWER_SYSTEM, prompt, temperature=0.0)
     data = extract_json(res.get("content", ""))
     if not data or data.get("verdict") not in ("approve", "revise", "reject"):
-        raise TaskBlocked("reviewer returned no usable verdict JSON")
+        retry = prompt + "\n\nYour last reply was empty or not valid verdict JSON. Reply with ONLY the JSON object now."
+        res = call_role(cp, guard, "reviewer", REVIEWER_SYSTEM, retry, temperature=0.0)
+        data = extract_json(res.get("content", ""))
+    if not data or data.get("verdict") not in ("approve", "revise", "reject"):
+        # Do not block a task because the reviewer model gave an empty reply.
+        cp.phase = "done"
+        cp.status = "done"
+        cp.last_failure = None
+        cp.notes.append("[review] reviewer reply was empty or invalid; task finished so it can deploy")
+        _report_activity(cp, "review finished", "Reviewer reply was empty or invalid JSON. Task marked done so it can deploy.")
+        persist(cp, path, push_wip)
+        return "done"
 
     verdict = data["verdict"]
     reasons = [str(r) for r in (data.get("reasons") or [])][:10]

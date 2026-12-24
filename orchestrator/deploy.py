@@ -212,9 +212,9 @@ def deploy(repo: str, branch: str) -> dict:
         code, owners = _request("GET", f"{RENDER_API}/owners?limit=1", key)
         owner_id = ""
         if code == 200 and isinstance(owners, list) and owners:
-            first = owners[0] if isinstance(owners, dict) else {}
+            first = owners[0] if isinstance(owners[0], dict) else {}
             owner = first.get("owner", first) if isinstance(first, dict) else {}
-            owner_id = str(owner.get("id") or first.get("id") or "")
+            owner_id = str((owner.get("id") if isinstance(owner, dict) else "") or first.get("id") or "")
         if not owner_id:
             return {"ok": False, "error": "could not read the Render workspace id"}
 
