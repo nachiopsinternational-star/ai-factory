@@ -200,6 +200,7 @@ def deploy(repo: str, branch: str) -> dict:
 
     service_id = ""
     url = ""
+    deploy_id = ""
     created = False
     if existing:
         service_id = str(existing.get("id") or "")
@@ -272,13 +273,29 @@ def deploy(repo: str, branch: str) -> dict:
                     "error": f"Render create service failed (HTTP {code}): {str(err or first_err)[:300]}.{hint}",
                 }
         created = True
-        service_id = str(svc.get("id") or "")
-        url = _service_url(svc) or f"https://{name}.onrender.com"
+        created_svc = svc.get("service") if isinstance(svc.get("service"), dict) else svc
+        service_id = str(created_svc.get("id") or svc.get("id") or "")
+        url = _service_url(created_svc) or f"https://{name}.onrender.com"
+        deploy_id = str(svc.get("deployId") or svc.get("deploy_id") or created_svc.get("deployId") or "")
+        if not service_id:
+            # Some Render responses nest the service. Find the new service by repo.
+            c2, svcs2 = _request("GET", f"{RENDER_API}/services?limit=100", key)
+            if c2 == 200 and isinstance(svcs2, list):
+                for item in svcs2:
+                    cand = item.get("service", item) if isinstance(item, dict) else None
+                    if isinstance(cand, dict) and _match_service(cand, repo):
+                        service_id = str(cand.get("id") or "")
+                        url = _service_url(cand) or url
+                        break
 
-    deploy_id = ""
+    if deploy_id:
+        return {"ok": True, "url": url, "service_id": service_id, "deploy_id": deploy_id, "created": created}
+    if not service_id:
+        return {"ok": True, "url": url, "service_id": "", "deploy_id": "", "created": created,
+                "error": "service created but its id could not be read"}
     code, res = _request("POST", f"{RENDER_API}/services/{service_id}/deploys", key, {})
     if code in (200, 201, 202) and isinstance(res, dict):
-        deploy_id = str(res.get("id") or "")
+        deploy_id = str(res.get("id") or (res.get("deploy") or {}).get("id") or "")
     else:
         return {"ok": True, "url": url, "service_id": service_id, "deploy_id": "", "created": created,
                 "error": f"Render deploy trigger failed (HTTP {code})"}
