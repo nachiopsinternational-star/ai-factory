@@ -44,7 +44,7 @@ from orchestrator.handoff import (
 
 MAX_STEPS = 0  # 0 = no limit on how many steps a plan can have
 MAX_CHAIN = 0  # 0 = no limit on automatic continuations
-MAX_REVIEW_REVISES = 3  # stop repeated reviewer revise loops and finish the task
+MAX_REVIEW_REVISES = 1  # stop repeated reviewer revise loops and finish the task
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
