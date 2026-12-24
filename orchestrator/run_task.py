@@ -979,7 +979,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         cp.review_revises = int(getattr(cp, "review_revises", 0) or 0) + 1
         # Stop repeated revise loops: keep going only for new work and only up
         # to a small cap, then finish so the task can deploy.
-        if not new_steps or cp.review_revises > MAX_REVIEW_REVISES:
+        if not new_steps or cp.review_revises >= MAX_REVIEW_REVISES:
             cp.phase = "done"
             cp.status = "done"
             cp.last_failure = None
