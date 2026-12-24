@@ -41,9 +41,9 @@ ROLES = ("architect", "worker", "reviewer")
 
 # Fixed provider preference per role (first configured = primary, rest = fallbacks).
 ROLE_PRIORITY: dict[str, list[str]] = {
-    "architect": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "worker": ["MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
-    "reviewer": ["GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "architect": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "worker": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
+    "reviewer": ["AIHUBMIX_API_KEY", "REQUESTY_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "CEREBRAS_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP", "MISTRAL_API_KEY", "CLOUDFLARE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GROQ_API_KEY_BACKUP", "OPENCODE_API_KEY"],
 }
 
 # (env var, role) -> (litellm model string, rpm, tpm)
@@ -87,6 +87,12 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("CLOUDFLARE_API_KEY", "architect"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
     ("CLOUDFLARE_API_KEY", "worker"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
     ("CLOUDFLARE_API_KEY", "reviewer"): ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
+    ("AIHUBMIX_API_KEY", "architect"): ("openai/flint-v1.1-free", 20, 100000),
+    ("AIHUBMIX_API_KEY", "worker"): ("openai/flint-v1.1-free", 20, 100000),
+    ("AIHUBMIX_API_KEY", "reviewer"): ("openai/flint-v1.1-free", 20, 100000),
+    ("REQUESTY_API_KEY", "architect"): ("openai/gpt-4o-mini", 20, 100000),
+    ("REQUESTY_API_KEY", "worker"): ("openai/gpt-4o-mini", 20, 100000),
+    ("REQUESTY_API_KEY", "reviewer"): ("openai/gpt-4o-mini", 20, 100000),
 }
 
 # Extra litellm_params for providers that need a custom endpoint.
@@ -98,8 +104,20 @@ MODEL_PARAMS: dict[tuple[str, str], dict] = {
     for key in ("ZAI_API_KEY", "ZAI_API_KEY_BACKUP")
     for role in ROLES
 }
+MODEL_PARAMS.update({
+    (key, role): {"api_base": "https://aihubmix.com/v1"}
+    for key in ("AIHUBMIX_API_KEY",)
+    for role in ROLES
+})
+MODEL_PARAMS.update({
+    (key, role): {"api_base": "https://router.requesty.ai/v1"}
+    for key in ("REQUESTY_API_KEY",)
+    for role in ROLES
+})
 
 PROVIDER_KEYS = [
+    "AIHUBMIX_API_KEY",
+    "REQUESTY_API_KEY",
     "CEREBRAS_API_KEY",
     "GROQ_API_KEY",
     "GROQ_API_KEY_BACKUP",
