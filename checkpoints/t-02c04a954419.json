@@ -15,8 +15,8 @@
   "plan_rev": 0,
   "uploads_key": "",
   "user_id": "",
-  "phase": "review",
-  "status": "running",
+  "phase": "done",
+  "status": "done",
   "completed_steps": [
     "Brand CSS & Shell Layout",
     "Comprehensive Dataset",
@@ -159,15 +159,12 @@
     "output_tail": "test skipped: scripts/smoke_test.py not found in the repository"
   },
   "litellm_session_id": "sid-16c9cbb260f04320a5342fa1e958f81a",
-  "last_failure": {
-    "phase": "review",
-    "type": "provider_unavailable",
-    "message": "worker: worker call timed out after 90s; worker-fb3: slow (15s) | worker-fb4: slow (15s) | worker-fb5: Timeout litellm.Timeout: CloudflareException - litellm.Timeout: Read timed out. Timeout passed=15.0, time taken=15.037 seconds | worker-fb6: RateLimitError litellm.RateLimitError: RateLimitError: OpenrouterException - Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requ",
-    "model_id": null,
-    "at": "2026-12-24T07:22:42+00:00"
-  },
+  "last_failure": null,
   "summary": "Task: Rebuild Fresh Basket grocery store to 10/10 using plain HTML/CSS/JS. Pages: index.html, shop.html, checkout.html, about.html, contact.html. Shared header with .brand in .nav. High contrast palette. 24 products across 8 departments with descriptions. Working search/filter/sort/cart/toasts. Detailed hero art. One app.js init.\n\nCompleted: Brand CSS with component styles and responsive rules. Comprehensive data.js with 24 products, testimonials, and FAQs. Index.html with layered hero, trust strip, departments grid, featured items, recipes, testimonials, newsletter. Shop.html with sidebar filters and sorting. About.html with farm-to-table story, values, grower profiles. Contact.html with form validation. Checkout.html with order summary and calculations. App.js with event listeners, cart management, and toasts. All pages use shared header and high-contrast palette. Final verification completed with zero errors. Next step: Test all functionality across browsers and devices.",
-  "notes": [],
+  "notes": [
+    "[review] score 10/10",
+    "[review] approved; committed to main"
+  ],
   "compaction_count": 1,
   "step_log": [
     {
@@ -225,8 +222,15 @@
       "model_id": "gemini-3.5-flash-lite",
       "chars": 17299,
       "tokens": 9409
+    },
+    {
+      "step": "review",
+      "role": "reviewer",
+      "model_id": "gemini-3.5-flash-lite",
+      "chars": 489,
+      "tokens": 3389
     }
   ],
   "created_at": "2026-12-24T06:57:41+00:00",
-  "updated_at": "2026-12-24T07:25:54+00:00"
+  "updated_at": "2026-12-24T07:26:00+00:00"
 }
