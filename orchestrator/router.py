@@ -38,7 +38,7 @@ ROLE_MAX_TOKENS = {"architect": 3000, "worker": 8000, "reviewer": 1200}
 # must never hold a task for many minutes.
 ROLE_DEADLINE_SECONDS = {"architect": 60, "worker": 120, "reviewer": 60}
 # Time allowed for one provider attempt before moving to the next provider.
-ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 30, "worker": 30, "reviewer": 30}
+ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 45, "worker": 45, "reviewer": 45}
 
 # Providers that recently failed are skipped for a short cooldown so one bad
 # provider cannot slow down every step of the task.
