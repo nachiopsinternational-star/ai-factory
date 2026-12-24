@@ -18,10 +18,10 @@
   "phase": "execute",
   "status": "running",
   "completed_steps": [
-    "Step 1: Brand CSS and Shared Shell"
+    "Step 1: Brand CSS and Shared Shell",
+    "Step 2: Data Store with 24 Products"
   ],
   "remaining_steps": [
-    "Step 2: Data Store with 24 Products",
     "Step 3: Home Page",
     "Step 4: Shop and Catalog Page",
     "Step 5: About and Story Page",
@@ -52,14 +52,14 @@
       "substeps": [
         {
           "text": "Define 24 rich product objects",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Include category, rating, price, badges, and detailed descriptions",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 3: Home Page",
@@ -164,7 +164,9 @@
   "summary": "Rebuild Fresh Basket grocery store with 10/10 quality standards, high-contrast palette, 24 products across 8 departments, and fully working search, filter, sort, cart, and checkout flow.\nDesign brief: {\"brand\": \"Fresh Basket - Artisanal & Farm-Fresh Groceries\", \"mood\": \"Clean, organic, high-contrast, premium marketplace\", \"palette\": {\"background\": \"#F4F7F4\", \"surface\": \"#FFFFFF\", \"ink\": \"#112211\", \"muted\": \"#556655\", \"primary\": \"#166534\", \"accent\": \"#22C55E\"}, \"fonts\": \"Plus Jakarta Sans + Inter\", \"pages\": [\"index.html\", \"shop.html\", \"checkout.html\", \"about.html\", \"contact.html\"], \"sections\": [\"hero\", \"trust strip\", \"departments\", \"featured products\", \"weekly specials\", \"story\", \"testimonials\", \"faq\", \"newsletter\"], \"interactions\": [\"mobile nav toggle\", \"live search bar\", \"cart drawer\", \"toast notification\", \"category and price filters\", \"sort dropdown\", \"checkout flow\"]}",
   "notes": [
     "[workspace] committed 48f3ee8 to main",
-    "[Step 1: Brand CSS and Shared Shell]\nCompleted brand.css with high-contrast variables, typography, component styles, and verified shared footer and partial structures for Fresh Basket.\nChanged files: brand.css, partials/header.html, partials/footer.html\nCommit: 48f3ee8 pushed=True"
+    "[Step 1: Brand CSS and Shared Shell]\nCompleted brand.css with high-contrast variables, typography, component styles, and verified shared footer and partial structures for Fresh Basket.\nChanged files: brand.css, partials/header.html, partials/footer.html\nCommit: 48f3ee8 pushed=True",
+    "[workspace] committed 84a28c5 to main",
+    "[Step 2: Data Store with 24 Products]\nStep 2: Define data.js containing 24 rich products across 8 departments with 2-sentence descriptions.\nChanged files: data.js\nCommit: 84a28c5 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -174,8 +176,15 @@
       "model_id": "gemini-3.5-flash-lite",
       "chars": 14568,
       "tokens": 11713
+    },
+    {
+      "step": "Step 2: Data Store with 24 Products",
+      "role": "worker",
+      "model_id": "gemini-3.5-flash-lite",
+      "chars": 19982,
+      "tokens": 15829
     }
   ],
   "created_at": "2026-12-24T07:37:13+00:00",
-  "updated_at": "2026-12-24T07:39:19+00:00"
+  "updated_at": "2026-12-24T07:40:54+00:00"
 }
