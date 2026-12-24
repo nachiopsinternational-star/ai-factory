@@ -232,10 +232,10 @@ def deploy(repo: str, branch: str) -> dict:
             runtime = cfg.get("runtime") or detected.get("runtime", "python")
             build = cfg.get("buildCommand", "") if cfg else detected.get("build", "")
             start = cfg.get("startCommand", "") if cfg else detected.get("start", "")
+            details["runtime"] = runtime
             details["envSpecificDetails"] = {
                 "buildCommand": build,
                 "startCommand": start,
-                "runtime": runtime,
             }
             if runtime == "docker":
                 details["envSpecificDetails"]["dockerfilePath"] = detected.get("dockerfile", "./Dockerfile")
