@@ -227,13 +227,14 @@ def deploy(repo: str, branch: str) -> dict:
         stype = cfg.get("type") if cfg else detected.get("type", "web_service")
         name = re.sub(r"[^a-z0-9-]", "-", (cfg.get("name") or repo.split("/", 1)[-1]).lower()).strip("-")[:50] or "app"
         branch = cfg.get("branch") or branch
-        details: dict = {"plan": "free", "region": "oregon"}
+        details: dict = {"plan": "free"}
         if stype == "static_site":
             details["buildCommand"] = cfg.get("buildCommand", "") if cfg else detected.get("build", "")
             details["publishPath"] = cfg.get("staticPublishPath") or cfg.get("publishPath") or detected.get("publish", ".")
             if cfg.get("rootDir"):
                 details["rootDir"] = cfg["rootDir"]
         else:
+            details["region"] = "oregon"
             runtime = cfg.get("runtime") or detected.get("runtime", "python")
             build = cfg.get("buildCommand", "") if cfg else detected.get("build", "")
             start = cfg.get("startCommand", "") if cfg else detected.get("start", "")
