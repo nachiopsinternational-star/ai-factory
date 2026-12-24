@@ -142,7 +142,7 @@ Each entry in "files" is ONE of:
 Paths are relative to the repo root. Never use absolute paths, .., .git, or .env files."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
-Check the completed work against the task command, the rolling summary, repo files and test/build status.
+Check the completed work against the task command, the rolling summary, repo files and test/build status. If the repository has no HTML pages or no real files, the score is 1 and the verdict is reject.
 Score the website 1 to 10 like a demanding design director. A 10 is a polished studio-level site: strong visual design, deep real content, all interactions working, responsive and accessible.
 Approve only when score is 9 or 10 and:
 - all planned pages and sections exist with real content; home has 5+ sections and real copy; no lorem ipsum, placeholders, TODOs or empty pages
@@ -606,6 +606,8 @@ def run_quality_checks(root: Path | str) -> dict:
 
     pkg = base / "package.json"
     html_files = sorted(base.glob("*.html"))
+    if not html_files and not pkg.is_file():
+        fail("no HTML pages found; the site needs at least an index.html")
     if html_files:
         ran = True
         for page in html_files[:20]:
@@ -1390,6 +1392,9 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         )
         edit_info = {"changed": edit_info.get("changed") or [], "errors": edit_info.get("errors") or []}
         commit_info = commit_info or {}
+        if not isinstance(data, dict) or not any(k in data for k in ("files", "edits", "deletes", "summary", "path", "content")):
+            # Worker did not return a usable edit object; do not mark the step done.
+            raise HandoffRequired("no_edits", f"worker returned no edit JSON for step: {step_text[:120]}")
         cp.completed_steps.append(step)
         cp.remaining_steps.pop(0)
         detail["status"] = "done"
@@ -1557,13 +1562,19 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         data = extract_json(res.get("content", ""))
     if not data or data.get("verdict") not in ("approve", "revise", "reject"):
         # Do not block a task because the reviewer model gave an empty reply.
-        cp.phase = "done"
-        cp.status = "done"
-        cp.last_failure = None
-        cp.notes.append("[review] reviewer reply was empty or invalid; task finished so it can deploy")
-        _report_activity(cp, "review finished", "Reviewer reply was empty or invalid JSON. Task marked done so it can deploy.")
+        cp.phase = "blocked"
+        cp.status = "blocked"
+        cp.last_failure = {
+            "phase": "review",
+            "type": "review_empty",
+            "message": "Reviewer reply was empty or invalid JSON; task blocked instead of deploying.",
+            "model_id": None,
+            "at": now_iso(),
+        }
+        cp.notes.append("[review] reviewer reply was empty or invalid; task blocked")
+        _report_activity(cp, "review blocked", "Reviewer reply was empty or invalid JSON. Task blocked.")
         persist(cp, path, push_wip)
-        return "done"
+        return "blocked"
 
     verdict = data["verdict"]
     reasons = [str(r) for r in (data.get("reasons") or [])][:10]
@@ -1627,17 +1638,26 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         # Stop repeated revise loops: keep going only for new work and only up
         # to a small cap, then finish so the task can deploy.
         if not new_steps or cp.review_revises >= MAX_REVIEW_REVISES:
-            cp.phase = "done"
-            cp.status = "done"
-            cp.last_failure = None
+            # Do not mark a low-quality site as done. Block so the task stops
+            # honestly instead of deploying an empty or broken site.
+            cp.phase = "blocked"
+            cp.status = "blocked"
+            cp.last_failure = {
+                "phase": "review",
+                "type": "review_low_score",
+                "message": "Reviewer score too low and no further revise steps available: "
+                + ("; ".join(reasons)[:400] or "no new steps"),
+                "model_id": None,
+                "at": now_iso(),
+            }
             _report_activity(
                 cp,
-                "review finished",
-                "Stopped repeated requests and marked the task done: "
+                "review blocked",
+                "Stopped repeated requests and blocked the task: "
                 + ("; ".join(reasons)[:240] or "no new steps"),
             )
             persist(cp, path, push_wip)
-            return "done"
+            return "blocked"
         if _max_chain() > 0 and cp.chain_seq >= _max_chain():
             _block_chain_limit(cp, path, push_wip, f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
             return "blocked"

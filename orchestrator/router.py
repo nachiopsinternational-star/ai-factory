@@ -38,7 +38,7 @@ ROLE_MAX_TOKENS = {"architect": 3000, "worker": 8000, "reviewer": 1200}
 # must never hold a task for many minutes.
 ROLE_DEADLINE_SECONDS = {"architect": 180, "worker": 180, "reviewer": 180}
 # Time allowed for one provider attempt before moving to the next provider.
-ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 30, "worker": 30, "reviewer": 30}
+ROLE_PROVIDER_TIMEOUT_SECONDS = {"architect": 45, "worker": 45, "reviewer": 45}
 
 # Providers that recently failed are skipped for a short cooldown so one bad
 # provider cannot slow down every step of the task.
@@ -292,7 +292,7 @@ async def _ask_deployments(
             text = str(exc).replace("\n", " ")[:160]
             low = text.lower()
             rate = status == 429 or "rate limit" in low or "ratelimit" in low or "quota" in low
-            _COOLDOWN[cooldown_key] = time.monotonic() + (120 if rate else 30)
+            _COOLDOWN[cooldown_key] = time.monotonic() + (300 if rate else 60)
             errors.append(f"{group}: {type(exc).__name__} {text}")
             if rate:
                 consecutive_rate_limits += 1
