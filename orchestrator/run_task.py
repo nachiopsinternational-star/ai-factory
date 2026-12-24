@@ -67,7 +67,7 @@ Plan rules:
 - Step 1: brand.css + shared HTML shell (header, footer, mobile menu). Step 2: data.js with all real content. Step 3: full home page. Step 4: menu/shop page. Step 5: about/story page. Step 6: contact/reservation page. Step 7: app.js with search, filter, sort, cart, forms and scroll reveal. Step 8: final polish check only (fix concrete broken links, layout and console errors; never rewrite a file that already works and never add a second app.js init block). Each step must list the exact files it creates in its explanation. Each step must also list the features it completes (cart, search, filter, sort, checkout, mobile menu, scroll reveal, newsletter). A feature is complete only when both the HTML and the JS for it are written.
 - Each step has: "title" (short and concrete), "explanation" (1-3 simple sentences), and "substeps" (1 to 3 short parts for the progress display).
 - Subagents: use [] for a website. Use subagents only for a large app with separate areas.
-- Do not include steps that read secrets or deploy.
+- Do not include steps that read secrets or deploy. The repo may contain a skills/ folder. Reference the create-project skill when planning a new website.
 Reply with ONE JSON object and nothing else:
 {"summary": "2-3 sentence plan", "design": {"brand": "name + one-line positioning", "mood": "3-5 words", "palette": {"background": "#hex", "surface": "#hex", "ink": "#hex", "muted": "#hex", "primary": "#hex", "accent": "#hex"}, "fonts": "display font + body font", "pages": ["index.html", "..."], "sections": ["hero", "..."], "interactions": ["mobile menu", "search", "filter", "cart drawer", "toast", "scroll reveal"], "features": ["cart", "search", "filter", "sort", "checkout", "mobile-menu", "scroll-reveal", "newsletter"]}, "steps": [{"title": "step 1", "explanation": "what and why", "substeps": ["part 1", "part 2"]}, ...], "subagents": []}"""
 
@@ -89,7 +89,7 @@ The runtime applies your edits to the checked-out repository and commits them to
 - Images: never write an image path that does not exist in the repo. Use card-media gradient art, inline SVG, or create real .svg files yourself. No /images/x.jpg paths, no placeholder images, no broken images.
 - Interactions with real state and localStorage: search, category filter, sort, cart drawer with add/remove/quantity and total, toast messages, form validation with success state, mobile menu, scroll reveal, back-to-top. Show empty states. Do not call missing APIs; use local data in the repo.
 - Accessibility: alt text, aria-labels, labels for inputs, visible focus states, keyboard close for drawers.
-- If the repo already uses a framework, keep its stack and patterns. For find/replace, copy the exact current text from "Relevant file contents".
+- If the repo already uses a framework, keep its stack and patterns. For find/replace, copy the exact current text from "Relevant file contents". The repo may contain a skills/ folder with SKILL.md files (create-project, create-feature, modify-feature, debug, quality). Read the relevant skill from the repo context before you start work. Follow its steps and rules.
 - Every nav link and button must go to a real section/page or run real logic. No dead buttons, no href="#", no empty pages, or lorem ipsum.
 - Never print or request secrets, tokens, API keys, or private keys. Do not edit workflow secrets or deploy files.
 - If package.json has \"type\": \"module\", write config files with export default, not module.exports.
