@@ -78,7 +78,8 @@ Rules:
 - Only touch files related to the current step. Use existing language, style, and imports.
 - If no file change is needed, reply {"summary": "...", "files": [], "deletes": []}.
 - Never print or request secrets, tokens, API keys, or private keys.
-- Do not edit workflow secrets or deploy files."""
+- Do not edit workflow secrets or deploy files.
+- If package.json has \"type\": \"module\", write config files such as postcss.config.js and tailwind.config.js with export default, not module.exports."""
 
 REVIEWER_SYSTEM = """You are the Reviewer in an autonomous software pipeline.
 Check the completed work against the task command, the rolling summary, and the test status.
