@@ -20,10 +20,10 @@
   "completed_steps": [
     "Step 1 \u2013 Brand overrides & shared layout",
     "Step 2 \u2013 Central data file",
-    "Step 3 \u2013 Home page (index.html)"
+    "Step 3 \u2013 Home page (index.html)",
+    "Step 4 \u2013 Shop page (shop.html)"
   ],
   "remaining_steps": [
-    "Step 4 \u2013 Shop page (shop.html)",
     "Step 5 \u2013 About page (about.html)",
     "Step 6 \u2013 Contact page (contact.html)",
     "Step 7 \u2013 Checkout page (checkout.html)",
@@ -95,18 +95,18 @@
       "substeps": [
         {
           "text": "Add header/footer.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Build filter bar (department chips, price range input, sort select).",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Render product cards using a template that reads window.FRESH_DATA.products.",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 5 \u2013 About page (about.html)",
@@ -220,7 +220,9 @@
     "[workspace] committed 9d930ac to main",
     "[Step 2 \u2013 Central data file]\nCreated data.js with all static content arrays for Fresh Basket, including departments, weekly deals, best sellers, 24 product objects, FAQs, testimonials, and contact info, exported via window.FRESH_DATA.\nChanged files: data.js\nCommit: 9d930ac pushed=True",
     "[workspace] committed 54209a6 to main",
-    "[Step 3 \u2013 Home page (index.html)]\nCreated the complete home page (index.html) with all required sections, semantic HTML, and applied starter component classes. Added placeholder SVG/gradient images for hero and department tiles.\nChanged files: index.html\nCommit: 54209a6 pushed=True"
+    "[Step 3 \u2013 Home page (index.html)]\nCreated the complete home page (index.html) with all required sections, semantic HTML, and applied starter component classes. Added placeholder SVG/gradient images for hero and department tiles.\nChanged files: index.html\nCommit: 54209a6 pushed=True",
+    "[workspace] committed c9e3c88 to main",
+    "[Step 4 \u2013 Shop page (shop.html)]\nCreated the complete shop page (shop.html) with header, footer, filter bar, and product cards using window.FRESH_DATA.products\nChanged files: shop.html\nCommit: c9e3c88 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -244,8 +246,15 @@
       "model_id": "codestral-latest",
       "chars": 15048,
       "tokens": 8211
+    },
+    {
+      "step": "Step 4 \u2013 Shop page (shop.html)",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 23679,
+      "tokens": 10574
     }
   ],
   "created_at": "2026-12-24T05:02:05+00:00",
-  "updated_at": "2026-12-24T05:07:54+00:00"
+  "updated_at": "2026-12-24T05:10:33+00:00"
 }
