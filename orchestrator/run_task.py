@@ -123,6 +123,15 @@ Self-review before you reply (fix any miss before sending):
 - Cart drawer opens, adds, removes, totals, persists to localStorage.
 
 
+Component snippets (copy these exact patterns; do not invent new ones):
+- Card: <article class="card reveal"><div class="card-media" style="--hue:210"></div><div class="card-body"><span class="tag">Category</span><h3>Title</h3><p>Description text.</p><div class="card-foot"><span class="price">$12</span><button class="btn btn-sm btn-primary">Add</button></div></div></article>
+- Stat: <div class="stat"><div class="stat-value">120+</div><div class="stat-label">Products</div></div>
+- Feature: <div class="feature"><div class="icon-badge">★</div><h3>Title</h3><p>Body text.</p></div>
+- Field: <label class="field"><span>Label</span><input type="text" required></label>
+- Button primary: <button class="btn btn-primary">Label</button>  ghost: <button class="btn btn-ghost">Label</button>
+- Badge: <span class="badge">New</span>
+
+
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
 Each entry in "files" is ONE of:
