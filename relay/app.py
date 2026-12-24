@@ -133,7 +133,7 @@ BRIEF_MAX_ITEMS = 50
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -147,6 +147,7 @@ class CommandRequest(BaseModel):
     upload_key: str = Field(default="", max_length=50)
     target_repo: str = Field(default="", max_length=120)
     new_repo: str = Field(default="", max_length=100)
+    extra_repos: str = Field(default="", max_length=500)
 
     @field_validator("new_repo")
     @classmethod
@@ -461,6 +462,7 @@ def normalize_command(raw: dict) -> dict:
         "upload_key": req.upload_key if req.mode == "project" else "",
         "target_repo": req.target_repo,
         "new_repo": req.new_repo if req.mode == "project" else "",
+        "extra_repos": req.extra_repos if req.mode == "project" else "",
     }
 
 
@@ -1272,6 +1274,8 @@ async def send_command(
         client_payload["target_repo"] = item["target_repo"]
     if item.get("upload_key"):
         client_payload["upload_key"] = item["upload_key"]
+    if item.get("extra_repos"):
+        client_payload["extra_repos"] = item["extra_repos"]
     if auth["user_id"]:
         client_payload["user_id"] = auth["user_id"]
 
