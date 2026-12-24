@@ -111,6 +111,18 @@ Design playbook (use these patterns to reach studio quality):
 - Prices: bold, accent color, with original price struck through for deals.
 
 
+Self-review before you reply (fix any miss before sending):
+- Every new HTML file links styles.css, brand.css, app.js in the head.
+- Header markup matches the canonical <div class="nav container"> layout with .brand inside .nav.
+- No href="#", no empty pages, no lorem ipsum, no TODO.
+- Every image path exists in the repo or is inline SVG/CSS art.
+- app.js has exactly one DOMContentLoaded listener and one init block.
+- Text contrast: --muted on --bg/--surface reaches 4.5:1 minimum.
+- Mobile: grids stack at 768px, hamburger menu works.
+- Forms validate and show success state.
+- Cart drawer opens, adds, removes, totals, persists to localStorage.
+
+
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
 Each entry in "files" is ONE of:
@@ -133,7 +145,8 @@ Approve only when score is 9 or 10 and:
 - product descriptions are specific 2-sentence copy, not generic "Fresh X, perfect for Y" lines; hero art is a detailed composition, not simple placeholder shapes
 - app.js has one startup block (no duplicated init code) and no uncaught console errors
 - no key feature from the command is missing
-If score is below 9, use "revise" with 1 to 3 concrete steps to fix the biggest gaps (content depth, design, interactions). Each step must fit in one Worker reply (at most about 15 KB of code); do not ask for five pages in one step. Use "reject" only for unsafe or off-task work.
+If score is below 9, use "revise" with 1 to 3 concrete steps to fix the biggest gaps (content depth, design, interactions). Each step must name the exact file and the exact change. Each step must fit in one Worker reply (at most about 15 KB of code); do not ask for five pages in one step. Use "reject" only for unsafe or off-task work.
+Priorities when scoring: (1) broken layout or dead controls, (2) missing content depth, (3) weak design polish, (4) accessibility, (5) performance. Fix the highest priority first.
 Reply with ONE JSON object and nothing else:
 {"verdict": "approve" | "revise" | "reject", "score": 1-10, "reasons": ["short reason", ...], "remaining_steps": ["only for revise, max 3"]}"""
 
@@ -1514,7 +1527,7 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     persist(cp, path, push_wip)
 
     root = workspace.workspace_root()
-    repo_files = repo_context(root, "", 9000)
+    repo_files = repo_context(root, "", 12000)
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Rolling summary:\n{cp.summary or '(none)'}\n\n"
