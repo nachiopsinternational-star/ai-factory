@@ -1298,7 +1298,8 @@ def do_execute(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool, t
         if compact.should_compact(cp):
             compact.compact_checkpoint(cp)
             persist(cp, path, push_wip)
-        cp.phase = "review"
+    cp.phase = "review"
+    persist(cp, path, push_wip)
     _report_activity(cp, "checking site", "Running build and quality checks.")
     quality = run_quality_checks(root)
     quality_attempt = 0
