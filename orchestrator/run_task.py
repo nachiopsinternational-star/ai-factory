@@ -96,6 +96,21 @@ The runtime applies your edits to the checked-out repository and commits them to
 - For Vite apps on Render, set preview.allowedHosts and server.allowedHosts to true in vite.config.js.
 - Write complete files, but keep each reply within the output budget: at most 2 big files or about 15 KB of code in one reply. If a step lists more files, write the most important ones now and use a short patch in the next step for the rest. Never cut a file in half.
 
+Design playbook (use these patterns to reach studio quality):
+- Hero: asymmetric grid (text left, art right). Headline 48-72px with tight tracking. Subhead 18-20px muted. Two CTAs (primary + ghost). Trust strip of 3-4 logos/stats below.
+- Cards: 16-20px radius, soft shadow, hover lift (translateY -4px + shadow-lg), 24px padding, clear hierarchy (title 18px bold, body 15px muted, price/accent bold).
+- Color: one primary (deep, saturated), one accent (warm), neutral bg/surface. Dark hero band optional. Never more than 3 hues.
+- Typography: display serif or strong sans for headings; clean sans for body. Use 1.1 line-height on headlines, 1.6 on body.
+- Spacing: section padding 80-120px vertical. Container 1160px. Grid gap 24px. Never cramped.
+- Motion: scroll reveal (fade + translateY 20px, 0.6s ease). Hover transitions 0.2s. No jarring animations.
+- Mobile: stack grids at 768px. Hamburger menu. Touch targets 44px min. Font sizes scale down.
+- Empty states: illustrated or icon + message + CTA. Never blank.
+- Forms: inline labels, clear errors in red, success state with checkmark.
+- Footer: 4-column grid (brand, links, contact, newsletter), dark background, small copyright.
+- Badges: small pill (12px, uppercase, letter-spacing) for New, Sale, Popular.
+- Prices: bold, accent color, with original price struck through for deals.
+
+
 Reply with ONE JSON object and nothing else. No prose before or after it.
 {"summary": "1-2 sentences about what this step did", "files": [ ... ], "deletes": ["relative/path"]}
 Each entry in "files" is ONE of:
