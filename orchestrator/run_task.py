@@ -539,8 +539,21 @@ def run_quality_checks(root: Path | str) -> dict:
             visible = _visible_text(html)
             page_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html))
             if page.name == "index.html" and not pkg.is_file():
-                if len(visible) < 1200:
-                    fail(f"index.html has only {len(visible)} characters of real text; a complete page needs at least 1200")
+                # Data-driven pages render their copy from JavaScript data files.
+                # Count real sentence-like string literals so a good dynamic site
+                # is not failed for having a light HTML shell.
+                js_copy = 0
+                for js_file in list(base.glob("*.js"))[:20]:
+                    try:
+                        jsrc = js_file.read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        continue
+                    for literal in re.findall(r"""["'`]([^"'`\n]{25,})["'`]""", jsrc):
+                        if " " in literal and re.search(r"[A-Za-z]{3,}", literal) and "{" not in literal:
+                            js_copy += len(literal)
+                total_copy = len(visible) + min(js_copy, 6000)
+                if total_copy < 1200:
+                    fail(f"index.html has only {total_copy} characters of real text (including JS data); a complete page needs at least 1200")
                 sections = len(re.findall(r"<(?:section|article)\b", html, re.I))
                 if sections < 5:
                     fail(f"index.html has only {sections} content sections; add real sections (hero, features, catalog, story, testimonials, FAQ, contact)")
