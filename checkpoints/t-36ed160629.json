@@ -18,10 +18,10 @@
   "phase": "execute",
   "status": "running",
   "completed_steps": [
-    "Step 1 \u2013 Brand overrides & shared layout"
+    "Step 1 \u2013 Brand overrides & shared layout",
+    "Step 2 \u2013 Central data file"
   ],
   "remaining_steps": [
-    "Step 2 \u2013 Central data file",
     "Step 3 \u2013 Home page (index.html)",
     "Step 4 \u2013 Shop page (shop.html)",
     "Step 5 \u2013 About page (about.html)",
@@ -57,18 +57,18 @@
       "substeps": [
         {
           "text": "Define arrays: departments, weeklyDeals, bestSellers, products (24 items with name, price, unit, category, rating, description).",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Define arrays for FAQs and testimonials.",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Export the data via window.FRESH_DATA for global access.",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Step 3 \u2013 Home page (index.html)",
@@ -216,7 +216,9 @@
   "summary": "Create a premium static e\u2011commerce site for Fresh Basket with a warm, studio\u2011level design. Build brand overrides, shared layout, real product data, five full pages, and full client\u2011side interactivity (search, filters, cart, checkout) using only HTML, CSS, and JavaScript.\nDesign brief: {\"brand\": \"Fresh Basket \u2013 Your neighborhood market, delivered fresh\", \"mood\": \"warm, inviting, vibrant, fresh, community\", \"palette\": {\"background\": \"#F5F9F2\", \"surface\": \"#FFFFFF\", \"ink\": \"#2C3E50\", \"muted\": \"#A3B7C6\", \"primary\": \"#E67E22\", \"accent\": \"#27AE60\"}, \"fonts\": \"Playfair Display (display) + Source Sans Pro (body)\", \"pages\": [\"index.html\", \"shop.html\", \"about.html\", \"contact.html\", \"checkout.html\"], \"sections\": [\"hero\", \"department tiles\", \"weekly deals\", \"best sellers\", \"why shop with us\", \"customer reviews\", \"FAQ\", \"newsletter signup\", \"product grid\", \"product card\", \"quick view modal\", \"cart drawer\", \"checkout summary\", \"delivery slot selector\", \"address form\"], \"interactions\": [\"mobile menu\", \"search bar\", \"department filter\", \"price range filter\", \"sort dropdown\", \"quick view modal\", \"cart drawer (add, qty, remove, subtotal)\", \"toast notifications\", \"scroll reveal animations\", \"form validation\"]}",
   "notes": [
     "[workspace] committed 99f8d66 to main",
-    "[Step 1 \u2013 Brand overrides & shared layout]\nCreated brand.css with Fresh Basket palette, typography, and custom component styles, and drafted the shared header/footer/mobile-menu markup as a reference file for reuse across all pages.\nChanged files: brand.css\nCommit: 99f8d66 pushed=True"
+    "[Step 1 \u2013 Brand overrides & shared layout]\nCreated brand.css with Fresh Basket palette, typography, and custom component styles, and drafted the shared header/footer/mobile-menu markup as a reference file for reuse across all pages.\nChanged files: brand.css\nCommit: 99f8d66 pushed=True",
+    "[workspace] committed 9d930ac to main",
+    "[Step 2 \u2013 Central data file]\nCreated data.js with all static content arrays for Fresh Basket, including departments, weekly deals, best sellers, 24 product objects, FAQs, testimonials, and contact info, exported via window.FRESH_DATA.\nChanged files: data.js\nCommit: 9d930ac pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -226,8 +228,15 @@
       "model_id": "qwen/qwen3.8-27b",
       "chars": 15090,
       "tokens": 7590
+    },
+    {
+      "step": "Step 2 \u2013 Central data file",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 7124,
+      "tokens": 4486
     }
   ],
   "created_at": "2026-12-24T05:02:05+00:00",
-  "updated_at": "2026-12-24T05:04:40+00:00"
+  "updated_at": "2026-12-24T05:06:31+00:00"
 }
