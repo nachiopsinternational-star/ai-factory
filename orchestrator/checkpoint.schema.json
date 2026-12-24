@@ -31,6 +31,7 @@
     "chain_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,59}$" },
     "chain_seq": { "type": "integer", "minimum": 0, "description": "Number of continuation jobs dispatched so far. Capped by PIPELINE_MAX_CHAIN." },
     "cycle_count": { "type": "integer", "minimum": 0, "description": "Completed plan/execute/review cycles in the continuous project loop." },
+    "review_revises": { "type": "integer", "minimum": 0, "description": "Consecutive reviewer revise rounds that asked for more work; caps repeated loops." },
     "quota_failures": { "type": "integer", "minimum": 0, "description": "Consecutive rate-limit/quota stops; drives the pause backoff." },
     "paused_until": { "type": "string", "description": "ISO UTC time when a paused task may resume." },
     "target_branch": { "type": "string", "description": "Branch used for worker commits in the workspace repo (default branch)." },

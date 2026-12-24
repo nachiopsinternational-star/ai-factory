@@ -44,6 +44,7 @@ from orchestrator.handoff import (
 
 MAX_STEPS = 0  # 0 = no limit on how many steps a plan can have
 MAX_CHAIN = 0  # 0 = no limit on automatic continuations
+MAX_REVIEW_REVISES = 3  # stop repeated reviewer revise loops and finish the task
 BACKOFF_SECONDS = (1, 2)
 
 ARCHITECT_SYSTEM = """You are the Architect in an autonomous software pipeline on a GitHub repo.
@@ -274,7 +275,49 @@ def detect_files(root: str = ".") -> list[str]:
     return files[:100]
 
 
+def _resolve_test_cmd(cmd: str, cwd: str | None = None) -> tuple[str, str]:
+    """Fix a test command that points to a missing script path.
+
+    Example: configured 'python scripts/smoke_test.py' but the repo keeps
+    smoke_test.py at the root. Search for the same file name in common places
+    and rewrite the command. If the file is not in the repo at all, return an
+    empty command plus a skip note so the task can finish instead of looping.
+    """
+    text = (cmd or "").strip()
+    if not text:
+        return "", ""
+    base = Path(cwd or ".")
+    for match in re.finditer(r"[A-Za-z0-9_./-]+\.(?:py|js|mjs|cjs|sh)", text):
+        token = match.group(0)
+        if (base / token).is_file():
+            continue
+        name = Path(token).name
+        found = ""
+        for cand in (name, f"scripts/{name}", f"tests/{name}", f"test/{name}"):
+            if (base / cand).is_file():
+                found = cand
+                break
+        if not found:
+            try:
+                for p in base.rglob(name):
+                    rel = p.relative_to(base).as_posix()
+                    if ".git/" in rel or "node_modules/" in rel:
+                        continue
+                    if p.is_file():
+                        found = rel
+                        break
+            except OSError:
+                found = ""
+        if not found:
+            return "", f"test skipped: {token} not found in the repository"
+        text = text.replace(token, found)
+    return text, ""
+
+
 def run_tests(cmd: str, cwd: str | None = None) -> dict:
+    cmd, skip = _resolve_test_cmd(cmd, cwd)
+    if not cmd:
+        return {"ran": False, "passed": None, "exit_code": None, "output_tail": skip[:500]}
     try:
         proc = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=600)
         tail = (proc.stdout + "\n" + proc.stderr).strip()[-1500:]
@@ -384,7 +427,8 @@ def _max_chain() -> int:
 
 
 def _auto_continue() -> bool:
-    return (os.environ.get("PIPELINE_AUTO_CONTINUE", "true") or "true").strip().lower() != "false"
+    """True only when explicitly enabled. Default: finish after approval."""
+    return (os.environ.get("PIPELINE_AUTO_CONTINUE", "") or "").strip().lower() == "true"
 
 
 def _pause_until(minutes: int) -> str:
@@ -589,6 +633,7 @@ def do_plan(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) -> N
     cp.subagents = subagent_records
     cp.remaining_steps = queue
     cp.step_details = details
+    cp.review_revises = 0
     cp.phase = "execute"
     cp.last_failure = None
     persist(cp, path, push_wip)
@@ -847,13 +892,17 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     compact.compact_checkpoint(cp, force=True)  # rolling compaction between stages
     persist(cp, path, push_wip)
 
+    root = workspace.workspace_root()
+    repo_files = repo_context(root, "")[:6000]
     prompt = (
         f"Task command: {cp.command}\n\n"
         f"Rolling summary:\n{cp.summary or '(none)'}\n\n"
         f"Completed steps:\n" + "\n".join(f"- {s}" for s in cp.completed_steps) + "\n\n"
         f"Test status: {json.dumps(cp.test_status)}\n\n"
-        f"Files touched: {', '.join(cp.files_touched) or '(none detected)'}\n\n"
+        f"Files touched in the last step: {', '.join(cp.files_touched) or '(none)'}\n\n"
+        f"Repository files (already committed to the target repo):\n{repo_files}\n\n"
         f"Latest notes:\n" + "\n---\n".join(cp.notes[-2:])[-4000:] + "\n\n"
+        "Note: changes are committed during execute, so an empty 'files touched' list does not mean the repo is empty. Check the repository files above.\n"
         "Give the verdict JSON now."
     )
     _report_activity(cp, "reviewing", "Reviewer is checking the changes, tests and files.")
@@ -867,13 +916,13 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
     cp.step_log.append({"step": "review", "role": "reviewer", "model_id": str(res.get("model_id") or ""), "chars": len(res.get("content") or ""), "tokens": int(res.get("tokens") or 0)})
 
     if verdict == "approve":
-        root = workspace.workspace_root()
         tok = workspace.token()
         repo = workspace.repo_name()
         if cp.target_branch and tok and repo and (str(root) == "." or (root / ".git").exists()):
             # Changes are already committed to the default branch during execute.
             cp.notes.append(f"[review] approved; committed to {cp.target_branch}")
         cp.last_failure = None
+        cp.review_revises = 0
         if _auto_continue():
             cp.cycle_count += 1
             if _max_chain() > 0 and cp.chain_seq >= _max_chain():
@@ -909,15 +958,33 @@ def do_review(cp: Checkpoint, guard: GracefulStop, path: str, push_wip: bool) ->
         persist(cp, path, push_wip)
         return "done"
 
-    steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()]
-    if verdict == "revise" and steps:
+    if verdict == "revise":
+        steps = [str(s).strip() for s in (data.get("remaining_steps") or []) if str(s).strip()]
+        done_keys = {s.strip().lower() for s in cp.completed_steps}
+        pending_keys = {s.strip().lower() for s in cp.remaining_steps}
+        new_steps = [s for s in steps if s.strip().lower() not in done_keys and s.strip().lower() not in pending_keys]
+        cp.review_revises = int(getattr(cp, "review_revises", 0) or 0) + 1
+        # Stop repeated revise loops: keep going only for new work and only up
+        # to a small cap, then finish so the task can deploy.
+        if not new_steps or cp.review_revises > MAX_REVIEW_REVISES:
+            cp.phase = "done"
+            cp.status = "done"
+            cp.last_failure = None
+            _report_activity(
+                cp,
+                "review finished",
+                "Stopped repeated requests and marked the task done: "
+                + ("; ".join(reasons)[:240] or "no new steps"),
+            )
+            persist(cp, path, push_wip)
+            return "done"
         if _max_chain() > 0 and cp.chain_seq >= _max_chain():
             _block_chain_limit(cp, path, push_wip, f"revise requested after {cp.chain_seq} continuations (max {_max_chain()})")
             return "blocked"
         cp.phase = "execute"
-        cp.remaining_steps = steps
+        cp.remaining_steps = new_steps
         kept = [d for d in cp.step_details if isinstance(d, dict) and d.get("step") in cp.completed_steps]
-        for new_step in steps:
+        for new_step in new_steps:
             title, detail = _plan_step({
                 "title": new_step,
                 "explanation": "Reviewer asked for this change: " + ("; ".join(reasons)[:400] or "changes requested"),

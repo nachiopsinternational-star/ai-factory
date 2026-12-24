@@ -559,7 +559,7 @@ jobs:
           STAGE: execute
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
-          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
+          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'false' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_TEST_CMD: ${{ vars.PIPELINE_TEST_CMD }}
@@ -653,7 +653,7 @@ jobs:
           STAGE: review
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
-          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'true' }}
+          PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'false' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           PIPELINE_MAX_CHAIN: '0'
@@ -712,6 +712,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
           USER_ID: ${{ needs.prepare.outputs.user_id }}
+          TASK_ID: ${{ needs.prepare.outputs.task_id }}
           USER_RENDER_API_KEY: ${{ env.USER_RENDER_API_KEY }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}

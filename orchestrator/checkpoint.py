@@ -38,6 +38,7 @@ class Checkpoint:
     chain_id: str = ""
     chain_seq: int = 0
     cycle_count: int = 0
+    review_revises: int = 0
     quota_failures: int = 0
     paused_until: str = ""
     target_branch: str = ""
@@ -102,7 +103,7 @@ def validate_checkpoint(data: dict) -> None:
             problems.append(f"{key} is missing or has an invalid format")
     if not isinstance(data.get("chain_seq"), int) or data.get("chain_seq", -1) < 0:
         problems.append("chain_seq must be a non-negative integer")
-    for key in ("cycle_count", "quota_failures", "plan_rev"):
+    for key in ("cycle_count", "review_revises", "quota_failures", "plan_rev"):
         if key in data and (not isinstance(data.get(key), int) or data.get(key, -1) < 0):
             problems.append(f"{key} must be a non-negative integer")
     if data.get("phase") not in PHASES:
