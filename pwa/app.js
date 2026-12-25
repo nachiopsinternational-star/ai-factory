@@ -867,7 +867,7 @@
   }
 
   function printColorCss() {
-    return "@media print{html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}}";
+    return "@media print{html,body{height:auto !important;min-height:auto !important;overflow:visible !important;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important} .card,.doc,.page{overflow:visible !important;height:auto !important}}";
   }
 
   function withPrintColorCss(htmlDoc) {
@@ -902,23 +902,23 @@
     }
   }
   function downloadPdf(title, content) {
+    const win = window.open("", "_blank");
+    if (!win) { toast("Allow pop-ups to save the PDF."); return; }
     const safeTitle = escapeHtml(title || "document");
     let htmlDoc = sanitizeForPrint(content);
     if (/<title>[\s\S]*?<\/title>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + safeTitle + '</title>');
     else if (/<\/head>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<\/head>/i, '<title>' + safeTitle + '</title></head>');
     htmlDoc = withPrintColorCss(htmlDoc);
-    const blob = new Blob([htmlDoc], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, "_blank");
-    if (!win) { URL.revokeObjectURL(url); toast("Allow pop-ups to save the PDF."); return; }
+    win.document.open();
+    win.document.write(htmlDoc);
+    win.document.close();
     const doPrint = () => { try { win.focus(); win.print(); } catch (_) {} };
-    if (win.document && win.document.readyState === "complete") {
-      setTimeout(doPrint, 300);
+    if (win.document.readyState === "complete") {
+      setTimeout(doPrint, 800);
     } else {
       win.addEventListener("load", () => setTimeout(doPrint, 300), { once: true });
       setTimeout(doPrint, 1500);
     }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
     toast("Print dialog opened. Choose 'Save as PDF' and turn on background graphics for full color.");
   }
 
