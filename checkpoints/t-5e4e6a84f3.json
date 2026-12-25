@@ -1,0 +1,104 @@
+{
+  "task_id": "t-5e4e6a84f3",
+  "command": "TASK: Start coding plan plan-113aa57adb (rev 2): Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline P\u2026\n\nPlan reference (plan-113aa57adb):\n\n# Plan plan-113aa57adb\n\n- Revision: 2\n- Updated: 2026-12-25T07:07:42+00:00\n- Goal: Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines.\n- Kind: development\n\n## Plan\n\n<!-- PLAN:START -->\n## Goal\nBuild a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines.\n\n## Features / Changes\n- **Offline FST Compiler (`scripts/build_fst.py`)**: Implement Python script to bootstrap rules via `espeak-ng --ipa`, handle base phonology and slang dictionaries, and output a compact CSR/Double-Array binary (`data/fst/<lang>.bin`) under 40 KB.\n- **Production Fst Executor & Pre-Tokenizer (`src/engine/fst_frontend.hpp` & `.cpp`)**: Build a modern C++20 lock-free, zero-heap-allocation traversal engine featuring a zero-allocation pre-tokenizer pass for numbers, currency, math symbols, and punctuation expansion, loading `.bin` files directly into CPU cache to produce flat `PhonemeToken` arrays.\n- **Bindings & Integration**: Create a thin TypeScript/WASM or Node N-API binding wrapping `src/engine/fst_frontend.hpp` for integration with higher-level systems.\n- **Self-Test Suite (`tests/test_fst.py` & `tests/test_fst.cpp`)**: Implement validation tests ensuring file size < 40 KB, execution speed < 5 microseconds per sentence on 1 core, and exact IPA output for code-switched Kanglish/Hinglish math sentences.\n\n## Subagents (optional)\n- compiler-agent: develop `scripts/build_fst.py` and rule bootstrapping\n- runtime-agent: develop `src/engine/fst_frontend.cpp`, `src/engine/fst_frontend.hpp`, and lock-free lookup / pre-tokenizer\n- test-agent: develop `tests/test_fst.py`, `tests/test_fst.cpp`, and benchmarks\n\n## Notes\n- Languages supported initially: `en`, `kn`, `hi`, `ta`, `te`.\n- Strict constraints: zero heap allocations in C++ runtime, file size under 40 KB per language pack, execution under 5 microseconds per sentence, consistent file naming using `src/engine/fst_frontend.hpp` and `src/engine/fst_frontend.cpp`.\n<!-- PLAN:END -->\n\n## Conversation\n\n### User\nBuild a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend for our TTS and singing engine, split into two parts:\n\n1. OFFLINE FST COMPILER (`scripts/build_fst.py` in Python):\n- Takes a target language code (e.g., `en`, `kn`, `hi`, `ta`, `te`) and a custom slang/code-switch dictionary (e.g., Kanglish/Hinglish words like \"macha\", \"yaar\", \"bro\" mapped to exact Universal IPA + stress markers `\u02c8`, `\u02cc`).\n- Uses `espeak-ng --ipa` offline as a rule bootstrapper over a core vocabulary + syllabification/stress rules, plus deterministic FST normalization rules for numbers, currency (`\u20b9800` -> `eight hundred rupees`), math symbols (`+`, `=`, `^2`), and punctuation pauses (`<PAUSE_SHORT>`, `<PAUSE_LONG>`).\n- Compiles the entire transducer into a flat, deduplicated Compressed Sparse Row (CSR) / Double-Array binary file (`data/fst/<lang>.bin`) under 40 KB per language, with zero external runtime dependencies.\n\n2. PRODUCTION FST EXECUTOR (`src/engine/fst_frontend.cpp` and `.hpp` in modern C++20, plus a thin TypeScript/WASM or Node N-API binding):\n- Loads `data/fst/<lang>.bin` directly via a read-only pointer (100% thread-safe, lock-free, zero heap allocations per query so it stays pinned inside CPU L3 cache across 192+ cores).\n- Executes longest-match O(N) FST traversal over UTF-8 input text, supporting mid-sentence code-switching (falling back to native Kannada/Hindi/Tamil FST tables when regional slang tokens appear inside English sentences).\n- Out\n\n### Architect\nWe are building a high-performance, 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend. The system is divided into an offline Python compiler that generates compact binary FST packs (`data/fst/<lang>.bin`), a zero-allocation modern C++20 runtime executor for lock-free thread-safe inference, bindings for integration, and a rigorous test suite enforcing strict size (< 40 KB), speed (< 5 microseconds per sentence), and accuracy constraints on mixed-language and code-switched inputs.\n\nThe implementation will proceed in four concrete steps: first, setting up the offline Python FST compiler with normalization and espeak-ng bootstrapping; second, implementing the C++20 zero-allocation runtime FST executor; third, writing the bindings and integration layer; and fourth, building the comprehensive test and benchmarking suite.\n\n### User\nFollow two strict implementation details:\n1. Use `src/engine/fst_frontend.hpp` and `src/engine/fst_frontend.cpp` consistently across all C++ code, bindings, and tests.\n2. Keep `data/fst/<lang>.bin` strictly under 40 KB by handling arbitrary number/currency expansion (`\u20b9800` -> `eight hundred rupees`, `200` -> `two hundred`) in a zero-allocation C++ pre-tokenizer pass before running the CSR FST longest-match IPA lookup.\n\n### Architect\nWe will structure the development of the pure-algorithmic FST Text-to-IPA frontend with complete architectural clarity and rigorous adherence to your constraints. \n\nTo maintain strict adherence to the size limit under 40 KB for `data/fst/<lang>.bin`, complex expansions like arbitrary numbers, math expressions, and currency conversion will be handled via a fast, zero-allocation C++ pre-tokenizer pass in `src/engine/fst_frontend.hpp` and `src/engine/fst_frontend.cpp`, leaving the compressed state machine dedicated entirely to phonetic grapheme-to-phoneme mapping and code-switched slang lexicons. \n\nThe Python compiler (`scripts/build_fst.py`) will bootstrap phonology from `espeak-ng --ipa` for core vocabulary, normalize IPA representations with precise stress markers (`\u02c8`, `\u02cc`), and serialize compact Compressed Sparse Row (CSR) / Double-Array binary tables. The C++20 engine will operate entirely lock-free with zero heap allocations, ensuring sub-microsecond latency and safe concurrent usage across high-core-count servers or embedded TTS runtimes. Bindings will expose this cleanly to higher-level JavaScript/TypeScript environments, and the test suite will rigorously validate performance and cross-language accuracy.",
+  "target_repo": "nachiopsinternational-star/TTS",
+  "schema_version": 1,
+  "chain_id": "t-5e4e6a84f3",
+  "chain_seq": 0,
+  "cycle_count": 0,
+  "review_revises": 0,
+  "quota_failures": 0,
+  "paused_until": "",
+  "target_branch": "",
+  "pr_url": "",
+  "plan_id": "plan-113aa57adb",
+  "plan_rev": 2,
+  "uploads_key": "",
+  "user_id": "",
+  "phase": "execute",
+  "status": "running",
+  "completed_steps": [],
+  "remaining_steps": [
+    "Step 1: Brand Theme and Shared HTML Shell",
+    "Step 2: Data Store and FST Language Packs",
+    "Step 3: Core C++ Engine and Python Compiler Source Files",
+    "Step 4: Bindings, Tests, and Home Page",
+    "Step 5: Catalog and Shop Page",
+    "Step 6: About and Engine Architecture Page",
+    "Step 7: Contact and Checkout Flow",
+    "Step 8: Application Logic, Search, Filter, Sort, and Cart",
+    "Step 9: Final Polish and Verification"
+  ],
+  "subagents": [],
+  "step_details": [
+    {
+      "step": "Step 1: Brand Theme and Shared HTML Shell",
+      "explanation": "Create brand.css with dark-mode terminal aesthetics and design tokens, plus shared header, navigation, mobile menu, and footer across all HTML pages.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 2: Data Store and FST Language Packs",
+      "explanation": "Create data.js containing products, FST language packs (en, kn, hi, ta, te) with slang and rules, benchmark metrics, and FAQs.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 3: Core C++ Engine and Python Compiler Source Files",
+      "explanation": "Implement scripts/build_fst.py for offline FST compilation and src/engine/fst_frontend.hpp & .cpp for zero-allocation C++20 execution.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 4: Bindings, Tests, and Home Page",
+      "explanation": "Create Node/WASM bindings, test suites (tests/test_fst.py & tests/test_fst.cpp), and build the immersive home page with an interactive live FST simulator.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 5: Catalog and Shop Page",
+      "explanation": "Build shop.html with interactive FST language pack downloads, hardware accelerator modules, and filtering/sorting.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 6: About and Engine Architecture Page",
+      "explanation": "Build about.html detailing the pure-algorithmic FST design, zero-neural-network guarantees, and multi-core CPU caching strategy.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 7: Contact and Checkout Flow",
+      "explanation": "Build contact.html and checkout.html with functional forms, order confirmation toast, and support hours.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 8: Application Logic, Search, Filter, Sort, and Cart",
+      "explanation": "Implement app.js with live search, dynamic language pack filtering, cart management, toast notifications, and scroll reveal animations.",
+      "substeps": [],
+      "status": "pending"
+    },
+    {
+      "step": "Step 9: Final Polish and Verification",
+      "explanation": "Perform rigorous validation check on all links, layout consistency, console errors, and ensure zero dead buttons across all pages.",
+      "substeps": [],
+      "status": "pending"
+    }
+  ],
+  "files_touched": [],
+  "test_status": {
+    "ran": false,
+    "passed": null,
+    "exit_code": null,
+    "output_tail": ""
+  },
+  "litellm_session_id": "sid-cc7b30464c2a4935bc8a1da6cf477049",
+  "last_failure": null,
+  "summary": "Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler, a zero-allocation C++20 runtime executor, WASM bindings, and a comprehensive test suite.\nDesign brief: {\"brand\": \"FST Text-to-IPA Engine \u2014 Ultra-Fast Algorithmic Phonetics\", \"mood\": \"blazing-fast, deterministic, zero-allocation, enterprise-grade\", \"palette\": {\"background\": \"#0a0f1d\", \"surface\": \"#121a2e\", \"ink\": \"#f1f5f9\", \"muted\": \"#94a3b8\", \"primary\": \"#38bdf8\", \"accent\": \"#f43f5e\"}, \"fonts\": \"Inter, system-ui, sans-serif + JetBrains Mono\", \"pages\": [\"index.html\", \"shop.html\", \"about.html\", \"contact.html\"], \"sections\": [\"hero\", \"trust strip\", \"interactive demo\", \"engine architecture\", \"benchmarks\", \"testimonials\", \"faq\", \"newsletter\"], \"interactions\": [\"mobile menu\", \"live FST demo simulator\", \"language switcher\", \"search & filter\", \"cart drawer\", \"toast\", \"scroll reveal\"], \"features\": [\"cart\", \"search\", \"filter\", \"sort\", \"checkout\", \"mobile-menu\", \"scroll-reveal\", \"newsletter\", \"fst-simulator\"]}",
+  "notes": [],
+  "compaction_count": 0,
+  "step_log": [],
+  "created_at": "2026-12-25T07:09:36+00:00",
+  "updated_at": "2026-12-25T07:14:32+00:00"
+}
