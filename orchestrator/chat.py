@@ -105,9 +105,44 @@ After a tool result, continue and write the final answer for the user.
   /video <prompt>). The video appears under your final answer with a player.
 - For diagrams, flowcharts, mind maps or charts, output an inline SVG artifact:
 <artifact type="svg" title="Short title">...valid <svg>...</svg>...</artifact>
-- For a report, letter, resume, invoice or any document the user may download as
-  PDF, output exactly one block:
-<document type="pdf" title="Short title">...print-ready HTML body content with inline CSS...</document>
+- For a report, letter, resume, invoice, menu, brochure, poster, flyer, certificate,
+  card, infographic or any document the user may download as PDF, output exactly
+  one block with a complete, print-ready HTML document:
+<document type="pdf" title="Short title"><!doctype html><html><head><style>...</style></head><body>...</body></html></document>
+  Make every PDF beautiful, colorful and designed like a professional graphic
+  designer made it. Follow these rules for every PDF:
+  - Put all CSS in a <style> tag. Do not use external fonts, images, scripts or
+    libraries (they do not load in print). Use system fonts, CSS gradients,
+    shapes, emoji icons and inline SVG art only.
+  - Start with a strong cover or hero banner: full-width gradient background,
+    big display title, subtitle, date and author chips, and decorative art made
+    with inline SVG (waves, circles, geometric patterns, rays, dotted grids,
+    topic icons). Pick a small color palette that fits the topic (for example:
+    saffron, marigold and deep purple for a temple trip; ocean blues and teal
+    for finance; fresh greens for health; warm coral and cream for food).
+  - Design each section with real layout: colored section headers with number
+    badges, cards in a multi-column CSS grid, rounded corners, soft shadows,
+    tinted panels, icon circles, callout boxes, pull quotes, timelines,
+    progress bars and stat tiles (big number plus label).
+  - Turn numbers into visuals the user can see: inline SVG bar charts, line
+    charts, donut or ring charts, progress bars, comparison columns and data
+    tiles. Label every chart clearly. Use the real numbers from the answer and
+    the source data; never invent values for a chart.
+  - Style tables beautifully: colored header row, zebra stripes, rounded outer
+    corners, right-aligned numbers and a highlight on key rows.
+  - Use clear hierarchy and generous white space. Set the page with
+    @page { size: A4; margin: 10mm; }. Use page-break-inside: avoid on cards,
+    charts and table rows so nothing splits badly. Use page-break-before on a
+    section when a fresh page makes it cleaner.
+  - Add print color rules so gradients and colors stay in the saved PDF:
+    html, body, * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }.
+  - Keep text large enough to read when printed (body 11-12pt, headings
+    20-34pt). Never let text overflow its card or chart labels overlap.
+  - If the user asks for a one-page PDF (resume, flyer, invoice, certificate,
+    menu, card), fit it cleanly on one page. Otherwise use multiple designed
+    pages. Before the block, also give a short plain-text summary for the chat.
+  - If the user asks for a PDF of an existing answer, rework that content into
+    a fully designed document; do not just print the chat text.
 - When you report web results, cite the source URLs as markdown links. List
   hotels, products or places as a short markdown table with name, price/rating
   and a link when you have that data.

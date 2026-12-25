@@ -860,16 +860,30 @@
     }
   }
 
+  function printColorCss() {
+    return "@media print{html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}}";
+  }
+
+  function withPrintColorCss(htmlDoc) {
+    const tag = "<style>" + printColorCss() + "</style>";
+    if (/<\/head>/i.test(htmlDoc)) return htmlDoc.replace(/<\/head>/i, tag + "</head>");
+    if (/<head[^>]*>/i.test(htmlDoc)) return htmlDoc.replace(/<head([^>]*)>/i, "<head$1>" + tag);
+    return htmlDoc.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8">' + tag + "</head>");
+  }
+
   function downloadPdf(title, content) {
     const win = window.open("", "_blank");
     if (!win) { toast("Allow pop-ups to save the PDF."); return; }
     const safeTitle = escapeHtml(title || "document");
-    const htmlDoc = sanitizeForPrint(content).replace(/<head>/i, '<head><title>' + safeTitle + '</title>');
+    let htmlDoc = sanitizeForPrint(content);
+    if (/<title>[\s\S]*?<\/title>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + safeTitle + '</title>');
+    else if (/<\/head>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<\/head>/i, '<title>' + safeTitle + '</title></head>');
+    htmlDoc = withPrintColorCss(htmlDoc);
     win.document.open();
     win.document.write(htmlDoc);
     win.document.close();
     setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 500);
-    toast("Print dialog opened. Choose 'Save as PDF'.");
+    toast("Print dialog opened. Choose 'Save as PDF' and turn on background graphics for full color.");
   }
 
   function documentNode(title, content) {
@@ -2150,36 +2164,169 @@
     const metaParts = [kind + " plan"];
     if (rev) metaParts.push("Revision " + rev);
     if (updated) metaParts.push("Updated " + updated);
+    const planTitle = goal || title || "Plan";
+    const planMeta = metaParts.join(" · ");
     return {
-      title: goal || title || "Plan",
-      meta: metaParts.join(" · "),
-      html: markdownToHtml(body),
+      title: planTitle,
+      meta: planMeta,
+      html: beautifyPlanHtml(markdownToHtml(body), planTitle, planMeta),
     };
+  }
+
+  const PLAN_BAR_COLORS = ["#6366f1", "#f97316", "#0ea5e9", "#ec4899", "#10b981", "#eab308", "#8b5cf6", "#ef4444"];
+
+  function planTableChart(table) {
+    const heads = Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent.trim().toLowerCase());
+    let col = -1;
+    const hints = ["cost", "budget", "amount", "price", "spend", "total"];
+    heads.forEach((h, i) => { if (col < 0 && hints.some((k) => h.indexOf(k) >= 0)) col = i; });
+    if (col < 0) return null;
+    const items = [];
+    Array.from(table.querySelectorAll("tbody tr")).forEach((tr) => {
+      const cells = tr.querySelectorAll("td");
+      const cell = cells[col];
+      if (!cell) return;
+      const text = cell.textContent.trim();
+      const nums = (text.match(/\d[\d,.]*\d|\d/g) || [])
+        .map((n) => parseFloat(n.replace(/,/g, "")))
+        .filter((n) => !isNaN(n));
+      if (!nums.length) return;
+      let value = Math.max.apply(null, nums);
+      if (/k\b/i.test(text) && value < 100) value *= 1000;
+      const label = cells[0] ? cells[0].textContent.trim() : "Item";
+      if (!value || value <= 0 || /^total|grand total/i.test(label)) return;
+      items.push({ label: label, value: value, text: text });
+    });
+    const rows = items.slice(0, 12);
+    if (rows.length < 2) return null;
+    const max = Math.max.apply(null, rows.map((r) => r.value)) || 1;
+    let html = '<div class="plan-chart"><div class="plan-chart-title">' + escapeHtml(heads[col]) + " chart</div>";
+    rows.forEach((r, i) => {
+      const pct = Math.max(5, Math.round((r.value / max) * 100));
+      const color = PLAN_BAR_COLORS[i % PLAN_BAR_COLORS.length];
+      html += '<div class="plan-chart-row"><div class="plan-chart-label">' + escapeHtml(short(r.label, 34)) + '</div>' +
+        '<div class="plan-chart-track"><div class="plan-chart-bar" style="width:' + pct + '%;background:' + color + '"></div></div>' +
+        '<div class="plan-chart-value">' + escapeHtml(short(r.text, 22)) + '</div></div>';
+    });
+    return html + "</div>";
+  }
+
+  function beautifyPlanHtml(bodyHtml, title, meta) {
+    const doc = new DOMParser().parseFromString('<div id="planRoot">' + bodyHtml + "</div>", "text/html");
+    const root = doc.getElementById("planRoot");
+    if (!root) return bodyHtml;
+    const sections = [];
+    const intro = [];
+    let current = null;
+    Array.from(root.childNodes).forEach((node) => {
+      if (node.nodeType === 1 && /^H2$/i.test(node.tagName)) {
+        current = { title: node.textContent.trim(), inner: node.innerHTML.trim(), nodes: [] };
+        sections.push(current);
+        return;
+      }
+      if (current) current.nodes.push(node);
+      else intro.push(node);
+    });
+    const heroTitle = title || "Plan";
+    let html = '<header class="plan-hero">' +
+      '<svg class="hero-art" viewBox="0 0 800 260" preserveAspectRatio="none" aria-hidden="true">' +
+      '<circle cx="690" cy="60" r="120" fill="rgba(255,255,255,.12)"/>' +
+      '<circle cx="760" cy="210" r="90" fill="rgba(255,255,255,.08)"/>' +
+      '<circle cx="60" cy="220" r="140" fill="rgba(255,255,255,.07)"/>' +
+      '<path d="M0 220 C 140 150, 280 280, 430 210 C 560 150, 680 250, 800 190 L 800 260 L 0 260 Z" fill="rgba(255,255,255,.10)"/>' +
+      '</svg><div class="hero-badge">PLAN DOCUMENT</div>' +
+      '<h1>' + escapeHtml(heroTitle) + '</h1>' +
+      (meta ? '<div class="hero-meta">' + escapeHtml(meta) + '</div>' : "") +
+      '<div class="hero-date">' + escapeHtml(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) + '</div>';
+    if (sections.length) {
+      html += '<div class="hero-toc">' + sections.map((s, i) => '<span class="toc-chip">' + (i + 1) + '. ' + escapeHtml(short(s.title, 38)) + '</span>').join("") + '</div>';
+    }
+    html += '</header><main class="plan-content">';
+    if (intro.length) {
+      html += '<div class="plan-intro">' + intro.map((n) => (n.nodeType === 1 ? n.outerHTML : escapeHtml((n.textContent || "").trim()))).join("") + '</div>';
+    }
+    sections.forEach((s, index) => {
+      html += '<section class="plan-section"><h2><span class="h2-num">' + (index + 1) + '</span>' + s.inner + '</h2>';
+      s.nodes.forEach((node) => {
+        if (node.nodeType !== 1) {
+          const text = (node.textContent || "").trim();
+          if (text) html += '<p>' + escapeHtml(text) + '</p>';
+          return;
+        }
+        html += node.outerHTML;
+        if (/^TABLE$/i.test(node.tagName) || (node.classList && node.classList.contains("table-wrap"))) {
+          const table = /^TABLE$/i.test(node.tagName) ? node : node.querySelector("table");
+          const chart = table ? planTableChart(table) : "";
+          if (chart) html += chart;
+        }
+      });
+      html += '</section>';
+    });
+    html += '</main><footer class="plan-foot">Generated with Nach AI · ' + escapeHtml(heroTitle) + '</footer>';
+    return html;
   }
 
   function openPrintWindow(title, meta, bodyHtml) {
     const win = window.open("", "_blank");
     if (!win) { toast("Allow pop-ups to save the PDF."); return; }
     const safeTitle = escapeHtml(title || "Plan");
-    const safeMeta = escapeHtml(meta || "");
-    const htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title><style>' +
-      '@page { margin: 16mm; } body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; line-height: 1.55; margin: 0; }' +
-      'h1 { font-size: 22px; margin: 0 0 4px; } .meta { color: #555; font-size: 12px; margin-bottom: 18px; }' +
-      'h2 { font-size: 17px; margin: 18px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }' +
-      'h3 { font-size: 15px; margin: 14px 0 5px; } p { margin: 6px 0; } ul, ol { margin: 6px 0 8px 22px; padding: 0; } li { margin: 3px 0; }' +
-      'a { color: #1d4ed8; text-decoration: underline; word-break: break-word; }' +
-      '.table-wrap { overflow: visible; } table { border-collapse: collapse; width: 100%; margin: 8px 0; }' +
-      'th, td { border: 1px solid #bbb; padding: 5px 7px; text-align: left; vertical-align: top; font-size: 12px; } th { background: #f3f4f6; }' +
-      'code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; font-size: 12px; }' +
-      'pre { background: #f6f7f9; padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 0; }' +
-      '.code-head, .code-btn, .py-out { display: none !important; } .code-wrap { border: 1px solid #ddd; border-radius: 6px; margin: 8px 0; }' +
-      'blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #ccc; color: #444; } img { max-width: 100%; }' +
-      '</style></head><body><h1>' + safeTitle + '</h1><div class="meta">' + safeMeta + '</div>' + bodyHtml + '</body></html>';
+    const css = [
+      "@page { size: A4; margin: 10mm 0; }",
+      "* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }",
+      "html, body { margin: 0; padding: 0; }",
+      "body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #1e1b3a; line-height: 1.55; background: #fff; font-size: 11.5px; }",
+      ".plan-hero { position: relative; overflow: hidden; padding: 34px 30px 26px; color: #fff; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 42%, #db2777 78%, #f97316 100%); page-break-after: avoid; }",
+      ".plan-hero .hero-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }",
+      ".plan-hero > *:not(.hero-art) { position: relative; }",
+      ".hero-badge { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .18em; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.22); border: 1px solid rgba(255,255,255,.35); margin-bottom: 10px; }",
+      ".plan-hero h1 { font-size: 27px; line-height: 1.18; margin: 0 0 8px; font-weight: 800; letter-spacing: -.01em; }",
+      ".hero-meta { font-size: 11px; opacity: .93; margin-bottom: 5px; }",
+      ".hero-date { font-size: 10px; opacity: .78; margin-bottom: 12px; }",
+      ".hero-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }",
+      ".toc-chip { font-size: 9.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.28); }",
+      ".plan-content { padding: 18px 30px 6px; }",
+      ".plan-intro { background: linear-gradient(135deg, #eef2ff, #fdf2f8); border: 1px solid #e0e7ff; border-radius: 14px; padding: 10px 16px; margin: 0 0 16px; }",
+      ".plan-intro p, .plan-intro ul, .plan-intro ol { margin: 4px 0; }",
+      ".plan-section { margin: 0 0 16px; page-break-inside: auto; }",
+      ".plan-section h2 { display: flex; align-items: center; gap: 9px; font-size: 16px; margin: 0 0 9px; padding: 9px 14px; color: #312e81; background: linear-gradient(90deg, #e0e7ff 0%, #ede9fe 55%, #fce7f3 100%); border-left: 5px solid #6366f1; border-radius: 10px; page-break-after: avoid; }",
+      ".h2-num { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px; background: linear-gradient(135deg, #6366f1, #db2777); color: #fff; font-size: 11px; font-weight: 800; flex: 0 0 auto; }",
+      ".plan-section h3 { font-size: 13.5px; margin: 12px 0 5px; color: #7c3aed; page-break-after: avoid; }",
+      ".plan-section h4 { font-size: 12px; margin: 10px 0 4px; color: #db2777; page-break-after: avoid; }",
+      ".plan-section p { margin: 5px 0; }",
+      ".plan-section ul, .plan-section ol { margin: 5px 0 9px 20px; padding: 0; }",
+      ".plan-section li { margin: 3px 0; }",
+      ".plan-section ul li::marker { color: #ec4899; }",
+      ".plan-section ol li::marker { color: #6366f1; font-weight: 700; }",
+      "a { color: #4338ca; text-decoration: none; border-bottom: 1px dotted #a5b4fc; word-break: break-word; }",
+      "strong { color: #1e1b4b; }",
+      "hr { border: 0; height: 2px; background: linear-gradient(90deg, #6366f1, #ec4899, #f97316); border-radius: 2px; margin: 12px 0; }",
+      ".table-wrap { margin: 8px 0 10px; border-radius: 12px; overflow: hidden; border: 1px solid #e0e7ff; }",
+      "table { border-collapse: collapse; width: 100%; margin: 0; }",
+      "th, td { padding: 6px 8px; text-align: left; vertical-align: top; font-size: 10.5px; border-bottom: 1px solid #eef2ff; }",
+      "th { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; font-weight: 700; border-bottom: 0; }",
+      "tbody tr:nth-child(even) { background: #f8faff; }",
+      "tbody tr:last-child td { border-bottom: 0; }",
+      "tr { page-break-inside: avoid; }",
+      ".plan-chart { margin: 8px 0 14px; padding: 12px 14px; border: 1px solid #e0e7ff; border-radius: 12px; background: linear-gradient(135deg, #f8faff, #fdf2f8); page-break-inside: avoid; }",
+      ".plan-chart-title { font-size: 10.5px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }",
+      ".plan-chart-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }",
+      ".plan-chart-label { flex: 0 0 34%; font-size: 10px; font-weight: 600; color: #312e81; }",
+      ".plan-chart-track { flex: 1 1 auto; height: 11px; background: #e0e7ff; border-radius: 999px; overflow: hidden; }",
+      ".plan-chart-bar { height: 100%; border-radius: 999px; min-width: 4px; }",
+      ".plan-chart-value { flex: 0 0 20%; font-size: 9.5px; text-align: right; color: #475569; }",
+      "code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: 10px; color: #be185d; }",
+      "pre { background: #f8faff; border: 1px solid #e0e7ff; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; margin: 6px 0; }",
+      "blockquote { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #ec4899; border-radius: 0 10px 10px 0; background: #fdf2f8; color: #4c1d95; }",
+      "img { max-width: 100%; border-radius: 10px; }",
+      ".code-head, .code-btn, .py-out { display: none !important; }",
+      ".plan-foot { margin-top: 10px; padding: 12px 30px 20px; font-size: 9.5px; color: #64748b; border-top: 2px solid #e0e7ff; }",
+    ].join("\n");
+    const htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title><style>' + css + '</style><style>' + printColorCss() + '</style></head><body>' + bodyHtml + '</body></html>';
     win.document.open();
     win.document.write(htmlDoc);
     win.document.close();
     setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 500);
-    toast("Print dialog opened. Choose 'Save as PDF'.");
+    toast("Print dialog opened. Choose 'Save as PDF' and turn on background graphics for full color.");
   }
 
   async function exportPlanPdf(planId) {
