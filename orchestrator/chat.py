@@ -46,6 +46,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+try:
+    from orchestrator import chat_tools
+except Exception:  # pragma: no cover
+    chat_tools = None
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
@@ -86,6 +90,13 @@ Available tools:
   the user asks for a video, clip, reel or animated video.
 - save_memory {"fact": "..."}: save one short, lasting fact about the user
   (name, city, likes, job, ongoing project). Use it only for durable facts.
+- Utility tools (standard library, no network unless noted): calculator,
+  date_time, uuid, random_number, password_generate, hash_text, base64_encode,
+  base64_decode, url_encode, url_decode, json_format, text_stats, word_count,
+  slugify, title_case, reverse_text, remove_duplicates, sort_lines,
+  extract_emails, extract_urls, regex_test, color_convert, csv_to_json, diff_text,
+  timezone_now, crypto_price (network), weather (network), currency_convert
+  (network), read_rss (network), qr_code.
 After a tool result, continue and write the final answer for the user.
 
 # Final answer format
@@ -1395,6 +1406,10 @@ def _run_tool(name: str, args: dict, state: dict, progress=None) -> str:
             state["memories"].append(fact)
             return "Saved to memory: " + fact
         return "No fact was given."
+    if chat_tools is not None:
+        extra = chat_tools.run_tool(name, args)
+        if extra is not None:
+            return extra
     return f"Unknown tool: {name}"
 
 
