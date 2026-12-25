@@ -1,0 +1,15 @@
+:root {
+  --bg: #fbf7f0;
+  --surface: #ffffff;
+  --surface-2: #f5efe6;
+  --ink: #2a1f14;
+  --muted: #6b5a47;
+  --primary: #8b5a2b;
+  --primary-ink: #ffffff;
+  --accent: #d4a017;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+
+#hero { background: linear-gradient(180deg, #fbf7f0, #f0e6d6); }
+.hero-art { background: radial-gradient(circle at 30% 30%, #d4a017, transparent 60%), var(--surface-2); }

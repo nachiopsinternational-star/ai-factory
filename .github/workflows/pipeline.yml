@@ -47,6 +47,10 @@ on:
         description: "Optional target repo (owner/repo or alias) checked out at target/"
         type: string
         default: ""
+      plan_kind:
+        description: "Plan kind for mode=plan: development or general"
+        type: string
+        default: "development"
 
 permissions:
   contents: read
@@ -77,6 +81,7 @@ jobs:
       client_msg_id: ${{ steps.request.outputs.client_msg_id }}
       plan_id: ${{ steps.request.outputs.plan_id }}
       target_repo: ${{ steps.load.outputs.target_repo || steps.request.outputs.target_repo }}
+      extra_repos: ${{ steps.request.outputs.extra_repos }}
       user_id: ${{ steps.request.outputs.user_id }}
     steps:
       - uses: actions/checkout@v4
@@ -98,6 +103,7 @@ jobs:
           IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
           IN_UPLOAD_KEY: ${{ github.event.client_payload.upload_key || '' }}
           IN_TARGET_REPO: ${{ github.event.client_payload.target_repo || inputs.target_repo || '' }}
+          IN_EXTRA_REPOS: ${{ github.event.client_payload.extra_repos || '' }}
           IN_TASK_ID: ${{ github.event.client_payload.task_id || github.event.client_payload.meta.task_id || inputs.task_id || '' }}
           IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
         run: |
@@ -133,6 +139,13 @@ jobs:
           target_repo = aliases.get(target_repo.lower(), target_repo)
           if target_repo and not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", target_repo):
               target_repo = ""
+          extra_repos = (os.environ.get("IN_EXTRA_REPOS") or "").strip()
+          # Keep only valid owner/repo entries, comma-separated.
+          clean_extras = []
+          for entry in (e.strip() for e in extra_repos.split(",") if e.strip()):
+              if re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", entry):
+                  clean_extras.append(entry)
+          extra_repos = ",".join(clean_extras)
 
           if not command and not os.environ.get("IN_TASK_ID"):
               print("error: command or task_id is required")
@@ -150,6 +163,7 @@ jobs:
               fh.write(f"plan_id={plan_id}\n")
               fh.write(f"upload_key={upload_key}\n")
               fh.write(f"target_repo={target_repo}\n")
+              fh.write(f"extra_repos={extra_repos}\n")
               fh.write(f"user_id={user_id}\n")
           print(f"mode={mode} thread={thread or '-'} command_chars={len(command)}")
           PY
@@ -289,9 +303,10 @@ jobs:
 
   chat:
     # Single fast job: no prepare dependency, no pip install, standard library only.
+    # Video chat fetches a static ffmpeg binary on demand inside the script.
     if: ${{ github.event.client_payload.mode == 'chat' || inputs.mode == 'chat' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -307,11 +322,15 @@ jobs:
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
           IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
+          IN_UPLOAD_KEY: ${{ github.event.client_payload.upload_key || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEY_BACKUP: ${{ secrets.GROQ_API_KEY_BACKUP }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_BACKUP: ${{ secrets.GEMINI_API_KEY_BACKUP }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
         run: |
           python - <<'PY'
           import os, re, sys
@@ -337,9 +356,12 @@ jobs:
           user_id = (os.environ.get("IN_USER_ID") or "").strip()
           if not re.match(r"^u-[a-f0-9]{12}$", user_id):
               user_id = ""
+          upload_key = (os.environ.get("IN_UPLOAD_KEY") or "").strip()
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{4,49}$", upload_key):
+              upload_key = ""
           sys.exit(
               orchestrator.chat.main(
-                  ["--message", message, "--thread-id", thread, "--client-msg-id", client_id, "--user-id", user_id, "--github-output"]
+                  ["--message", message, "--thread-id", thread, "--client-msg-id", client_id, "--user-id", user_id, "--upload-key", upload_key, "--github-output"]
               )
           )
           PY
@@ -365,6 +387,7 @@ jobs:
           IN_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
           IN_THREAD: ${{ github.event.client_payload.thread_id || inputs.thread_id || '' }}
           IN_PLAN_ID: ${{ github.event.client_payload.plan_id || '' }}
+          IN_PLAN_KIND: ${{ github.event.client_payload.plan_kind || inputs.plan_kind || '' }}
           IN_CLIENT_ID: ${{ github.event.client_payload.client_msg_id || inputs.client_msg_id || '' }}
           IN_USER_ID: ${{ github.event.client_payload.user_id || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -397,9 +420,12 @@ jobs:
           user_id = (os.environ.get("IN_USER_ID") or "").strip()
           if not re.match(r"^u-[a-f0-9]{12}$", user_id):
               user_id = ""
+          plan_kind = (os.environ.get("IN_PLAN_KIND") or "").strip().lower()
+          if plan_kind not in ("development", "general"):
+              plan_kind = ""
           sys.exit(
               orchestrator.plan.main(
-                  ["--message", message, "--plan-id", plan_id, "--client-msg-id", client_id, "--user-id", user_id, "--github-output"]
+                  ["--message", message, "--plan-id", plan_id, "--client-msg-id", client_id, "--user-id", user_id, "--kind", plan_kind, "--github-output"]
               )
           )
           PY
@@ -425,6 +451,7 @@ jobs:
           cache: pip
           cache-dependency-path: orchestrator/requirements.txt
       - run: pip install --quiet -r orchestrator/requirements.txt
+      - run: python -m playwright install --with-deps chromium
       - uses: actions/download-artifact@v4
         with:
           name: checkpoint
@@ -467,6 +494,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: plan
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          EXTRA_REPOS: ${{ needs.prepare.outputs.extra_repos }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -515,6 +543,7 @@ jobs:
           cache: pip
           cache-dependency-path: orchestrator/requirements.txt
       - run: pip install --quiet -r orchestrator/requirements.txt
+      - run: python -m playwright install --with-deps chromium
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -561,6 +590,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: execute
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          EXTRA_REPOS: ${{ needs.prepare.outputs.extra_repos }}
           TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'false' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}
@@ -613,6 +643,7 @@ jobs:
           cache: pip
           cache-dependency-path: orchestrator/requirements.txt
       - run: pip install --quiet -r orchestrator/requirements.txt
+      - run: python -m playwright install --with-deps chromium
       - uses: actions/download-artifact@v4
         with:
           name: checkpoint
@@ -655,6 +686,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           STAGE: review
           TARGET_REPO: ${{ needs.prepare.outputs.target_repo }}
+          EXTRA_REPOS: ${{ needs.prepare.outputs.extra_repos }}
           TARGET_REPO_TOKEN: ${{ env.USER_GITHUB_TOKEN || secrets.TARGET_REPO_TOKEN }}
           PIPELINE_AUTO_CONTINUE: ${{ vars.PIPELINE_AUTO_CONTINUE || 'false' }}
           RELAY_URL: ${{ secrets.RELAY_URL }}

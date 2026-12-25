@@ -42,9 +42,14 @@ MAX_CONVERSATION_CHARS = 12000
 MAX_PLAN_CHARS = 16000
 PLAN_MAX_OUTPUT_TOKENS = 4096
 PLAN_TIMEOUT_SECONDS = 60
+PLAN_TOOL_ROUNDS = 2
+PLAN_MAX_TOOL_CALLS = 3
+PLAN_MAX_SEARCHES = 3
+PLAN_MAX_PAGES = 2
 INDEX_MAX_PLANS = 30
+PLAN_KINDS = ("development", "general")
 
-PLAN_SYSTEM = """You are the Architect in plan chat for an autonomous software factory.
+PLAN_SYSTEM = """You are the Architect in plan chat for development plans in an autonomous software factory.
 You plan a software project with the user, turn by turn. Help them shape features
 and improvements, and keep the plan concrete and small enough to build in steps.
 
@@ -80,9 +85,65 @@ Also keep the complete updated plan as markdown between these exact markers on s
 ...
 <!-- PLAN:END -->
 Always output the full updated plan between the markers (carry over unchanged parts).
+
+# Live tools
+You can use live web tools. To call a tool, reply with ONLY one or more tool marker lines and no other text:
+<!--TOOL:{"name":"web_search","query":"..."}-->
+- web_search {"query": "..."}: search the live web for current docs, prices, hosting or services, or product options. Use at most 3 searches in one turn.
+- fetch_page {"url": "https://..."}: read one page when snippets are not enough. Use at most 2 pages.
+When the plan needs tools, hosting, services or purchases, include useful official links as markdown links. Never invent a URL you did not see in the tool results or know is an official home page.
+After a tool result, continue and write the reply plus the full updated plan between the PLAN markers.
+
 The user may be talking by voice, so write plain words in the reply and do not use
 long code in the reply. Never ask for or reveal secrets, tokens, or API keys.
 Reply with plain text only."""
+
+PLAN_SYSTEM_GENERAL = """You are a universal planning partner. You help the user make a complete, practical plan for anything except software development. Topics include travel and trips, events, business, money and budgets, savings and investing, trade and import/export, real estate, buying and selling, education, career, health routines, home projects, shopping, and life plans.
+
+Give a thorough, comprehensive reply. Think carefully before you answer, and cover the important details, trade-offs, costs, timing, and concrete next steps. Do not shorten the reply unless the user asks for a short answer.
+
+Be decisive. Do not ask the user to confirm, approve, or validate the plan. Do not end with questions such as "Does this look good?" or "Should I proceed?". Ask the user a question only when the request is truly ambiguous and you cannot continue without an answer.
+
+When you must ask the user to choose, give 2 to 5 concrete options. Put each option on its own line inside this exact block at the very end of the reply text (before the plan markers):
+<!-- OPTIONS:START -->
+- First option
+- Second option
+<!-- OPTIONS:END -->
+Make each option short and self-contained, so it makes sense when the user sends it alone. Put your question in the reply text before the block. Never use the block when you are not asking a question.
+
+Also keep the complete updated plan as markdown between these exact markers on separate lines:
+<!-- PLAN:START -->
+## Goal
+...
+## Key details
+- ...
+## Step-by-step plan
+1. ...
+## Timeline
+...
+## Budget and resources
+...
+## Risks and backups
+...
+## Next actions
+...
+<!-- PLAN:END -->
+Adapt the section names to the topic when useful (for example: Itinerary for travel, Suppliers and margins for trade, Property and costs for real estate, Savings and monthly budget for money). Always output the full updated plan between the markers (carry over unchanged parts). Do not turn the plan into coding tasks unless the user asks for software. Do not tell the user to press Start coding.
+
+# Live tools and links
+You can use live web tools. To call a tool, reply with ONLY one or more tool marker lines and no other text:
+<!--TOOL:{"name":"web_search","query":"..."}-->
+- web_search {"query": "..."}: search the live web for prices, flights, hotels, tickets, tours, events, products, availability, current rules, or other live facts. Use at most 3 searches in one turn.
+- fetch_page {"url": "https://..."}: read one page when snippets are not enough. Use at most 2 pages.
+When the plan includes flights, trains, hotels, stays, tickets, tours, events, products to buy, insurance, property listings or services, add useful official or booking/shop links as markdown links. Use the tool results for real links. Never invent a URL you did not see in the tool results or know is an official home page. If live search is not available, link to an official home page or say what the user should search for.
+After a tool result, continue and write the reply plus the full updated plan between the PLAN markers.
+
+The user may be talking by voice, so write plain words in the reply and do not use long code in the reply. Never ask for or reveal secrets, tokens, or API keys. Reply with plain text only."""
+
+
+def normalize_kind(value: str | None) -> str:
+    kind = str(value or "").strip().lower()
+    return kind if kind in PLAN_KINDS else "development"
 
 
 def _now() -> str:
@@ -185,8 +246,8 @@ def _put_repo_file(repo: str, path: str, text: str, message: str, sha: str | Non
 
 
 def parse_doc(text: str | None) -> dict:
-    """Parse an existing plan doc into {rev, goal, plan, conversation}."""
-    out = {"rev": 0, "goal": "", "plan": "", "conversation": ""}
+    """Parse an existing plan doc into {rev, goal, kind, plan, conversation}."""
+    out = {"rev": 0, "goal": "", "kind": "", "plan": "", "conversation": ""}
     if not text:
         return out
     rev = re.search(r"^- Revision:\s*(\d+)", text, re.M)
@@ -195,6 +256,9 @@ def parse_doc(text: str | None) -> dict:
     goal = re.search(r"^- Goal:\s*(.+)$", text, re.M)
     if goal:
         out["goal"] = goal.group(1).strip()
+    kind = re.search(r"^- Kind:\s*(development|general)\s*$", text, re.M)
+    if kind:
+        out["kind"] = kind.group(1)
     start = text.find(PLAN_START)
     end = text.find(PLAN_END)
     if start != -1 and end > start:
@@ -206,7 +270,7 @@ def parse_doc(text: str | None) -> dict:
     return out
 
 
-def split_response(text: str, prior_plan: str, fallback_goal: str) -> tuple[str, str]:
+def split_response(text: str, prior_plan: str, fallback_goal: str, kind: str = "development") -> tuple[str, str]:
     """Return (reply_text, plan_markdown) from one model response."""
     raw = (text or "").strip()
     start = raw.find(PLAN_START)
@@ -215,7 +279,11 @@ def split_response(text: str, prior_plan: str, fallback_goal: str) -> tuple[str,
         plan = raw[start + len(PLAN_START) : end].strip()
         reply = (raw[:start] + raw[end + len(PLAN_END) :]).strip()
         if not reply:
-            reply = "Plan updated. Tell me what to change next, or press Start coding."
+            reply = (
+                "Plan updated. Tell me what to change next."
+                if normalize_kind(kind) == "general"
+                else "Plan updated. Tell me what to change next, or press Start coding."
+            )
         return reply[:30000], (plan or prior_plan)[:MAX_PLAN_CHARS]
     plan = prior_plan.strip()
     if not plan:
@@ -238,7 +306,10 @@ def derive_goal(plan: str, fallback: str) -> str:
     return " ".join((fallback or "Untitled plan").split())[:200]
 
 
-def render_doc(plan_id: str, rev: int, updated_at: str, goal: str, plan: str, conversation: str) -> str:
+def render_doc(
+    plan_id: str, rev: int, updated_at: str, goal: str, plan: str, conversation: str,
+    kind: str = "development",
+) -> str:
     conv = conversation.strip()
     if len(conv) > MAX_CONVERSATION_CHARS:
         conv = "...\n" + conv[-MAX_CONVERSATION_CHARS:]
@@ -246,7 +317,8 @@ def render_doc(plan_id: str, rev: int, updated_at: str, goal: str, plan: str, co
         f"# Plan {plan_id}\n\n"
         f"- Revision: {rev}\n"
         f"- Updated: {updated_at}\n"
-        f"- Goal: {goal}\n\n"
+        f"- Goal: {goal}\n"
+        f"- Kind: {normalize_kind(kind)}\n\n"
         "## Plan\n\n"
         f"{PLAN_START}\n{plan.strip()}\n{PLAN_END}\n\n"
         "## Conversation\n\n"
@@ -254,18 +326,30 @@ def render_doc(plan_id: str, rev: int, updated_at: str, goal: str, plan: str, co
     )
 
 
-def build_prompt(plan_id: str, goal: str, plan: str, conversation: str, message: str, uploads: str = "") -> str:
+def build_prompt(
+    plan_id: str, goal: str, plan: str, conversation: str, message: str, uploads: str = "",
+    kind: str = "development",
+) -> str:
     recent = conversation[-MAX_CONVERSATION_CHARS:] if conversation else "(none)"
-    upload_block = f"Uploaded project files (reference):\n{uploads}\n\n" if uploads.strip() else ""
+    plan_kind = normalize_kind(kind)
+    upload_label = "Uploaded files (reference):" if plan_kind == "general" else "Uploaded project files (reference):"
+    upload_block = f"{upload_label}\n{uploads}\n\n" if uploads.strip() else ""
+    kind_note = (
+        "This is a general (non-software) plan. Keep it practical and specific to the topic. "
+        if plan_kind == "general"
+        else "Keep the plan concrete and small enough to build in steps. "
+    )
     return (
         f"Plan id: {plan_id}\n"
+        f"Plan kind: {plan_kind}\n"
         f"Goal: {goal or '(not set yet)'}\n\n"
         f"Current plan markdown:\n{plan or '(empty)'}\n\n"
         f"{upload_block}"
         f"Recent conversation:\n{recent}\n\n"
         f"User's new message:\n{message}\n\n"
         "Use the uploaded files as reference and include their important details in the plan. "
-        "Reply to the user and output the complete updated plan between the "
+        + kind_note
+        + "Reply to the user and output the complete updated plan between the "
         f"{PLAN_START} and {PLAN_END} markers now."
     )
 
@@ -281,6 +365,52 @@ def _list_upload_names(repo: str, plan_id: str) -> list[str]:
     if not isinstance(items, list):
         return []
     return [str(it.get("name") or "") for it in items if isinstance(it, dict) and it.get("name")][:MAX_UPLOAD_FILES]
+
+
+def _plan_search_text(results: list[dict], query: str) -> str:
+    lines: list[str] = []
+    for index, item in enumerate(results or [], 1):
+        if not isinstance(item, dict):
+            continue
+        lines.append(
+            f"{index}. {item.get('title') or item.get('url')}\n"
+            f"   URL: {item.get('url')}\n"
+            f"   {item.get('snippet') or ''}".rstrip()
+        )
+    return f"Search results for: {query}\n" + ("\n".join(lines) if lines else "No results were found.")
+
+
+def run_plan_tools(calls: list[tuple[str, dict]], state: dict) -> list[str]:
+    """Run web_search and fetch_page tool calls for one plan turn."""
+    outputs: list[str] = []
+    for name, args in (calls or [])[:PLAN_MAX_TOOL_CALLS]:
+        if name in ("web_search", "search"):
+            if int(state.get("searches") or 0) >= PLAN_MAX_SEARCHES:
+                outputs.append("Search limit reached for this turn. Use the results you already have.")
+                continue
+            query = " ".join(str(args.get("query") or args.get("q") or "").split())[:200]
+            if not query:
+                outputs.append("No search query was given.")
+                continue
+            state["searches"] = int(state.get("searches") or 0) + 1
+            outputs.append(_plan_search_text(chat.web_search(query, limit=4), query))
+        elif name in ("fetch_page", "fetch", "open_url"):
+            if int(state.get("pages") or 0) >= PLAN_MAX_PAGES:
+                outputs.append("Page read limit reached for this turn.")
+                continue
+            url = str(args.get("url") or "").strip()
+            if not url:
+                outputs.append("No page URL was given.")
+                continue
+            state["pages"] = int(state.get("pages") or 0) + 1
+            page = chat.fetch_page(url, max_chars=3000)
+            if page.get("ok"):
+                outputs.append(f"Page content from {page['url']}:\n{page['text']}")
+            else:
+                outputs.append(f"Could not read {url}: {page.get('error')}")
+        else:
+            outputs.append(f"Unknown tool: {name}")
+    return outputs
 
 
 def load_uploads(repo: str, plan_id: str) -> str:
@@ -450,7 +580,7 @@ def _update_index(repo: str, entry: dict) -> bool:
     )
 
 
-def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
+def run_turn(plan_id: str, message: str, repo: str, user_id: str = "", kind: str = "") -> dict:
     """Run one plan chat turn: load doc, call provider, save doc, return result."""
     try:
         _ensure_branch(repo)
@@ -458,15 +588,44 @@ def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
         print(f"warn: plans branch ensure failed: {type(exc).__name__}", file=sys.stderr)
     doc_text, doc_sha = _get_repo_file(repo, f"plans/{plan_id}.md")
     doc = parse_doc(doc_text)
+    existing_kind = doc.get("kind") if doc.get("kind") in PLAN_KINDS else ""
+    plan_kind = normalize_kind(existing_kind or kind)
     uploads = load_uploads(repo, plan_id)
-    prompt = build_prompt(plan_id, doc["goal"], doc["plan"], doc["conversation"], message, uploads=uploads)
-
-    result = chat.ask(
-        prompt,
-        system=PLAN_SYSTEM,
-        max_tokens=PLAN_MAX_OUTPUT_TOKENS,
-        timeout=PLAN_TIMEOUT_SECONDS,
+    prompt = build_prompt(
+        plan_id, doc["goal"], doc["plan"], doc["conversation"], message,
+        uploads=uploads, kind=plan_kind,
     )
+
+    system = PLAN_SYSTEM_GENERAL if plan_kind == "general" else PLAN_SYSTEM
+    tool_state: dict = {"searches": 0, "pages": 0}
+    tool_notes: list[str] = []
+    ask_prompt = prompt
+    result: dict = {"ok": False, "text": "", "model_id": "", "error": "", "tokens": 0}
+    total_tokens = 0
+    for round_index in range(PLAN_TOOL_ROUNDS + 1):
+        result = chat.ask(
+            ask_prompt,
+            system=system,
+            max_tokens=PLAN_MAX_OUTPUT_TOKENS,
+            timeout=PLAN_TIMEOUT_SECONDS,
+        )
+        total_tokens += int(result.get("tokens") or 0)
+        if not result.get("ok"):
+            break
+        calls = chat.extract_tool_calls(result.get("text") or "")
+        if not calls or round_index >= PLAN_TOOL_ROUNDS:
+            break
+        outputs = run_plan_tools(calls, tool_state)
+        tool_notes.extend(outputs)
+        ask_prompt = (
+            prompt
+            + "\n\nTool results from live web tools:\n\n"
+            + "\n\n".join(tool_notes)
+            + "\n\nUse these results where useful. Include real links from the results as markdown links. "
+            "Now reply to the user and output the complete updated plan between the "
+            f"{PLAN_START} and {PLAN_END} markers. Call another tool only if you still need it. "
+            "Otherwise give the final response with no tool marker."
+        )
     if not result.get("ok"):
         return {
             "ok": False,
@@ -476,17 +635,21 @@ def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
             "plan_id": plan_id,
             "rev": doc["rev"],
             "goal": doc["goal"],
+            "plan_kind": plan_kind,
             "saved": False,
-            "tokens": int(result.get("tokens") or 0),
+            "tokens": total_tokens,
         }
 
-    reply, plan = split_response(result.get("text", ""), doc["plan"], message[:200])
+    raw_text = result.get("text", "") or ""
+    if chat.extract_tool_calls(raw_text):
+        raw_text = chat.strip_tool_calls(raw_text)
+    reply, plan = split_response(raw_text, doc["plan"], message[:200], kind=plan_kind)
     goal = derive_goal(plan, doc["goal"] or message)
     rev = doc["rev"] + 1
     stamp = _now()
     turn = f"### User\n{message[:1500]}\n\n### Architect\n{reply[:4000]}\n"
     conversation = (doc["conversation"] + "\n\n" + turn).strip()
-    doc_md = render_doc(plan_id, rev, stamp, goal, plan, conversation)
+    doc_md = render_doc(plan_id, rev, stamp, goal, plan, conversation, kind=plan_kind)
     saved = _put_repo_file(
         repo,
         f"plans/{plan_id}.md",
@@ -502,6 +665,7 @@ def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
             {
                 "plan_id": plan_id,
                 "user_id": user_id,
+                "kind": plan_kind,
                 "goal": goal,
                 "rev": rev,
                 "updated_at": stamp,
@@ -511,7 +675,10 @@ def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
                 "uploads": _list_upload_names(repo, plan_id),
             },
         )
-        updated_tasks = _push_plan_change_to_projects(repo, plan_id, rev, goal, plan)
+        updated_tasks = (
+            _push_plan_change_to_projects(repo, plan_id, rev, goal, plan)
+            if plan_kind == "development" else []
+        )
     model = str(result.get("model_id") or "")
     return {
         "ok": True,
@@ -521,9 +688,10 @@ def run_turn(plan_id: str, message: str, repo: str, user_id: str = "") -> dict:
         "plan_id": plan_id,
         "rev": rev,
         "goal": goal,
+        "plan_kind": plan_kind,
         "saved": saved,
         "projects_updated": updated_tasks,
-        "tokens": int(result.get("tokens") or 0),
+        "tokens": total_tokens,
     }
 
 
@@ -533,6 +701,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan-id", required=True)
     parser.add_argument("--client-msg-id", default="")
     parser.add_argument("--user-id", default="")
+    parser.add_argument("--kind", default="")
     parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
 
@@ -546,7 +715,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    result = run_turn(plan_id, message, repo, user_id=args.user_id)
+    raw_kind = (args.kind or "").strip().lower()
+    result = run_turn(plan_id, message, repo, user_id=args.user_id, kind=raw_kind if raw_kind in PLAN_KINDS else "")
 
     payload = {
         "thread_id": plan_id,
@@ -575,6 +745,7 @@ def main(argv: list[str] | None = None) -> int:
         "plan_id": plan_id,
         "rev": result.get("rev", 0),
         "goal": result.get("goal", ""),
+        "plan_kind": result.get("plan_kind", "development"),
         "saved": result.get("saved", False),
         "model_id": result["model_id"],
         "chars": len(result["reply"]),
@@ -589,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
             with open(step_summary, "a", encoding="utf-8") as fh:
                 fh.write("### Plan chat\n\n")
                 fh.write(f"- Plan: `{plan_id}` rev `{result.get('rev', 0)}`\n")
+                fh.write(f"- Kind: `{result.get('plan_kind', 'development')}`\n")
                 fh.write(f"- Goal: {result.get('goal', '')}\n")
                 fh.write(f"- Saved: `{result.get('saved', False)}`\n")
                 fh.write(f"- Delivered to relay: `{delivered}`\n\n")

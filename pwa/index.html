@@ -99,6 +99,14 @@
     button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent; }
     button.mic.active { background: linear-gradient(135deg, #ef4444, #f97316); }
     .plan-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(99,102,241,.45); }
+    .plan-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .plan-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(10,16,32,.65); color: var(--text); box-shadow: none; cursor: pointer; white-space: normal; }
+    .plan-mode:hover { transform: none; filter: none; border-color: var(--accent); }
+    .plan-mode strong { font-size: 15px; }
+    .plan-mode .plan-mode-icon { font-size: 20px; }
+    .plan-mode .plan-mode-last { color: var(--muted); overflow-wrap: anywhere; }
+    .plan-mode.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(99,102,241,.45); background: linear-gradient(135deg, rgba(79,70,229,.22), rgba(124,58,237,.12)); }
+    html[data-theme="light"] .plan-mode { background: rgba(255,255,255,.85); }
     button:disabled { opacity: .45; cursor: not-allowed; filter: none; box-shadow: none; }
     .tabs { display: flex; gap: 6px; margin: 16px 0 0; padding: 0 18px; border-bottom: 1px solid var(--line); }
     .tab { background: transparent; color: var(--muted); border-radius: 12px 12px 0 0; padding: 12px 20px; font-weight: 600; transition: color .2s, background .2s; position: relative; }
@@ -175,6 +183,78 @@
       .tab { padding: 10px 14px; font-size: 13px; }
       main { padding: 14px; }
     }
+    /* Rich chat: markdown, artifacts, documents, diagrams, Python */
+    .bubble.rich { white-space: normal; max-width: 96%; width: fit-content; min-width: min(60%, 420px); }
+    .bubble.user .photo-chip { display: inline-block; font-size: 11px; background: rgba(0,0,0,.22); padding: 2px 8px; border-radius: 999px; margin-bottom: 5px; }
+    .md { display: flex; flex-direction: column; gap: 8px; }
+    .md p { margin: 0; line-height: 1.55; }
+    .md h3, .md h4, .md h5, .md h6 { margin: 4px 0 0; line-height: 1.3; }
+    .md h3 { font-size: 16px; } .md h4 { font-size: 15px; } .md h5, .md h6 { font-size: 14px; }
+    .md ul, .md ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; }
+    .md blockquote { margin: 0; padding: 4px 12px; border-left: 3px solid var(--accent); color: var(--muted); }
+    .md a { word-break: break-word; }
+    .md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: rgba(99,102,241,.16); padding: 1px 5px; border-radius: 5px; }
+    .md hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
+    .md img.md-img { max-width: 100%; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.2); }
+    .table-wrap { overflow-x: auto; max-width: 100%; }
+    .md table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+    .md th, .md td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+    .md th { background: rgba(99,102,241,.14); }
+    .code-wrap { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: rgba(5,8,20,.7); max-width: 100%; }
+    .code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 9px; background: rgba(99,102,241,.1); border-bottom: 1px solid var(--line); min-height: 28px; }
+    .code-lang { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+    .code-actions { display: flex; gap: 6px; margin-left: auto; }
+    .code-btn { padding: 3px 10px; font-size: 11px; border-radius: 8px; box-shadow: none; background: var(--chip); color: var(--text); border: 1px solid var(--line); }
+    .code-wrap pre { margin: 0; padding: 10px 12px; overflow-x: auto; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; word-break: normal; }
+    .code-wrap pre code { background: none; padding: 0; border-radius: 0; font-size: inherit; }
+    .py-out { padding: 10px 12px; border-top: 1px solid var(--line); background: rgba(0,0,0,.25); }
+    .py-out pre.py-stdout { margin: 0 0 8px; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, monospace; }
+    .py-out img.py-plot { max-width: 100%; border-radius: 10px; margin-top: 6px; background: #fff; }
+    .rich-loading { font-size: 12px; color: var(--muted); padding: 8px; }
+    .rich-fallback { margin: 0; padding: 10px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; overflow-x: auto; }
+    .mermaid-block { overflow-x: auto; padding: 6px; border-radius: 12px; background: rgba(0,0,0,.16); }
+    .mermaid-block svg { max-width: 100%; height: auto; }
+    details.think { border: 1px dashed var(--line); border-radius: 11px; padding: 6px 11px; background: rgba(15,23,42,.4); font-size: 13px; }
+    details.think summary { color: var(--accent-2); font-weight: 600; padding: 2px 0; }
+    details.think .think-body { margin-top: 6px; color: var(--muted); }
+    .artifact, .doc-card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: rgba(10,16,32,.65); width: 100%; }
+    .artifact-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 11px; background: rgba(99,102,241,.12); border-bottom: 1px solid var(--line); }
+    .artifact-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .artifact-title strong { font-size: 13px; overflow-wrap: anywhere; }
+    .artifact-badge { font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; flex: 0 0 auto; }
+    .artifact-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .artifact-actions button { box-shadow: none; }
+    .artifact-frame, .doc-frame { width: 100%; border: 0; display: block; background: #fff; }
+    .artifact-frame { height: 360px; }
+    .artifact-video { width: 100%; max-height: 70vh; display: block; background: #000; }
+    .doc-frame { height: 320px; }
+    .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(2,6,18,.82); backdrop-filter: blur(8px); display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+    .overlay[hidden] { display: none !important; }
+    .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); }
+    .overlay-title { font-size: 14px; overflow-wrap: anywhere; }
+    .overlay-frame { flex: 1; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .chat-img-preview { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+    #chatImagePrev { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px dashed var(--line); border-radius: 12px; }
+    #chatImagePrev[hidden] { display: none !important; }
+    .memory-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .memory-text { overflow-wrap: anywhere; }
+    .memory-item button { box-shadow: none; padding: 4px 10px; }
+    label.photo-btn { background: var(--chip); color: var(--text); border: 1px solid var(--line); cursor: pointer; padding: 7px 12px; border-radius: 11px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+    html[data-theme="light"] details.think, html[data-theme="light"] .artifact, html[data-theme="light"] .doc-card, html[data-theme="light"] .code-wrap { background: rgba(255,255,255,.85); }
+    html[data-theme="light"] .artifact-head, html[data-theme="light"] .code-head { background: rgba(79,70,229,.08); }
+    html[data-theme="light"] .bubble.user .photo-chip { background: rgba(255,255,255,.25); }
+    .chat-progress { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; opacity: .88; }
+    .typing { display: inline-flex; gap: 3px; align-items: center; flex: 0 0 auto; }
+    .typing i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; display: inline-block; animation: typingDot 1.2s infinite ease-in-out; }
+    .typing i:nth-child(2) { animation-delay: .15s; }
+    .typing i:nth-child(3) { animation-delay: .3s; }
+    @keyframes typingDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+    .followups { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 10px; }
+    .followup-chip { background: var(--chip); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 500; box-shadow: none; white-space: normal; text-align: left; }
+    .followup-chip:hover { border-color: var(--accent); filter: none; background: var(--panel-2); }
+    .bubble .meta .reply-copy { background: transparent; border: 0; box-shadow: none; color: var(--muted); padding: 2px 6px; font-size: 11px; font-weight: 600; }
+    .bubble .meta .reply-copy:hover { color: var(--text); filter: none; }
+    #chatThreadSelect { max-width: 230px; width: auto; background: var(--chip); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -289,6 +369,7 @@
         <div class="composer">
           <textarea id="projectInput" placeholder="Describe the project task, e.g. add a word_count tool with tests (Ctrl+Enter sends)"></textarea>
           <div id="projectUploads" class="small muted" style="margin:8px 0"></div>
+          <input id="extraRepos" type="text" placeholder="Extra GitHub repos (comma-separated, e.g. owner/repo)" style="width:100%;margin:8px 0" />
           <div class="actions">
             <div class="row">
               <label class="secondary small" for="projectUpload" style="cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid var(--border,#333)">Upload files</label>
@@ -306,15 +387,26 @@
       <div class="card">
         <div class="row between" style="margin-bottom:10px">
           <h2 style="margin:0">Quick chat</h2>
-          <span class="small muted">Thread: <span id="threadLabel" class="mono"></span></span>
+          <div class="row">
+            <select id="chatThreadSelect" title="Switch chat"></select>
+            <button id="newChat" class="secondary small" type="button" title="Start a fresh conversation">New chat</button>
+          </div>
         </div>
-        <div id="chatLog" class="chat"><div class="empty">Ask a quick question. Chat does not chain jobs.</div></div>
+        <div id="chatLog" class="chat"><div class="empty">Ask anything. The AI can search the web, think step by step, read photos and files, make images, videos and PDFs, build live mini-apps, and run Python in your browser.</div></div>
+        <div class="small muted" style="margin-top:8px">Try /help, /think, /search, /research, /image &lt;prompt&gt;, attach a photo or file, or paste a link. Slash commands are optional.</div>
       </div>
       <div class="card">
         <div class="composer">
-          <textarea id="chatInput" placeholder="Ask a quick question... (Ctrl+Enter sends)"></textarea>
+          <div id="chatImagePrev" hidden></div>
+          <textarea id="chatInput" placeholder="Ask anything... Attach a photo or file, paste a link, or use /think, /search, /research, /image (Ctrl+Enter sends)"></textarea>
           <div class="actions">
-            <span class="small muted">One fast answer, no continuation jobs.</span>
+            <div class="row">
+              <label class="photo-btn" for="chatImage" title="Attach a photo">📷 Photo</label>
+              <input id="chatImage" type="file" accept="image/*" hidden />
+              <label class="photo-btn" for="chatFile" title="Attach a file">📎 File</label>
+              <input id="chatFile" type="file" accept="image/*,application/pdf,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.log,.xml,.yaml,.yml,.html,.htm,.css,.js,.mjs,.cjs,.ts,.tsx,.jsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.sh,.bash,.sql,.ini,.cfg,.conf,.toml,.srt,.vtt" hidden />
+              <span class="small muted">Attach a photo, PDF, text, CSV, JSON or code file. You can also paste a photo.</span>
+            </div>
             <button id="sendChat">Send</button>
           </div>
         </div>
@@ -323,27 +415,58 @@
         <h2>Chat queue</h2>
         <div id="chatQueue" class="list"><div class="empty">No chat messages queued.</div></div>
       </div>
+      <div class="card">
+        <div class="row between">
+          <h2 style="margin:0">Memory</h2>
+          <button id="refreshMemory" class="secondary small" type="button">Refresh</button>
+        </div>
+        <div id="memoryList" class="list" style="margin-top:8px"><div class="empty">Loading memory...</div></div>
+        <div class="row" style="margin-top:10px">
+          <input id="memoryInput" type="text" placeholder="Add a fact the AI should remember..." style="flex:1;min-width:160px" />
+          <button id="addMemory" class="secondary small" type="button">Add</button>
+          <button id="clearMemory" class="secondary small" type="button">Clear</button>
+        </div>
+        <div class="small muted" style="margin-top:6px">The AI saves lasting facts here and uses them in later chats.</div>
+      </div>
     </section>
 
     <section id="viewPlan" class="view" role="tabpanel">
+      <div class="plan-modes" id="planModes">
+        <button type="button" id="planModeDev" class="plan-mode active" aria-pressed="true">
+          <span class="plan-mode-icon">🛠️</span>
+          <strong>Plan for development</strong>
+          <span class="small muted">Apps, websites, software features and code.</span>
+          <span class="small plan-mode-last" id="planModeDevLast"></span>
+        </button>
+        <button type="button" id="planModeGeneral" class="plan-mode" aria-pressed="false">
+          <span class="plan-mode-icon">🧭</span>
+          <strong>Plan for everything else</strong>
+          <span class="small muted">Travel, money, trade, real estate, events, business, study, home and more.</span>
+          <span class="small plan-mode-last" id="planModeGeneralLast"></span>
+        </button>
+      </div>
       <div class="card">
         <div class="row between" style="margin-bottom:10px">
-          <h2 style="margin:0">Plan chat</h2>
-          <span class="small muted">Plan: <span id="planLabel" class="mono"></span></span>
+          <h2 style="margin:0">Plan anything</h2>
+          <span class="row" style="gap:8px;align-items:center">
+            <span id="planKindBadge" class="artifact-badge">Development</span>
+            <span class="small muted">Plan: <span id="planLabel" class="mono"></span></span>
+          </span>
         </div>
         <div class="row" style="margin-bottom:10px">
           <button id="newPlan" class="secondary small" type="button">New plan</button>
           <button id="exportPlan" class="small" type="button">Start coding this plan</button>
+          <button id="exportPlanPdf" class="secondary small" type="button">Export PDF</button>
           <label class="secondary small" for="planUpload" style="cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid var(--border,#333)">Upload files</label>
           <input id="planUpload" type="file" multiple hidden>
           <span id="voiceStatus" class="small muted"></span>
         </div>
         <div id="planUploads" class="small muted" style="margin-bottom:10px"></div>
-        <div id="planLog" class="chat"><div class="empty">Describe your project idea or the next change. The architect plans with you. Talk or type.</div></div>
+        <div id="planLog" class="chat"><div class="empty">Describe your app, website or software feature. The architect plans with you. Talk or type.</div></div>
       </div>
       <div class="card">
         <div class="composer">
-          <textarea id="planInput" placeholder="Describe the project or the next change... (Ctrl+Enter sends)"></textarea>
+          <textarea id="planInput" placeholder="Describe the app, website or feature to build... (Ctrl+Enter sends)"></textarea>
           <div class="actions">
             <div class="row">
               <button id="micBtn" class="secondary mic" type="button">🎤 Talk</button>
@@ -383,7 +506,7 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=29" defer></script>
+  <script src="./app.js?v=35" defer></script>
   <script src="./account.js?v=4" defer></script>
 </body>
 </html>

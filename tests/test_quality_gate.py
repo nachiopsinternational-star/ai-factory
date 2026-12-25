@@ -15,7 +15,7 @@ GOOD_HTML = """<!doctype html>
 <main>
 <section id="hero"><h1>Fresh chocolate made by hand every morning</h1>
 <p class="lead">We make small batches of chocolate in our shop every day. Pick a box for a gift or a treat for yourself, and taste the difference fresh cocoa makes.</p>
-<button class="btn btn-primary" id="order">Order now</button></section>
+<button class="btn btn-primary" id="order" aria-label="Order now">Order now</button></section>
 <section id="products"><h2>Our products</h2><p>Explore truffles, bars and gift boxes. Each item has a clear price, weight and ingredients list so you can choose fast and order with confidence.</p>
 <div class="grid grid-3"><article class="card"><h3>Dark Truffles</h3><p>Rich cocoa with a soft center, rolled in bitter cocoa powder for a deep finish.</p><span class="price">$12</span></article></div></section>
 <section id="story"><h2>Our story</h2><p>Our family started this shop in 1998 and still roasts each batch by hand. We buy beans from small farms and pay a fair price for every harvest.</p>
@@ -23,6 +23,7 @@ GOOD_HTML = """<!doctype html>
 <section id="reviews"><h2>What guests say</h2><p>More than 400 regular guests visit us each week. They come for the dark truffles, the seasonal gift boxes and the free tasting table on Saturdays.</p>
 <p>Our staff know most guests by name and always pack a small sample with every order. Bring a friend and try the hot cocoa on the house.</p></section>
 <section id="faq"><h2>Common questions</h2><p>We ship every weekday and offer same day pickup. Gift notes are free, and we can wrap any box for a birthday or a holiday.</p></section>
+<section id="contact"><h2>Contact</h2><form><label class="field"><span>Email</span><input type="email" required></label><button type="submit">Send</button></form></section>
 </main>
 <footer class="site-footer"><p>Open daily from 9:00 to 19:00. Call us at 555-0100.</p></footer>
 <script src="app.js"></script></body></html>"""
@@ -60,6 +61,8 @@ GOOD_JS = """
     if (links) { links.classList.toggle('is-open'); }
   }
   document.getElementById('order').addEventListener('click', function () { addToCart(products[0].id); });
+  var form = document.querySelector('form');
+  if (form) { form.addEventListener('submit', function (e) { e.preventDefault(); showToast('Sent'); }); }
 })();
 """
 
@@ -70,11 +73,11 @@ class QualityGateTests(unittest.TestCase):
             base = Path(tmp)
             (base / "index.html").write_text(GOOD_HTML, encoding="utf-8")
             (base / "contact.html").write_text(
-                "<!doctype html><html><body><header class=\"site-header\"><nav class=\"nav container\">"
+                "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><header class=\"site-header\"><nav class=\"nav container\">"
                 '<a class="brand" href="index.html">Sweet Shop</a><ul class="nav-links"><li><a href="index.html">Home</a></li></ul></nav></header>'
-                "<h1>Contact us</h1><p>Visit our shop at 12 Main Street or call us any day of the week for orders and gift boxes.</p>"
+                "<main><h1>Contact us</h1><p>Visit our shop at 12 Main Street or call us any day of the week for orders and gift boxes.</p>"
                 "<p>Send us a message and we will reply within one working day. We also take orders for parties and events.</p>"
-                '<a href="index.html">Home</a></body></html>', encoding="utf-8")
+                '<a href="index.html">Home</a></main><footer class="site-footer"><p>Footer</p></footer><script src="app.js"></script></body></html>', encoding="utf-8")
             (base / "styles.css").write_text(STARTER_CSS, encoding="utf-8")
             (base / "brand.css").write_text(BRAND_CSS, encoding="utf-8")
             (base / "app.js").write_text(GOOD_JS, encoding="utf-8")

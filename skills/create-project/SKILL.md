@@ -23,6 +23,8 @@ Use this skill when the repo is empty or has no app yet. The architect plans the
 - Never leave a feature half done. Finish it before moving to the next step.
 - Write complete files. No placeholders, no TODO, no cut-off arrays.
 - Every page links styles.css, brand.css, and app.js.
+- Every page has <main> and <footer> elements and a viewport meta tag.
+- Every icon button and toggle has an aria-label.
 - Use inline SVG or CSS art for images. No broken image paths.
 
 ## Quality bar

@@ -5,7 +5,13 @@ Use this skill before marking a task as done. Run through every item.
 
 ## Checklist
 - [ ] Every page links styles.css, brand.css, and app.js.
+- [ ] Every page has <main> and <footer> elements.
+- [ ] Every page has a viewport meta tag.
 - [ ] Header markup matches the canonical layout: .brand, .nav-links, .nav-actions, .nav-toggle inside one .nav container.
+- [ ] Every icon button and toggle has an aria-label.
+- [ ] Cart persists to localStorage.
+- [ ] Forms validate and show a success state.
+- [ ] CSS has at least 15 rules and @media for responsive design.
 - [ ] No href="#" links. Every link goes to a real page or section.
 - [ ] No empty pages. Every page has real content.
 - [ ] No lorem ipsum or placeholder text.

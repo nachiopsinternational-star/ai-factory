@@ -16,11 +16,14 @@
     thread: "af_thread_id",
     queue: "af_queue_v1",
     planId: "af_plan_id",
+    planIds: "af_plan_ids_v1",
+    planKind: "af_plan_kind",
     voice: "af_voice_on",
     live: "af_live_on",
     targetRepo: "af_target_repo",
     uploadKey: "af_upload_key",
     uploadNames: "af_upload_names",
+    threads: "af_threads_v1",
   };
   const QUEUE_LIMIT = 60;
   const STATES = ["queued", "dispatched", "running", "needs-approval", "done"];
@@ -30,16 +33,37 @@
     status: null,
     queue: loadJson(STORE.queue, []),
     threadId: localStorage.getItem(STORE.thread) || newThreadId(),
-    planId: localStorage.getItem(STORE.planId) || newPlanId(),
+    planId: localStorage.getItem(STORE.planId) || "",
+    planKind: localStorage.getItem(STORE.planKind) === "general" ? "general" : "development",
+    planIds: loadJson(STORE.planIds, {}),
     sending: false,
     statusErrors: [],
     uploadKey: localStorage.getItem(STORE.uploadKey) || "",
     uploadNames: loadJson(STORE.uploadNames, []),
+    threads: loadJson(STORE.threads, []),
+    chatImage: null,
+    chatFile: null,
+    memory: null,
+    latestReply: "",
   };
   if (!Array.isArray(state.queue)) state.queue = [];
   if (!Array.isArray(state.uploadNames)) state.uploadNames = [];
+  if (!Array.isArray(state.threads)) state.threads = [];
+  if (!state.threads.some((t) => t && t.id === state.threadId)) {
+    state.threads.unshift({ id: state.threadId, title: "New chat", updated_at: new Date().toISOString() });
+  }
   localStorage.setItem(STORE.thread, state.threadId);
-  localStorage.setItem(STORE.planId, state.planId);
+  const legacyPlanId = state.planId;
+  if (!state.planIds || typeof state.planIds !== "object" || Array.isArray(state.planIds)) state.planIds = {};
+  for (const kindName of ["development", "general"]) {
+    if (typeof state.planIds[kindName] !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$/.test(state.planIds[kindName])) state.planIds[kindName] = "";
+  }
+  if (!state.planIds.development) {
+    state.planIds.development = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$/.test(legacyPlanId || "") ? legacyPlanId : newPlanId();
+  }
+  if (!state.planIds.general) state.planIds.general = newPlanId();
+  state.planId = state.planIds[state.planKind];
+  savePlanIds();
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -49,16 +73,22 @@
     checkpointStep: $("checkpointStep"), briefs: $("briefs"), queueList: $("queueList"),
     clearDone: $("clearDone"), refreshStatus: $("refreshStatus"), projectInput: $("projectInput"),
     sendProject: $("sendProject"), threadLabel: $("threadLabel"), chatLog: $("chatLog"),
-    chatInput: $("chatInput"), sendChat: $("sendChat"), chatQueue: $("chatQueue"),
+    chatInput: $("chatInput"), sendChat: $("sendChat"), chatQueue: $("chatQueue"), newChat: $("newChat"),
+    chatThreadSelect: $("chatThreadSelect"),
+    chatImage: $("chatImage"), chatImagePrev: $("chatImagePrev"), chatFile: $("chatFile"),
+    memoryList: $("memoryList"), memoryInput: $("memoryInput"), addMemory: $("addMemory"),
+    clearMemory: $("clearMemory"), refreshMemory: $("refreshMemory"),
     planLabel: $("planLabel"), planLog: $("planLog"), planInput: $("planInput"),
-    sendPlan: $("sendPlan"), newPlan: $("newPlan"), exportPlan: $("exportPlan"),
+    planKindBadge: $("planKindBadge"), planModeDev: $("planModeDev"), planModeGeneral: $("planModeGeneral"),
+    planModeDevLast: $("planModeDevLast"), planModeGeneralLast: $("planModeGeneralLast"),
+    sendPlan: $("sendPlan"), newPlan: $("newPlan"), exportPlan: $("exportPlan"), exportPlanPdf: $("exportPlanPdf"),
     planList: $("planList"), planQueue: $("planQueue"), voiceStatus: $("voiceStatus"),
     planUpload: $("planUpload"), planUploads: $("planUploads"),
     micBtn: $("micBtn"), liveBtn: $("liveBtn"), voiceBtn: $("voiceBtn"),
     pushBox: $("pushBox"), log: $("log"), toast: $("toast"), targetRepo: $("targetRepo"),
     themeToggle: $("themeToggle"),
     projectUpload: $("projectUpload"), projectUploads: $("projectUploads"),
-    clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"),
+    clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"), extraRepos: $("extraRepos"),
   };
   function updateNewRepoField() {
     if (!els.newRepoName || !els.targetRepo) return;
@@ -249,14 +279,750 @@
     window.open("./viewer.html?kind=plan&id=" + encodeURIComponent(planId), "_blank", "noopener");
   }
 
+  // ---------------------------------------------------------------- rich chat rendering
+
+  const RICH = { pyodide: null, mermaidPromise: null, seq: 0, frames: new Map(), videoCache: new Map(), chatSig: "" };
+  const scriptCache = {};
+  const ANIM_BRIDGE = `(function(){
+    try {
+      if (window.__afBridge) return;
+      window.__afBridge = true;
+      var paused = false, waiting = [], nativeRaf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
+      if (nativeRaf) {
+        window.requestAnimationFrame = function(cb) {
+          return nativeRaf(function(ts) {
+            if (paused) { waiting.push(cb); return; }
+            cb(ts);
+          });
+        };
+      }
+      function send(msg) { try { parent.postMessage(msg, "*"); } catch (e) {} }
+      var rec = null, chunks = [], timer = null;
+      function stopRec() { if (rec && rec.state !== "inactive") { try { rec.stop(); } catch (e) {} } }
+      window.addEventListener("message", function(ev) {
+        var d = ev.data || {};
+        if (!d || typeof d !== "object" || !d.type) return;
+        if (d.type === "af-anim-toggle") {
+          paused = !paused;
+          if (!paused) { var q = waiting.splice(0); q.forEach(function(cb) { window.requestAnimationFrame(cb); }); }
+          send({ type: "af-anim-state", frameId: d.frameId, paused: paused });
+        } else if (d.type === "af-record-start") {
+          var canvas = document.querySelector("canvas");
+          if (!canvas || typeof canvas.captureStream !== "function" || !window.MediaRecorder) {
+            send({ type: "af-record-error", frameId: d.frameId, error: "This preview needs a <canvas> animation to record as video." });
+            return;
+          }
+          try {
+            var mime = "";
+            ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].some(function(m) {
+              if (MediaRecorder.isTypeSupported(m)) { mime = m; return true; }
+              return false;
+            });
+            var stream = canvas.captureStream(30);
+            rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : { videoBitsPerSecond: 4000000 });
+            chunks = [];
+            rec.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
+            rec.onstop = function() {
+              var blob = new Blob(chunks, { type: "video/webm" });
+              rec = null; chunks = [];
+              if (timer) { clearTimeout(timer); timer = null; }
+              send({ type: "af-record-done", frameId: d.frameId, blob: blob });
+            };
+            rec.start();
+            var secs = Math.max(1, Math.min(30, Number(d.seconds) || 6));
+            timer = setTimeout(stopRec, secs * 1000);
+            send({ type: "af-record-started", frameId: d.frameId, seconds: secs });
+          } catch (err) {
+            rec = null;
+            send({ type: "af-record-error", frameId: d.frameId, error: String(err && err.message || err).slice(0, 140) });
+          }
+        } else if (d.type === "af-record-stop") {
+          stopRec();
+        }
+      });
+    } catch (e) {}
+  })();`;
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (!d || typeof d !== "object" || !d.frameId) return;
+    const entry = RICH.frames.get(String(d.frameId));
+    if (!entry) return;
+    if (d.type === "af-anim-state" && entry.onAnimState) entry.onAnimState(!!d.paused);
+    else if (d.type === "af-record-done" && entry.onRecordDone) entry.onRecordDone(d.blob);
+    else if (d.type === "af-record-error" && entry.onRecordError) entry.onRecordError(String(d.error || "Recording failed"));
+  });
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = String(filename || "download").replace(/[\\/:*?"<>|]+/g, "_");
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+    ));
+  }
+
+  function escapeAttr(value) {
+    return escapeHtml(value).replace(/\n/g, "&#10;");
+  }
+
+  function safeUrl(url, allowMail) {
+    const raw = String(url || "").trim();
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (allowMail && /^mailto:/i.test(raw)) return raw;
+    return "";
+  }
+
+  function inlineMd(raw) {
+    const hold = [];
+    const keep = (html) => { hold.push(html); return "\u0000I" + (hold.length - 1) + "\u0000"; };
+    let s = String(raw == null ? "" : raw);
+    s = s.replace(/`([^`]+)`/g, (_, code) => keep("<code>" + escapeHtml(code) + "</code>"));
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, alt, url) => {
+      const safe = safeUrl(url, false);
+      if (!safe) return escapeHtml(alt || "");
+      return keep('<img class="md-img" loading="lazy" src="' + escapeAttr(safe) + '" alt="' + escapeAttr(alt || "") + '">');
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, label, url) => {
+      const safe = safeUrl(url, true);
+      if (!safe) return escapeHtml(label);
+      return keep('<a href="' + escapeAttr(safe) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>');
+    });
+    s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/g, (m, pre, url) => (
+      pre + keep('<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(url) + '</a>')
+    ));
+    s = escapeHtml(s);
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/__([^_\n]+)__/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    s = s.replace(/(^|[^\w])_([^_\n]+)_/g, "$1<em>$2</em>");
+    s = s.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+    s = s.replace(/\u0000I(\d+)\u0000/g, (_, idx) => hold[Number(idx)] || "");
+    return s;
+  }
+
+  function markdownToHtml(source) {
+    const raw = String(source == null ? "" : source).replace(/\r\n?/g, "\n");
+    const blocks = [];
+    const holdBlock = (html) => { blocks.push(html); return "\u0000B" + (blocks.length - 1) + "\u0000"; };
+    let text = raw.replace(/```([A-Za-z0-9_+#.-]*)[ \t]*\n?([\s\S]*?)```/g, (_, langRaw, code) => {
+      const lang = String(langRaw || "").toLowerCase();
+      if (lang === "mermaid") {
+        return "\n\n" + holdBlock('<div class="mermaid-block" data-src="' + escapeAttr(code) + '"></div>') + "\n\n";
+      }
+      const isPy = lang === "python" || lang === "py";
+      const label = lang ? '<span class="code-lang">' + escapeHtml(lang) + '</span>' : "";
+      const buttons = '<button type="button" class="code-btn copy-btn">Copy</button>' +
+        (isPy ? '<button type="button" class="code-btn py-run">Run</button>' : "");
+      return "\n\n" + holdBlock(
+        '<div class="code-wrap"><div class="code-head">' + label +
+        '<span class="code-actions">' + buttons + '</span></div>' +
+        '<pre><code>' + escapeHtml(String(code).replace(/\n$/, "")) + '</code></pre>' +
+        '<div class="py-out" hidden></div></div>'
+      ) + "\n\n";
+    });
+    const lines = text.split("\n");
+    const out = [];
+    let para = [];
+    let list = null;
+    const flushPara = () => {
+      if (para.length) { out.push("<p>" + para.map(inlineMd).join("<br>") + "</p>"); para = []; }
+    };
+    const flushList = () => {
+      if (list) {
+        out.push("<" + list.type + ">" + list.items.map((it) => "<li>" + inlineMd(it) + "</li>").join("") + "</" + list.type + ">");
+        list = null;
+      }
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      const tokenMatch = trimmed.match(/^\u0000B(\d+)\u0000$/);
+      if (tokenMatch) { flushPara(); flushList(); out.push(blocks[Number(tokenMatch[1])] || ""); continue; }
+      if (!trimmed) { flushPara(); flushList(); continue; }
+      if (trimmed.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+        flushPara(); flushList();
+        const splitRow = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+        const head = splitRow(line);
+        const rows = [];
+        let j = i + 2;
+        while (j < lines.length && lines[j].trim() && lines[j].includes("|")) { rows.push(splitRow(lines[j])); j++; }
+        let html = '<div class="table-wrap"><table><thead><tr>' +
+          head.map((c) => "<th>" + inlineMd(c) + "</th>").join("") + "</tr></thead><tbody>";
+        for (const row of rows) {
+          html += "<tr>" + head.map((_, k) => "<td>" + inlineMd(row[k] || "") + "</td>").join("") + "</tr>";
+        }
+        html += "</tbody></table></div>";
+        out.push(html);
+        i = j - 1;
+        continue;
+      }
+      const heading = line.match(/^ {0,3}(#{1,4})\s+(.+?)\s*#*\s*$/);
+      if (heading) {
+        flushPara(); flushList();
+        const lvl = Math.min(heading[1].length + 2, 6);
+        out.push("<h" + lvl + ">" + inlineMd(heading[2]) + "</h" + lvl + ">");
+        continue;
+      }
+      if (/^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); flushList(); out.push("<hr>"); continue; }
+      if (/^ {0,3}>\s?/.test(line)) {
+        flushPara(); flushList();
+        const quoteLines = [];
+        while (i < lines.length && /^ {0,3}>\s?/.test(lines[i])) {
+          quoteLines.push(lines[i].replace(/^ {0,3}>\s?/, ""));
+          i++;
+        }
+        i--;
+        out.push("<blockquote><p>" + quoteLines.map(inlineMd).join("<br>") + "</p></blockquote>");
+        continue;
+      }
+      const ul = line.match(/^\s*[-*+]\s+(.*)$/);
+      const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ul || ol) {
+        flushPara();
+        const type = ul ? "ul" : "ol";
+        if (!list || list.type !== type) { flushList(); list = { type, items: [] }; }
+        list.items.push((ul || ol)[1]);
+        continue;
+      }
+      if (list) flushList();
+      para.push(trimmed);
+    }
+    flushPara(); flushList();
+    return out.join("");
+  }
+
+  function loadScriptOnce(src) {
+    if (scriptCache[src]) return scriptCache[src];
+    scriptCache[src] = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => { delete scriptCache[src]; reject(new Error("Could not load " + src)); };
+      document.head.appendChild(script);
+    });
+    return scriptCache[src];
+  }
+
+  function ensureMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (!RICH.mermaidPromise) {
+      RICH.mermaidPromise = loadScriptOnce("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js").then(() => {
+        if (!window.mermaid) throw new Error("mermaid missing");
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: document.documentElement.getAttribute("data-theme") === "light" ? "default" : "dark",
+        });
+        return window.mermaid;
+      }).catch((err) => { RICH.mermaidPromise = null; throw err; });
+    }
+    return RICH.mermaidPromise;
+  }
+
+  async function renderMermaidBlock(node) {
+    const src = node.getAttribute("data-src") || "";
+    if (!src) return;
+    node.innerHTML = '<div class="rich-loading">Loading diagram...</div>';
+    try {
+      const mermaid = await ensureMermaid();
+      const id = "mmd-" + (++RICH.seq);
+      const rendered = await mermaid.render(id, src);
+      node.innerHTML = rendered && rendered.svg ? rendered.svg : "";
+    } catch (_) {
+      node.textContent = "";
+      node.appendChild(el("pre", "rich-fallback", src));
+    }
+  }
+
+  function ensurePyodide() {
+    if (RICH.pyodide) return Promise.resolve(RICH.pyodide);
+    if (!RICH.pyodidePromise) {
+      RICH.pyodidePromise = loadScriptOnce("https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js").then(async () => {
+        if (!window.loadPyodide) throw new Error("Pyodide missing");
+        RICH.pyodide = await window.loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/" });
+        return RICH.pyodide;
+      }).catch((err) => { RICH.pyodidePromise = null; throw err; });
+    }
+    return RICH.pyodidePromise;
+  }
+
+  async function runPython(code, outEl, btn) {
+    outEl.hidden = false;
+    outEl.textContent = "Loading Python in your browser (first run takes a few seconds)...";
+    if (btn) { btn.disabled = true; btn.textContent = "Running..."; }
+    try {
+      const py = await ensurePyodide();
+      outEl.textContent = "Running...";
+      let stdout = "";
+      py.setStdout({ batched: (line) => { stdout += line + "\n"; } });
+      py.setStderr({ batched: (line) => { stdout += line + "\n"; } });
+      try { await py.loadPackagesFromImports(code); } catch (_) {}
+      let result;
+      try {
+        result = await py.runPythonAsync(code);
+      } catch (err) {
+        stdout += "\n" + String(err && err.message ? err.message : err);
+      }
+      let plotsProxy = null;
+      try {
+        plotsProxy = await py.runPython(
+          'import sys\n' +
+          '_plots = []\n' +
+          'if "matplotlib" in sys.modules:\n' +
+          '    _mp = sys.modules.get("matplotlib.pyplot")\n' +
+          '    if _mp is not None:\n' +
+          '        import io as _io, base64 as _b64\n' +
+          '        for _n in _mp.get_fignums():\n' +
+          '            _f = _mp.figure(_n)\n' +
+          '            _buf = _io.BytesIO()\n' +
+          '            _f.savefig(_buf, format="png", bbox_inches="tight")\n' +
+          '            _plots.append(_b64.b64encode(_buf.getvalue()).decode())\n' +
+          '            _mp.close(_f)\n' +
+          '_plots\n'
+        );
+      } catch (_) { plotsProxy = null; }
+      const plots = plotsProxy && plotsProxy.toJs ? plotsProxy.toJs() : (plotsProxy || []);
+      outEl.textContent = "";
+      if (stdout.trim()) outEl.appendChild(el("pre", "py-stdout", stdout.trim()));
+      if (result !== undefined && result !== null && String(result).trim()) outEl.appendChild(el("pre", "py-stdout", String(result)));
+      for (const b64 of plots) {
+        const img = document.createElement("img");
+        img.className = "py-plot";
+        img.src = "data:image/png;base64," + b64;
+        img.alt = "Python chart";
+        outEl.appendChild(img);
+      }
+      if (!outEl.childNodes.length) outEl.appendChild(el("div", "small muted", "Ran with no output."));
+    } catch (err) {
+      outEl.textContent = "Python could not run: " + String(err && err.message ? err.message : err);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Run"; }
+    }
+  }
+
+  function copyText(text, btn) {
+    const done = () => {
+      if (!btn) return;
+      const old = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = old; }, 1200);
+    };
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (_) {}
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function hydrateRich(root) {
+    root.querySelectorAll(".code-wrap").forEach((wrap) => {
+      const codeEl = wrap.querySelector("code");
+      const copyBtn = wrap.querySelector(".copy-btn");
+      if (copyBtn && codeEl) copyBtn.onclick = () => copyText(codeEl.textContent || "", copyBtn);
+      const runBtn = wrap.querySelector(".py-run");
+      const outEl = wrap.querySelector(".py-out");
+      if (runBtn && outEl && codeEl) runBtn.onclick = () => runPython(codeEl.textContent || "", outEl, runBtn);
+    });
+    root.querySelectorAll(".mermaid-block").forEach((node) => renderMermaidBlock(node));
+  }
+
+  function wrapHtmlDoc(content, extraCss, bridge) {
+    const src = String(content || "");
+    const bridgeTag = bridge ? ("<script>" + ANIM_BRIDGE + "</script>") : "";
+    if (/<html[\s>]/i.test(src)) {
+      if (!bridge) return src;
+      if (/<head[\s>]/i.test(src)) return src.replace(/<head([^>]*)>/i, "<head$1>" + bridgeTag);
+      return src.replace(/<html([^>]*)>/i, "<html$1><head>" + bridgeTag + "</head>");
+    }
+    const css = extraCss || "body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:16px;line-height:1.55;color:#111;background:#fff}";
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>' + css + '</style>' + bridgeTag + '</head><body>' + src + '</body></html>';
+  }
+
+  function extractAttrs(attrText) {
+    const attrs = {};
+    const re = /([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let m;
+    while ((m = re.exec(attrText || ""))) attrs[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : (m[3] || "");
+    return attrs;
+  }
+
+  function openOverlay(title, html) {
+    let overlay = document.getElementById("afOverlay");
+    if (!overlay) {
+      overlay = el("div", "overlay");
+      overlay.id = "afOverlay";
+      overlay.hidden = true;
+      const head = el("div", "overlay-head");
+      const titleEl = el("strong", "overlay-title");
+      const close = el("button", "secondary small", "Close");
+      close.type = "button";
+      head.appendChild(titleEl);
+      head.appendChild(close);
+      const frame = document.createElement("iframe");
+      frame.className = "overlay-frame";
+      frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals");
+      overlay.appendChild(head);
+      overlay.appendChild(frame);
+      document.body.appendChild(overlay);
+      close.onclick = () => { overlay.hidden = true; frame.srcdoc = ""; };
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close.click(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !overlay.hidden) close.click(); });
+    }
+    overlay.querySelector(".overlay-title").textContent = title || "Preview";
+    overlay.querySelector(".overlay-frame").srcdoc = wrapHtmlDoc(html);
+    overlay.hidden = false;
+  }
+
+  function artifactNode(type, title, content) {
+    const kind = String(type || "html").toLowerCase();
+    const card = el("div", "artifact");
+    const head = el("div", "artifact-head");
+    const label = el("div", "artifact-title");
+    label.appendChild(el("span", "artifact-badge", kind.toUpperCase()));
+    label.appendChild(el("strong", "", title || "Preview"));
+    head.appendChild(label);
+    const actions = el("div", "artifact-actions");
+    head.appendChild(actions);
+    card.appendChild(head);
+    if (kind === "markdown" || kind === "md" || kind === "text") {
+      const body = el("div", "md artifact-md");
+      body.style.padding = "10px 12px";
+      body.innerHTML = markdownToHtml(content);
+      card.appendChild(body);
+      hydrateRich(body);
+      const copy = el("button", "secondary small", "Copy");
+      copy.type = "button";
+      copy.onclick = () => copyText(content, copy);
+      actions.appendChild(copy);
+      return card;
+    }
+    if (kind === "video") {
+      let info = {};
+      try { info = JSON.parse(content || "{}"); } catch (_) { info = { key: String(content || "").trim() }; }
+      const key = String((info && info.key) || "").trim();
+      const video = document.createElement("video");
+      video.className = "artifact-video";
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.hidden = true;
+      const status = el("div", "small muted", "Loading video...");
+      status.style.padding = "10px 12px";
+      card.appendChild(status);
+      card.appendChild(video);
+      const dl = el("button", "secondary small", "Download");
+      dl.type = "button";
+      dl.disabled = true;
+      dl.onclick = () => {
+        const cached = RICH.videoCache.get(key);
+        if (!cached || !cached.url) return;
+        const a = document.createElement("a");
+        a.href = cached.url;
+        a.download = String(title || "video").replace(/[\\/:*?"<>|]+/g, "_") + ".mp4";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      };
+      const full = el("button", "secondary small", "Full screen");
+      full.type = "button";
+      full.onclick = () => { try { if (video.requestFullscreen) video.requestFullscreen(); } catch (_) {} };
+      actions.appendChild(dl);
+      actions.appendChild(full);
+      const loadVideo = () => {
+        if (!key) return Promise.reject(new Error("Missing video key"));
+        const cached = RICH.videoCache.get(key);
+        if (cached && cached.url) return Promise.resolve(cached.url);
+        if (cached && cached.promise) return cached.promise;
+        const secret = getSecret();
+        if (!secret) return Promise.reject(new Error("Save the relay secret first"));
+        const promise = fetchWithTimeout(RELAY_URL + "/chat/video/" + encodeURIComponent(key), {
+          headers: { "Authorization": "Bearer " + secret },
+        }, 90000).then(async (res) => {
+          if (!res.ok) {
+            let detail = res.statusText || "video failed";
+            try { const d = await res.json(); detail = d.detail || detail; } catch (_) {}
+            throw new Error(typeof detail === "string" ? detail : "video download failed");
+          }
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          RICH.videoCache.set(key, { url: url, promise: null });
+          return url;
+        }).catch((err) => {
+          const cur = RICH.videoCache.get(key);
+          if (cur && !cur.url) RICH.videoCache.delete(key);
+          throw err;
+        });
+        RICH.videoCache.set(key, { url: "", promise: promise });
+        return promise;
+      };
+      loadVideo().then((url) => {
+        video.src = url;
+        video.hidden = false;
+        status.hidden = true;
+        dl.disabled = false;
+      }).catch((err) => {
+        status.textContent = "Could not load the video: " + String(err && err.message ? err.message : err);
+      });
+      return card;
+    }
+    const frame = document.createElement("iframe");
+    frame.className = "artifact-frame";
+    frame.setAttribute("sandbox", kind === "svg" ? "" : "allow-scripts allow-forms allow-modals");
+    frame.setAttribute("title", title || "Artifact");
+    const isAnimation = kind === "html" || kind === "animation";
+    frame.srcdoc = wrapHtmlDoc(
+      content,
+      kind === "svg" ? "body{margin:0;display:flex;align-items:center;justify-content:center;min-height:92vh;background:transparent}" : "",
+      isAnimation
+    );
+    if (isAnimation) {
+      const frameId = "af-frame-" + (++RICH.seq);
+      const post = (msg) => {
+        try { frame.contentWindow.postMessage(Object.assign({ frameId: frameId }, msg), "*"); } catch (_) {}
+      };
+      const pauseBtn = el("button", "secondary small", "Pause");
+      pauseBtn.type = "button";
+      pauseBtn.onclick = () => post({ type: "af-anim-toggle" });
+      const recordBtn = el("button", "secondary small", "Record video");
+      recordBtn.type = "button";
+      let recording = false;
+      let safety = null;
+      const stopRecordingUi = () => {
+        recording = false;
+        recordBtn.disabled = false;
+        recordBtn.textContent = "Record video";
+        if (safety) { clearTimeout(safety); safety = null; }
+      };
+      RICH.frames.set(frameId, {
+        onAnimState: (paused) => { pauseBtn.textContent = paused ? "Play" : "Pause"; },
+        onRecordDone: (blob) => {
+          stopRecordingUi();
+          if (!blob) { toast("Recording returned no data."); return; }
+          downloadBlob(blob, (title || "animation") + ".webm");
+          toast("Animation saved as a WebM video.");
+        },
+        onRecordError: (msg) => { stopRecordingUi(); toast(msg || "Recording failed."); },
+      });
+      if (RICH.frames.size > 80) RICH.frames.delete(RICH.frames.keys().next().value);
+      recordBtn.onclick = () => {
+        if (recording) { post({ type: "af-record-stop" }); return; }
+        recording = true;
+        recordBtn.disabled = true;
+        recordBtn.textContent = "Recording…";
+        post({ type: "af-record-start", seconds: 6 });
+        safety = setTimeout(() => { if (recording) stopRecordingUi(); }, 12000);
+      };
+      actions.appendChild(pauseBtn);
+      actions.appendChild(recordBtn);
+    }
+    const openBtn = el("button", "secondary small", "Open full screen");
+    openBtn.type = "button";
+    openBtn.onclick = () => openOverlay(title || "Preview", content);
+    actions.appendChild(openBtn);
+    card.appendChild(frame);
+    return card;
+  }
+
+  function sanitizeForPrint(raw) {
+    try {
+      const doc = new DOMParser().parseFromString(wrapHtmlDoc(raw), "text/html");
+      doc.querySelectorAll("script,iframe,object,embed,link,base,form").forEach((n) => n.remove());
+      doc.querySelectorAll("*").forEach((n) => {
+        for (const attr of Array.from(n.attributes)) {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith("on")) { n.removeAttribute(attr.name); continue; }
+          if (/^(href|src|xlink:href)$/.test(name) && /^\s*javascript:/i.test(attr.value)) n.removeAttribute(attr.name);
+        }
+      });
+      return "<!doctype html>\n" + doc.documentElement.outerHTML;
+    } catch (_) {
+      return "<!doctype html><body>" + escapeHtml(String(raw || "")) + "</body>";
+    }
+  }
+
+  function downloadPdf(title, content) {
+    const win = window.open("", "_blank");
+    if (!win) { toast("Allow pop-ups to save the PDF."); return; }
+    const safeTitle = escapeHtml(title || "document");
+    const htmlDoc = sanitizeForPrint(content).replace(/<head>/i, '<head><title>' + safeTitle + '</title>');
+    win.document.open();
+    win.document.write(htmlDoc);
+    win.document.close();
+    setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 500);
+    toast("Print dialog opened. Choose 'Save as PDF'.");
+  }
+
+  function documentNode(title, content) {
+    const card = el("div", "doc-card");
+    const head = el("div", "artifact-head");
+    const label = el("div", "artifact-title");
+    label.appendChild(el("span", "artifact-badge", "PDF"));
+    label.appendChild(el("strong", "", title || "Document"));
+    head.appendChild(label);
+    const actions = el("div", "artifact-actions");
+    const pdfBtn = el("button", "small", "Download PDF");
+    pdfBtn.type = "button";
+    pdfBtn.onclick = () => downloadPdf(title || "document", content);
+    const htmlBtn = el("button", "secondary small", "Open preview");
+    htmlBtn.type = "button";
+    htmlBtn.onclick = () => openOverlay(title || "Document", content);
+    actions.appendChild(pdfBtn);
+    actions.appendChild(htmlBtn);
+    head.appendChild(actions);
+    const frame = document.createElement("iframe");
+    frame.className = "doc-frame";
+    frame.setAttribute("sandbox", "");
+    frame.setAttribute("title", title || "Document");
+    frame.srcdoc = wrapHtmlDoc(content);
+    card.appendChild(head);
+    card.appendChild(frame);
+    return card;
+  }
+
+  function renderRichText(container, text) {
+    const raw = String(text || "");
+    const re = /<(artifact|document)\b([^>]*)>([\s\S]*?)<\/\1>|<(think|thinking)>([\s\S]*?)<\/\4>/gi;
+    let last = 0;
+    let match;
+    const addMarkdown = (segment) => {
+      const trimmed = String(segment || "").trim();
+      if (!trimmed) return;
+      const div = el("div", "md");
+      div.innerHTML = markdownToHtml(trimmed);
+      hydrateRich(div);
+      container.appendChild(div);
+    };
+    while ((match = re.exec(raw))) {
+      addMarkdown(raw.slice(last, match.index));
+      if (match[1]) {
+        const attrs = extractAttrs(match[2]);
+        if (match[1].toLowerCase() === "artifact") {
+          container.appendChild(artifactNode(attrs.type || "html", attrs.title || "", match[3]));
+        } else {
+          container.appendChild(documentNode(attrs.title || "", match[3]));
+        }
+      } else {
+        const details = document.createElement("details");
+        details.className = "think";
+        const summary = document.createElement("summary");
+        summary.textContent = "Thinking";
+        const body = el("div", "md think-body");
+        body.innerHTML = markdownToHtml(String(match[5] || "").trim());
+        details.appendChild(summary);
+        details.appendChild(body);
+        container.appendChild(details);
+        hydrateRich(body);
+      }
+      last = re.lastIndex;
+    }
+    addMarkdown(raw.slice(last));
+    if (!container.childNodes.length) {
+      const div = el("div", "md");
+      div.innerHTML = markdownToHtml(raw);
+      hydrateRich(div);
+      container.appendChild(div);
+    }
+  }
+
+  function parseReplyFollowups(text) {
+    const raw = String(text || "");
+    const re = /<!--\s*FOLLOWUPS:START\s*-->([\s\S]*?)<!--\s*FOLLOWUPS:END\s*-->/i;
+    const match = raw.match(re);
+    if (!match) return { body: raw, followups: [] };
+    const followups = match[1]
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:[-*+]|\d+[.)])\s*/, "").trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    const body = (raw.slice(0, match.index) + raw.slice(match.index + match[0].length))
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return { body, followups };
+  }
+
   function appendReplyBubble(bubble, text, mode) {
     const parsed = parseReplyOptions(text);
-    bubble.appendChild(el("div", "", parsed.body));
-    if (!parsed.options.length) return;
-    bubble.appendChild(quizNode(parsed.options, (choice) => {
-      if (mode === "plan") sendPlanText(choice);
-      else enqueue("chat", choice);
-    }));
+    const withFollowups = parseReplyFollowups(parsed.body);
+    bubble.classList.add("rich");
+    renderRichText(bubble, withFollowups.body);
+    if (parsed.options.length) {
+      bubble.appendChild(quizNode(parsed.options, (choice) => {
+        if (mode === "plan") sendPlanText(choice);
+        else enqueue("chat", choice);
+      }));
+      return;
+    }
+    if (!withFollowups.followups.length) return;
+    const wrap = el("div", "followups");
+    wrap.appendChild(el("span", "small muted", "Ask next"));
+    withFollowups.followups.forEach((suggestion) => {
+      const btn = el("button", "followup-chip", suggestion);
+      btn.type = "button";
+      btn.onclick = () => {
+        if (mode === "plan") sendPlanText(suggestion);
+        else enqueue("chat", suggestion);
+      };
+      wrap.appendChild(btn);
+    });
+    bubble.appendChild(wrap);
+  }
+
+  // ---------------------------------------------------------------- threads
+
+  function saveThreads() {
+    state.threads = state.threads.filter((t) => t && t.id).slice(0, 20);
+    try { localStorage.setItem(STORE.threads, JSON.stringify(state.threads)); } catch (_) {}
+  }
+
+  function renderThreadOptions() {
+    const sel = els.chatThreadSelect;
+    if (!sel) return;
+    sel.textContent = "";
+    state.threads.forEach((t) => {
+      if (!t || !t.id) return;
+      const opt = document.createElement("option");
+      opt.value = t.id;
+      opt.textContent = (t.title || "Chat") + " · " + fmtTime(t.updated_at);
+      sel.appendChild(opt);
+    });
+    sel.value = state.threadId;
+  }
+
+  function touchThread(threadId, message) {
+    const id = String(threadId || "");
+    if (!id) return;
+    const title = short(String(message || "").replace(/^\/(?:think|deep|search|research)\s+/i, ""), 52) || "New chat";
+    let entry = state.threads.find((t) => t && t.id === id);
+    if (!entry) {
+      entry = { id, title, updated_at: new Date().toISOString() };
+      state.threads.unshift(entry);
+    } else {
+      if (!entry.title || entry.title === "New chat") entry.title = title;
+      entry.updated_at = new Date().toISOString();
+      state.threads = [entry].concat(state.threads.filter((t) => t && t.id !== id));
+    }
+    saveThreads();
+    renderThreadOptions();
   }
 
   // ---------------------------------------------------------------- queue
@@ -271,14 +1037,20 @@
     const opts = extra || {};
     const thread = opts.thread_id || state.threadId;
     const planId = opts.plan_id || (mode === "plan" ? thread : "");
+    if (mode === "chat") touchThread(thread, text);
     const item = {
       id: newClientMsgId(),
       mode,
       thread_id: thread,
       plan_id: planId,
+      plan_kind: mode === "plan" ? (opts.plan_kind || state.planKind || "development") : "",
       upload_key: opts.upload_key || (mode === "project" ? state.uploadKey : ""),
+      has_image: !!opts.has_image,
+      has_file: !!opts.has_file,
+      file_name: opts.file_name || "",
       target_repo: opts.target_repo || (els.targetRepo ? els.targetRepo.value : ""),
       repo_name: opts.repo_name || (mode === "project" && els.targetRepo && els.targetRepo.value === "new" && els.newRepoName ? els.newRepoName.value.trim() : ""),
+      extra_repos: opts.extra_repos || "",
       message: text,
       state: "queued",
       created_at: new Date().toISOString(),
@@ -319,9 +1091,11 @@
               client_msg_id: next.id,
             },
             next.plan_id ? { plan_id: next.plan_id } : {},
+            next.plan_kind ? { plan_kind: next.plan_kind } : {},
             next.upload_key ? { upload_key: next.upload_key } : {},
             next.target_repo ? { target_repo: next.target_repo } : {},
-            next.repo_name ? { new_repo: next.repo_name } : {}
+            next.repo_name ? { new_repo: next.repo_name } : {},
+            next.extra_repos ? { extra_repos: next.extra_repos } : {}
           )),
         }, 20000);
         let bodyText = "";
@@ -474,6 +1248,7 @@
           item.state = "done";
           item.reply = reply.message;
           item.model_id = reply.model_id || "";
+          item.reply_at = reply.at || item.reply_at || new Date().toISOString();
           continue;
         }
         if (item.state === "done") continue;
@@ -556,6 +1331,11 @@
       reconcileQueue(data);
       renderAll();
       announceStatus(data);
+      const latestReply = (Array.isArray(data.replies) && data.replies[0]) ? (data.replies[0].client_msg_id || data.replies[0].at || "") : "";
+      if (latestReply && latestReply !== state.latestReply) {
+        state.latestReply = latestReply;
+        if (Array.isArray(state.memory) && els.viewChat.classList.contains("active")) loadMemory();
+      }
     } catch (err) {
       state.statusErrors = ["Network error: " + String(err && err.message ? err.message : err)];
       renderAll();
@@ -897,11 +1677,12 @@
   }
 
   function renderChat() {
-    els.threadLabel.textContent = state.threadId;
+    if (els.threadLabel) els.threadLabel.textContent = state.threadId;
     const logBox = els.chatLog;
-    logBox.textContent = "";
     const replies = ((state.status && state.status.replies) || []).filter((r) => r.thread_id === state.threadId);
     const items = chatItems();
+    const progressList = (state.status && state.status.chat_progress) || [];
+    const progressLabels = {};
     const nodes = [];
     for (const item of items) {
       nodes.push({
@@ -910,6 +1691,10 @@
         text: item.message,
         state: item.state,
         error: item.error || "",
+        image: !!item.has_image,
+        file: !!item.has_file,
+        file_name: item.file_name || "",
+        client_id: item.id,
       });
     }
     for (const r of replies) {
@@ -922,28 +1707,85 @@
         client_msg_id: r.client_msg_id || "",
       });
     }
+    const liveIds = new Set(replies.map((r) => r.client_msg_id).filter(Boolean));
+    for (const item of items) {
+      if (!item.reply || liveIds.has(item.id)) continue;
+      nodes.push({
+        at: item.reply_at || item.dispatched_at || item.created_at,
+        role: "assistant",
+        text: item.reply,
+        model: item.model_id || "",
+        ok: true,
+        client_msg_id: item.id,
+      });
+    }
     nodes.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-    if (!nodes.length) {
-      logBox.appendChild(el("div", "empty", "Ask a quick question. Chat does not chain jobs."));
-    }
     for (const n of nodes) {
-      const bubble = el("div", "bubble " + n.role);
-      if (n.role === "assistant") appendReplyBubble(bubble, n.text, "chat");
-      else bubble.appendChild(el("div", "", n.text));
-      const meta = el("div", "meta");
-      if (n.role === "user") {
-        meta.appendChild(badge(n.state || "queued"));
-        if (n.error) meta.appendChild(el("span", "", short(n.error, 80)));
-      } else {
-        if (!n.ok) meta.appendChild(el("span", "badge needs-approval", "unavailable"));
-        if (n.model) meta.appendChild(el("span", "mono", short(n.model, 40)));
+      if (n.role !== "user") continue;
+      const pending = n.state === "queued" || n.state === "dispatched" || n.state === "running";
+      const matched = replies.some((r) => r.client_msg_id && r.client_msg_id === n.client_id);
+      if (pending && !matched) {
+        const prog = progressList.find((x) => x.client_msg_id === n.client_id);
+        progressLabels[n.client_id] = prog && prog.text ? prog.text : (n.state === "queued" ? "Waiting in queue..." : "Working on your answer...");
       }
-      meta.appendChild(el("span", "", fmtTime(n.at)));
-      bubble.appendChild(meta);
-      logBox.appendChild(bubble);
     }
-    // If a reply is matched by client id, make sure the matching user bubble is marked done.
-    logBox.scrollTop = logBox.scrollHeight;
+    const sig = JSON.stringify([
+      state.threadId,
+      nodes.map((n) => [n.role, n.at || "", n.text || "", n.state || "", n.error || "", n.image ? 1 : 0, n.file ? (n.file_name || "1") : "", n.model || "", n.ok !== false ? 1 : 0, n.client_id || n.client_msg_id || ""]),
+    ]);
+    const changed = sig !== RICH.chatSig || !logBox.childNodes.length;
+    if (changed) {
+      RICH.chatSig = sig;
+      logBox.textContent = "";
+      if (!nodes.length) {
+        logBox.appendChild(el("div", "empty", "Ask a quick question. Chat does not chain jobs."));
+      }
+      for (const n of nodes) {
+        const bubble = el("div", "bubble " + n.role);
+        if (n.role === "assistant") appendReplyBubble(bubble, n.text, "chat");
+        else {
+          if (n.image) bubble.appendChild(el("div", "photo-chip", "Photo attached"));
+          if (n.file) bubble.appendChild(el("div", "photo-chip", "📎 " + (n.file_name || "File attached")));
+          bubble.appendChild(el("div", "", n.text));
+          if (progressLabels[n.client_id]) {
+            const line = el("div", "chat-progress");
+            line.dataset.client = n.client_id;
+            const dots = el("span", "typing");
+            dots.appendChild(document.createElement("i"));
+            dots.appendChild(document.createElement("i"));
+            dots.appendChild(document.createElement("i"));
+            line.appendChild(dots);
+            line.appendChild(el("span", "prog-text", progressLabels[n.client_id]));
+            bubble.appendChild(line);
+          }
+        }
+        const meta = el("div", "meta");
+        if (n.role === "user") {
+          meta.appendChild(badge(n.state || "queued"));
+          if (n.error) meta.appendChild(el("span", "", short(n.error, 80)));
+        } else {
+          if (!n.ok) meta.appendChild(el("span", "badge needs-approval", "unavailable"));
+          if (n.model) meta.appendChild(el("span", "mono", short(n.model, 40)));
+          if (n.text) {
+            const copy = el("button", "reply-copy", "Copy");
+            copy.type = "button";
+            copy.onclick = () => copyText(n.text, copy);
+            meta.appendChild(copy);
+          }
+        }
+        meta.appendChild(el("span", "", fmtTime(n.at)));
+        bubble.appendChild(meta);
+        logBox.appendChild(bubble);
+      }
+      logBox.scrollTop = logBox.scrollHeight;
+    } else {
+      logBox.querySelectorAll(".chat-progress").forEach((line) => {
+        const label = progressLabels[line.dataset.client || ""];
+        if (!label) { line.remove(); return; }
+        const span = line.querySelector(".prog-text");
+        if (span) span.textContent = label;
+      });
+    }
 
     const qbox = els.chatQueue;
     qbox.textContent = "";
@@ -996,6 +1838,60 @@
     return nodes;
   }
 
+  function planKindOf(plan) {
+    return plan && plan.kind === "general" ? "general" : "development";
+  }
+
+  function latestPlanOfKind(kind) {
+    return savedPlans().find((p) => planKindOf(p) === kind) || null;
+  }
+
+  function savePlanIds() {
+    try { localStorage.setItem(STORE.planIds, JSON.stringify(state.planIds)); } catch (_) {}
+    localStorage.setItem(STORE.planId, state.planId);
+    localStorage.setItem(STORE.planKind, state.planKind);
+  }
+
+  function renderPlanModeCards() {
+    const dev = latestPlanOfKind("development");
+    const gen = latestPlanOfKind("general");
+    if (els.planModeDev) {
+      els.planModeDev.classList.toggle("active", state.planKind === "development");
+      els.planModeDev.setAttribute("aria-pressed", String(state.planKind === "development"));
+    }
+    if (els.planModeGeneral) {
+      els.planModeGeneral.classList.toggle("active", state.planKind === "general");
+      els.planModeGeneral.setAttribute("aria-pressed", String(state.planKind === "general"));
+    }
+    if (els.planModeDevLast) {
+      els.planModeDevLast.textContent = dev ? ("Latest: " + short(dev.goal || dev.plan_id, 62)) : "No development plan yet.";
+    }
+    if (els.planModeGeneralLast) {
+      els.planModeGeneralLast.textContent = gen ? ("Latest: " + short(gen.goal || gen.plan_id, 62)) : "No plan yet for travel, money, trade, real estate and more.";
+    }
+    if (els.planKindBadge) els.planKindBadge.textContent = state.planKind === "general" ? "Everything else" : "Development";
+  }
+
+  function switchPlanKind(kind) {
+    const next = kind === "general" ? "general" : "development";
+    if (state.planKind !== next) {
+      state.planKind = next;
+      let candidate = state.planIds[next];
+      const hasQueued = state.queue.some((it) => it.mode === "plan" && it.plan_id === candidate && (it.state === "queued" || it.state === "dispatched" || it.state === "running"));
+      const saved = latestPlanOfKind(next);
+      if (candidate && !hasQueued && !savedPlans().some((p) => p.plan_id === candidate) && saved) {
+        candidate = saved.plan_id;
+      }
+      if (!candidate) candidate = newPlanId();
+      state.planIds[next] = candidate;
+      state.planId = candidate;
+      savePlanIds();
+      voice.waitingReply = false;
+    }
+    renderPlan();
+    if (voice.live) startListening(true);
+  }
+
   function renderSavedPlans() {
     const box = els.planList;
     box.textContent = "";
@@ -1005,10 +1901,12 @@
       return;
     }
     for (const p of plans) {
+      const pKind = planKindOf(p);
       const item = el("div", "item plan-item" + (p.plan_id === state.planId ? " active" : ""));
       const head = el("div", "head");
       head.appendChild(el("strong", "", short(p.goal || p.plan_id, 70)));
       const right = el("span", "row");
+      right.appendChild(el("span", "artifact-badge", pKind === "general" ? "EVERYTHING ELSE" : "DEVELOPMENT"));
       right.appendChild(el("span", "badge done", "rev " + (p.rev || 1)));
       right.appendChild(el("span", "small muted", fmtTime(p.updated_at)));
       head.appendChild(right);
@@ -1023,14 +1921,20 @@
       open.type = "button";
       open.onclick = () => setActivePlan(p.plan_id);
       actions.appendChild(open);
-      const code = el("button", "small", "Start coding");
-      code.type = "button";
-      code.onclick = () => exportPlan(p.plan_id);
-      actions.appendChild(code);
+      if (pKind === "development") {
+        const code = el("button", "small", "Start coding");
+        code.type = "button";
+        code.onclick = () => exportPlan(p.plan_id);
+        actions.appendChild(code);
+      }
       const viewFile = el("button", "secondary small", "View file");
       viewFile.type = "button";
       viewFile.onclick = () => openPlanViewer(p.plan_id);
       actions.appendChild(viewFile);
+      const pdf = el("button", "secondary small", "PDF");
+      pdf.type = "button";
+      pdf.onclick = () => exportPlanPdf(p.plan_id);
+      actions.appendChild(pdf);
       item.appendChild(actions);
       box.appendChild(item);
     }
@@ -1098,12 +2002,29 @@
 
   function renderPlan() {
     els.planLabel.textContent = state.planId;
+    const activePlan = savedPlans().find((p) => p.plan_id === state.planId);
+    if (activePlan && planKindOf(activePlan) !== state.planKind) {
+      state.planKind = planKindOf(activePlan);
+      state.planIds[state.planKind] = state.planId;
+      savePlanIds();
+    }
+    const isGeneral = state.planKind === "general";
+    if (els.planKindBadge) els.planKindBadge.textContent = isGeneral ? "Everything else" : "Development";
+    if (els.exportPlan) els.exportPlan.style.display = isGeneral ? "none" : "";
+    if (els.planInput) {
+      els.planInput.placeholder = isGeneral
+        ? "Describe what to plan: travel, money, trade, real estate, an event... (Ctrl+Enter sends)"
+        : "Describe the app, website or feature to build... (Ctrl+Enter sends)";
+    }
+    renderPlanModeCards();
     renderPlanUploads();
     const logBox = els.planLog;
     logBox.textContent = "";
     const nodes = planNodeList();
     if (!nodes.length) {
-      logBox.appendChild(el("div", "empty", "Describe your project idea or the next change. The architect plans with you. Talk or type."));
+      logBox.appendChild(el("div", "empty", isGeneral
+        ? "Describe your travel, money, trade, real estate, event or any other plan. The planner plans with you. Talk or type."
+        : "Describe your app, website or software feature. The architect plans with you. Talk or type."));
     }
     for (const n of nodes) {
       const bubble = el("div", "bubble " + n.role);
@@ -1138,8 +2059,11 @@
 
   function setActivePlan(planId) {
     if (!planId) return;
+    const saved = savedPlans().find((p) => p.plan_id === planId);
+    if (saved) state.planKind = planKindOf(saved);
+    state.planIds[state.planKind] = planId;
     state.planId = planId;
-    localStorage.setItem(STORE.planId, state.planId);
+    savePlanIds();
     voice.waitingReply = false;
     renderPlan();
     toast("Plan: " + planId);
@@ -1147,12 +2071,88 @@
 
   function startNewPlan() {
     state.planId = newPlanId();
-    localStorage.setItem(STORE.planId, state.planId);
+    state.planIds[state.planKind] = state.planId;
+    savePlanIds();
     els.planInput.value = "";
     voice.waitingReply = false;
     renderPlan();
-    toast("New plan started.");
+    toast(state.planKind === "general" ? "New general plan started." : "New development plan started.");
     if (voice.live) startListening(true);
+  }
+
+  function planPrintable(title, text) {
+    const raw = String(text || "");
+    const field = (name) => {
+      const m = raw.match(new RegExp("^- " + name + ":\\s*(.+)$", "m"));
+      return m ? m[1].trim() : "";
+    };
+    const rev = field("Revision");
+    const updated = field("Updated");
+    const goal = field("Goal");
+    const kind = field("Kind") === "general" ? "Everything else" : "Development";
+    const startMarker = "<!-- PLAN:START -->";
+    const endMarker = "<!-- PLAN:END -->";
+    const start = raw.indexOf(startMarker);
+    const end = raw.indexOf(endMarker);
+    const body = (start !== -1 && end > start) ? raw.slice(start + startMarker.length, end).trim() : raw;
+    const metaParts = [kind + " plan"];
+    if (rev) metaParts.push("Revision " + rev);
+    if (updated) metaParts.push("Updated " + updated);
+    return {
+      title: goal || title || "Plan",
+      meta: metaParts.join(" · "),
+      html: markdownToHtml(body),
+    };
+  }
+
+  function openPrintWindow(title, meta, bodyHtml) {
+    const win = window.open("", "_blank");
+    if (!win) { toast("Allow pop-ups to save the PDF."); return; }
+    const safeTitle = escapeHtml(title || "Plan");
+    const safeMeta = escapeHtml(meta || "");
+    const htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title><style>' +
+      '@page { margin: 16mm; } body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; line-height: 1.55; margin: 0; }' +
+      'h1 { font-size: 22px; margin: 0 0 4px; } .meta { color: #555; font-size: 12px; margin-bottom: 18px; }' +
+      'h2 { font-size: 17px; margin: 18px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }' +
+      'h3 { font-size: 15px; margin: 14px 0 5px; } p { margin: 6px 0; } ul, ol { margin: 6px 0 8px 22px; padding: 0; } li { margin: 3px 0; }' +
+      'a { color: #1d4ed8; text-decoration: underline; word-break: break-word; }' +
+      '.table-wrap { overflow: visible; } table { border-collapse: collapse; width: 100%; margin: 8px 0; }' +
+      'th, td { border: 1px solid #bbb; padding: 5px 7px; text-align: left; vertical-align: top; font-size: 12px; } th { background: #f3f4f6; }' +
+      'code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; font-size: 12px; }' +
+      'pre { background: #f6f7f9; padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 0; }' +
+      '.code-head, .code-btn, .py-out { display: none !important; } .code-wrap { border: 1px solid #ddd; border-radius: 6px; margin: 8px 0; }' +
+      'blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #ccc; color: #444; } img { max-width: 100%; }' +
+      '</style></head><body><h1>' + safeTitle + '</h1><div class="meta">' + safeMeta + '</div>' + bodyHtml + '</body></html>';
+    win.document.open();
+    win.document.write(htmlDoc);
+    win.document.close();
+    setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 500);
+    toast("Print dialog opened. Choose 'Save as PDF'.");
+  }
+
+  async function exportPlanPdf(planId) {
+    const pid = planId || state.planId;
+    const secret = getSecret();
+    if (!secret) { toast("Save the relay secret first."); return; }
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/plan/" + encodeURIComponent(pid), {
+        headers: { "Authorization": "Bearer " + secret },
+        cache: "no-store",
+      }, 20000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail || res.statusText || ("HTTP " + res.status);
+        throw new Error(typeof detail === "string" ? detail : "plan load failed");
+      }
+      const plan = savedPlans().find((p) => p.plan_id === pid);
+      const printable = planPrintable(plan ? (plan.goal || "Plan") : "Plan", data.text || "");
+      openPrintWindow(printable.title, printable.meta, printable.html);
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Could not export the plan: " + (/not found/i.test(msg) ? "send one plan message first so it is saved." : msg));
+      log("Plan PDF export failed: " + msg);
+    }
   }
 
   function exportPlan(planId) {
@@ -1161,6 +2161,10 @@
     if (!plan) {
       toast("Send one plan message first so the plan is saved.");
       log("Export skipped: plan " + pid + " is not saved yet.");
+      return;
+    }
+    if (planKindOf(plan) === "general") {
+      toast("This is a general plan. Coding export is for development plans only.");
       return;
     }
     const rev = plan.rev || 1;
@@ -1482,7 +2486,7 @@
     const t = String(text || "").trim();
     if (!t) return;
     voice.waitingReply = voice.live && voice.enabled;
-    enqueue("plan", t, { thread_id: state.planId, plan_id: state.planId });
+    enqueue("plan", t, { thread_id: state.planId, plan_id: state.planId, plan_kind: state.planKind });
     if (voice.live && voice.enabled) setVoiceStatus("Thinking...");
   }
 
@@ -1602,6 +2606,8 @@
     renderQueue();
     renderChat();
     renderPlan();
+    renderChatImagePreview();
+    renderMemory();
     els.saveSecret.textContent = localStorage.getItem(STORE.secret) ? "Saved" : "Save";
   }
 
@@ -1618,7 +2624,7 @@
     els.viewChat.classList.toggle("active", tab === "chat");
     els.viewPlan.classList.toggle("active", tab === "plan");
     els.viewProjects.classList.toggle("active", tab === "projects");
-    if (tab === "chat") renderChat();
+    if (tab === "chat") { renderThreadOptions(); renderChat(); loadMemory(); }
     if (tab === "plan") renderPlan();
     if (tab !== "plan") {
       stopListening();
@@ -1642,9 +2648,11 @@
     els.secret.placeholder = "Relay secret saved in this browser";
     log("Saved secret locally.");
     toast("Secret saved locally.");
+    state.memory = null;
     renderAll();
     refreshStatus();
     flushQueue();
+    if (els.viewChat && els.viewChat.classList.contains("active")) loadMemory();
   };
 
   els.sendProject.onclick = () => {
@@ -1652,11 +2660,12 @@
     if (!input.value.trim()) return;
     const target = els.targetRepo ? els.targetRepo.value : "";
     const repoName = els.newRepoName ? els.newRepoName.value.trim() : "";
+    const extraRepos = els.extraRepos ? els.extraRepos.value.trim() : "";
     if (target === "new" && !repoName) {
       toast("Enter a name for the new repository.");
       return;
     }
-    enqueue("project", input.value, { upload_key: state.uploadKey, target_repo: target, repo_name: target === "new" ? repoName : "" });
+    enqueue("project", input.value, { upload_key: state.uploadKey, target_repo: target, repo_name: target === "new" ? repoName : "", extra_repos: extraRepos });
     input.value = "";
     if (target === "new" && els.newRepoName) els.newRepoName.value = "";
   };
@@ -1681,12 +2690,368 @@
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) els.sendProject.click();
   });
 
-  els.sendChat.onclick = () => {
+  // ---------------------------------------------------------------- chat photo + memory
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//i.test(file.type || "")) { reject(new Error("Not an image")); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        let quality = 0.78;
+        const attempt = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          let dataUrl = "";
+          try { dataUrl = canvas.toDataURL("image/jpeg", quality); } catch (err) { reject(err); return; }
+          if (dataUrl.length > 1400000 && quality > 0.45) { quality -= 0.12; attempt(); return; }
+          if (dataUrl.length > 1400000 && Math.max(w, h) > 640) { w = Math.round(w * 0.75); h = Math.round(h * 0.75); quality = 0.7; attempt(); return; }
+          resolve(dataUrl);
+        };
+        attempt();
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read image")); };
+      img.src = url;
+    });
+  }
+
+  function renderChatImagePreview() {
+    const box = els.chatImagePrev;
+    if (!box) return;
+    box.textContent = "";
+    if (state.chatImage && state.chatImage.dataUrl) {
+      box.hidden = false;
+      const img = document.createElement("img");
+      img.src = state.chatImage.dataUrl;
+      img.alt = "Attached photo";
+      img.className = "chat-img-preview";
+      const info = el("span", "small muted", "Photo ready. It sends with your next chat message.");
+      const remove = el("button", "secondary small", "Remove");
+      remove.type = "button";
+      remove.onclick = () => { state.chatImage = null; renderChatImagePreview(); };
+      box.appendChild(img);
+      box.appendChild(info);
+      box.appendChild(remove);
+      return;
+    }
+    if (state.chatFile) {
+      box.hidden = false;
+      const f = state.chatFile;
+      const info = el("span", "small muted", "File ready: ");
+      info.appendChild(el("strong", "", "📎 " + (f.name || "file")));
+      info.appendChild(document.createTextNode(
+        " (" + (f.kind === "pdf" ? "PDF" : "text") + ", " + Math.max(1, Math.round((f.size || 0) / 1024)) +
+        " KB). It sends with your next chat message."
+      ));
+      const remove = el("button", "secondary small", "Remove");
+      remove.type = "button";
+      remove.onclick = () => { state.chatFile = null; renderChatImagePreview(); };
+      box.appendChild(info);
+      box.appendChild(remove);
+      return;
+    }
+    box.hidden = true;
+  }
+
+  const CHAT_TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|log|xml|ya?ml|html?|css|m?js|cjs|jsx|tsx?|py|java|c|h|cpp|hpp|cs|go|rs|rb|php|sh|bash|sql|ini|cfg|conf|toml|srt|vtt)$/i;
+
+  function chatAttachmentKind(file) {
+    const name = String((file && file.name) || "");
+    const mime = String((file && file.type) || "").toLowerCase();
+    if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name)) return "image";
+    if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+    if (mime.startsWith("text/") || /^application\/(json|xml|x-yaml|javascript|x-sh)/.test(mime) || CHAT_TEXT_EXT.test(name)) return "text";
+    return "";
+  }
+
+  function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read file"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleChatImageFile(file) {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      state.chatFile = null;
+      state.chatImage = { dataUrl };
+      renderChatImagePreview();
+      toast("Photo attached. Send it with your message.");
+    } catch (err) {
+      toast("Could not attach photo: " + String(err && err.message ? err.message : err));
+    }
+  }
+
+  async function handleChatFile(file) {
+    if (!file) return;
+    const kind = chatAttachmentKind(file);
+    if (kind === "image") { await handleChatImageFile(file); return; }
+    try {
+      if (kind === "pdf") {
+        if (file.size > 4000000) throw new Error("PDF is larger than 4 MB");
+        const dataUrl = await readFileAsDataURL(file);
+        const comma = dataUrl.indexOf(",");
+        const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+        if (!base64) throw new Error("Could not read the PDF");
+        state.chatImage = null;
+        state.chatFile = { kind: "pdf", name: file.name || "file.pdf", mime: "application/pdf", size: file.size || 0, base64: base64 };
+      } else if (kind === "text") {
+        if (file.size > 600000) throw new Error("Text file is too large (max 600 KB)");
+        const text = await file.text();
+        if (text.includes("\u0000")) throw new Error("This file looks like a binary file");
+        if (text.length > 150000) throw new Error("Text file is too large (max 150,000 characters)");
+        state.chatImage = null;
+        state.chatFile = { kind: "text", name: file.name || "file.txt", mime: file.type || "text/plain", size: file.size || text.length, text: text };
+      } else {
+        throw new Error("This file type is not supported yet. Use text, CSV, JSON, code, PDF or an image.");
+      }
+      renderChatImagePreview();
+      toast("File attached. Send it with your message.");
+    } catch (err) {
+      toast("Could not attach file: " + String(err && err.message ? err.message : err));
+    }
+  }
+
+  async function uploadChatImage(dataUrl) {
+    const secret = getSecret();
+    if (!secret) throw new Error("Save the relay secret first.");
+    const res = await fetchWithTimeout(RELAY_URL + "/chat/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+      body: JSON.stringify({ data: dataUrl }),
+    }, 45000);
+    let bodyText = "";
+    try { bodyText = await res.text(); } catch (_) {}
+    let data = {};
+    try { data = bodyText ? JSON.parse(bodyText) : {}; } catch (_) {}
+    if (!res.ok) throw new Error(data.detail || bodyText || ("HTTP " + res.status));
+    if (!data.upload_key) throw new Error("No upload key returned");
+    return data.upload_key;
+  }
+
+  async function uploadChatFile(file) {
+    const secret = getSecret();
+    if (!secret) throw new Error("Save the relay secret first.");
+    const payload = {
+      name: file.name || "file",
+      mime: file.mime || "text/plain",
+      kind: file.kind,
+    };
+    if (file.kind === "pdf") payload.base64 = file.base64 || "";
+    else payload.text = file.text || "";
+    const res = await fetchWithTimeout(RELAY_URL + "/chat/file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+      body: JSON.stringify(payload),
+    }, 60000);
+    let bodyText = "";
+    try { bodyText = await res.text(); } catch (_) {}
+    let data = {};
+    try { data = bodyText ? JSON.parse(bodyText) : {}; } catch (_) {}
+    if (!res.ok) throw new Error(data.detail || bodyText || ("HTTP " + res.status));
+    if (!data.upload_key) throw new Error("No upload key returned");
+    return data.upload_key;
+  }
+
+  function renderMemory() {
+    const box = els.memoryList;
+    if (!box) return;
+    box.textContent = "";
+    const items = Array.isArray(state.memory) ? state.memory : null;
+    if (!items) {
+      box.appendChild(el("div", "empty", getSecret() ? "Loading memory..." : "Log in or save the relay secret to use memory."));
+      return;
+    }
+    if (!items.length) {
+      box.appendChild(el("div", "empty", "Nothing saved yet. The AI saves facts when you tell it something lasting."));
+      return;
+    }
+    items.forEach((fact, index) => {
+      const row = el("div", "item memory-item");
+      row.appendChild(el("span", "memory-text", fact));
+      const del = el("button", "secondary small", "×");
+      del.type = "button";
+      del.title = "Forget this";
+      del.onclick = () => saveMemoryItems(items.filter((_, i) => i !== index), "Forgot one memory.");
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  async function loadMemory() {
+    const secret = getSecret();
+    if (!secret) { state.memory = null; renderMemory(); return; }
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/memory", {
+        headers: { "Authorization": "Bearer " + secret },
+      }, 12000);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      state.memory = Array.isArray(data.items) ? data.items : [];
+      renderMemory();
+    } catch (err) {
+      state.memory = [];
+      renderMemory();
+      log("Memory load failed: " + String(err && err.message ? err.message : err));
+    }
+  }
+
+  async function saveMemoryItems(items, note) {
+    const secret = getSecret();
+    if (!secret) { toast("Save the relay secret first."); return; }
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/memory", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+        body: JSON.stringify({ items }),
+      }, 15000);
+      let bodyText = "";
+      try { bodyText = await res.text(); } catch (_) {}
+      let data = {};
+      try { data = bodyText ? JSON.parse(bodyText) : {}; } catch (_) {}
+      if (!res.ok) throw new Error(data.detail || bodyText || ("HTTP " + res.status));
+      state.memory = Array.isArray(data.items) ? data.items : items;
+      renderMemory();
+      if (note) toast(note);
+    } catch (err) {
+      toast("Memory save failed: " + String(err && err.message ? err.message : err));
+    }
+  }
+
+  let chatSendingPhoto = false;
+  els.sendChat.onclick = async () => {
+    if (chatSendingPhoto) return;
     const input = els.chatInput;
-    if (!input.value.trim()) return;
-    enqueue("chat", input.value);
+    const text = input.value.trim();
+    const hasImage = !!(state.chatImage && state.chatImage.dataUrl);
+    const hasFile = !!(state.chatFile && (state.chatFile.kind === "pdf" ? state.chatFile.base64 : state.chatFile.text));
+    if (!text && !hasImage && !hasFile) return;
+    let uploadKey = "";
+    if (hasImage || hasFile) {
+      chatSendingPhoto = true;
+      const oldLabel = els.sendChat.textContent;
+      els.sendChat.disabled = true;
+      els.sendChat.textContent = hasImage ? "Uploading photo..." : "Uploading file...";
+      try {
+        uploadKey = hasImage ? await uploadChatImage(state.chatImage.dataUrl) : await uploadChatFile(state.chatFile);
+      } catch (err) {
+        toast((hasImage ? "Photo" : "File") + " upload failed: " + String(err && err.message ? err.message : err));
+        chatSendingPhoto = false;
+        els.sendChat.disabled = false;
+        els.sendChat.textContent = oldLabel;
+        return;
+      }
+      chatSendingPhoto = false;
+      els.sendChat.disabled = false;
+      els.sendChat.textContent = oldLabel;
+    }
+    const fileName = state.chatFile ? (state.chatFile.name || "file") : "";
+    const message = text || (hasFile ? "Read this file and tell me about it." : "Look at this image and tell me what you see.");
+    enqueue("chat", message, uploadKey ? { upload_key: uploadKey, has_image: hasImage, has_file: hasFile, file_name: fileName } : {});
     input.value = "";
+    if (hasImage) { state.chatImage = null; renderChatImagePreview(); }
+    if (hasFile) { state.chatFile = null; renderChatImagePreview(); }
   };
+  if (els.chatImage) {
+    els.chatImage.addEventListener("change", async () => {
+      const file = els.chatImage.files && els.chatImage.files[0];
+      els.chatImage.value = "";
+      await handleChatImageFile(file);
+    });
+  }
+  if (els.chatFile) {
+    els.chatFile.addEventListener("change", async () => {
+      const file = els.chatFile.files && els.chatFile.files[0];
+      els.chatFile.value = "";
+      await handleChatFile(file);
+    });
+  }
+  if (els.chatInput) {
+    els.chatInput.addEventListener("paste", (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      let file = null;
+      if (cd.files && cd.files.length) {
+        for (const f of cd.files) { if (/^image\//i.test(f.type || "")) { file = f; break; } }
+      }
+      if (!file && cd.items) {
+        for (const it of cd.items) {
+          if (it.kind === "file" && /^image\//i.test(it.type || "")) { file = it.getAsFile(); break; }
+        }
+      }
+      if (file) { e.preventDefault(); handleChatImageFile(file); }
+    });
+    els.chatInput.addEventListener("dragover", (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault();
+    });
+    els.chatInput.addEventListener("drop", (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      e.preventDefault();
+      handleChatFile(file);
+    });
+  }
+  if (els.addMemory) {
+    els.addMemory.onclick = () => {
+      const input = els.memoryInput;
+      const text = (input.value || "").trim();
+      if (!text) return;
+      const items = Array.isArray(state.memory) ? state.memory.slice() : [];
+      items.push(text);
+      input.value = "";
+      saveMemoryItems(items.slice(-60), "Memory added.");
+    };
+  }
+  if (els.memoryInput) {
+    els.memoryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); if (els.addMemory) els.addMemory.click(); }
+    });
+  }
+  if (els.clearMemory) {
+    els.clearMemory.onclick = () => {
+      if (!Array.isArray(state.memory) || !state.memory.length) return;
+      if (!window.confirm("Clear all saved memory?")) return;
+      saveMemoryItems([], "Memory cleared.");
+    };
+  }
+  if (els.refreshMemory) els.refreshMemory.onclick = () => loadMemory();
+  window.addEventListener("af-auth", () => { state.memory = null; renderMemory(); });
+  if (els.newChat) {
+    els.newChat.onclick = () => {
+      state.threadId = newThreadId();
+      localStorage.setItem(STORE.thread, state.threadId);
+      state.threads.unshift({ id: state.threadId, title: "New chat", updated_at: new Date().toISOString() });
+      saveThreads();
+      state.latestReply = "";
+      renderThreadOptions();
+      renderChat();
+      toast("New chat started.");
+    };
+  }
+  if (els.chatThreadSelect) {
+    els.chatThreadSelect.onchange = () => {
+      const value = els.chatThreadSelect.value;
+      if (!value) return;
+      state.threadId = value;
+      localStorage.setItem(STORE.thread, value);
+      state.latestReply = "";
+      renderChat();
+    };
+  }
   els.chatInput.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
     // Plain Enter adds a new line; Ctrl/Cmd+Enter sends. No accidental sends.
@@ -1726,6 +3091,9 @@
   });
   els.newPlan.onclick = startNewPlan;
   els.exportPlan.onclick = () => exportPlan(state.planId);
+  if (els.exportPlanPdf) els.exportPlanPdf.onclick = () => exportPlanPdf(state.planId);
+  if (els.planModeDev) els.planModeDev.onclick = () => switchPlanKind("development");
+  if (els.planModeGeneral) els.planModeGeneral.onclick = () => switchPlanKind("general");
   if (els.planUpload) {
     els.planUpload.addEventListener("change", async () => {
       const chosen = els.planUpload.files;
@@ -1844,8 +3212,11 @@
     if (hash.startsWith("plan-")) {
       const id = hash.slice(0, 60);
       if (/^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$/.test(id)) {
+        const saved = savedPlans().find((p) => p.plan_id === id);
+        if (saved) state.planKind = planKindOf(saved);
         state.planId = id;
-        localStorage.setItem(STORE.planId, id);
+        state.planIds[state.planKind] = id;
+        savePlanIds();
       }
       selectTab("plan");
     } else if (hash.startsWith("chat")) {
@@ -1853,6 +3224,7 @@
     }
   }
 
+  renderThreadOptions();
   renderAll();
   updateVoiceButtons();
   applyHashRoute();

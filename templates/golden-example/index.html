@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Golden Bakery</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="brand.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="nav container">
+      <a class="brand" href="index.html"><span class="brand-mark">G</span> Golden Bakery</a>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="shop.html">Shop</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="contact.html">Contact</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button class="icon-btn" aria-label="Search" id="search-btn">Search</button>
+        <button class="icon-btn" aria-label="Cart" id="cart-btn">Cart <span class="badge" id="cart-count">0</span></button>
+      </div>
+      <button class="nav-toggle" aria-label="Menu" id="nav-toggle">Menu</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-grid container">
+        <div class="hero-copy">
+          <span class="eyebrow">Fresh daily</span>
+          <h1>Bread and pastry baked at dawn</h1>
+          <p class="lead">We bake sourdough, croissants and cakes every morning. Order online and pick up in store, or get delivery across the city.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="shop.html">Shop now</a>
+            <a class="btn btn-ghost" href="about.html">Our story</a>
+          </div>
+          <div class="hero-meta">
+            <span>Free delivery over $30</span>
+            <span>30-day returns</span>
+            <span>Open 7 days</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="hero-card">
+            <div class="card-media" style="--hue: 30"></div>
+            <div class="card-body">
+              <span class="tag">Featured</span>
+              <h3>Sourdough loaf</h3>
+              <p class="price">$8</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Categories</span>
+          <h2>Browse by category</h2>
+          <p class="lead">Find what you need fast. Filter by category, price or rating.</p>
+        </div>
+        <div class="grid grid-4">
+          <article class="card reveal">
+            <div class="card-media" style="--hue: 30"></div>
+            <div class="card-body">
+              <h3>Bread</h3>
+              <p>Slow-fermented loaves with a crisp crust and soft crumb.</p>
+            </div>
+          </article>
+          <article class="card reveal">
+            <div class="card-media" style="--hue: 60"></div>
+            <div class="card-body">
+              <h3>Pastry</h3>
+              <p>Buttery croissants and danish made fresh each morning.</p>
+            </div>
+          </article>
+          <article class="card reveal">
+            <div class="card-media" style="--hue: 300"></div>
+            <div class="card-body">
+              <h3>Cakes</h3>
+              <p>Layered cakes for birthdays and special occasions.</p>
+            </div>
+          </article>
+          <article class="card reveal">
+            <div class="card-media" style="--hue: 120"></div>
+            <div class="card-body">
+              <h3>Cookies</h3>
+              <p>Chewy cookies with chocolate chips and nuts.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-head center">
+          <span class="eyebrow">Best sellers</span>
+          <h2>Our most loved items</h2>
+        </div>
+        <div class="grid grid-3" id="best-sellers"></div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container">
+        <h2>Stay in the loop</h2>
+        <p>Get updates on new arrivals and exclusive offers.</p>
+        <form id="newsletter-form" class="form-row">
+          <label class="field"><span>Email</span><input type="email" required placeholder="you@example.com"></label>
+          <button class="btn btn-primary" type="submit">Subscribe</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h4>Golden Bakery</h4>
+          <p>Bread and pastry baked at dawn.</p>
+        </div>
+        <div>
+          <h4>Shop</h4>
+          <ul><li><a href="shop.html">All products</a></li><li><a href="shop.html#bread">Bread</a></li></ul>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <ul><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul>
+        </div>
+        <div>
+          <h4>Contact</h4>
+          <p>12 Main St, City</p>
+          <p>hello@goldenbakery.com</p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>&copy; 2026 Golden Bakery. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast-wrap" id="toast-wrap"></div>
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="cart-drawer">
+    <div class="drawer-head">
+      <h3>Your cart</h3>
+      <button class="icon-btn" id="cart-close" aria-label="Close cart">Close</button>
+    </div>
+    <div class="drawer-body" id="cart-items"></div>
+    <div class="drawer-foot">
+      <div class="price" id="cart-total">$0</div>
+      <a class="btn btn-primary btn-block" href="checkout.html">Checkout</a>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>

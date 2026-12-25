@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pywebpush import WebPushException, webpush
@@ -144,6 +144,7 @@ class CommandRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
     plan_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    plan_kind: str = Field(default="", max_length=20)
     upload_key: str = Field(default="", max_length=50)
     target_repo: str = Field(default="", max_length=120)
     new_repo: str = Field(default="", max_length=100)
@@ -188,6 +189,14 @@ class CommandRequest(BaseModel):
         if plan_id and not THREAD_ID_RE.match(plan_id):
             raise ValueError("plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
         return plan_id
+
+    @field_validator("plan_kind")
+    @classmethod
+    def _plan_kind(cls, value: str) -> str:
+        kind = (value or "").strip().lower()
+        if kind and kind not in ("development", "general"):
+            raise ValueError("plan_kind must be 'development' or 'general'")
+        return kind
 
     @field_validator("thread_id")
     @classmethod
@@ -265,6 +274,153 @@ class ProjectUploadRequest(BaseModel):
         return key
 
 
+MEMORY_MAX_ITEMS = 60
+MEMORY_MAX_CHARS = 400
+CHAT_IMAGE_MAX_BYTES = 1_500_000
+CHAT_VIDEO_MAX_BYTES = 8_000_000
+CHAT_FILE_MAX_TEXT_CHARS = 150_000
+CHAT_FILE_MAX_TEXT_BYTES = 600_000
+CHAT_FILE_MAX_PDF_BYTES = 4_000_000
+UPLOAD_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{4,49}$")
+USER_KEY_RE = re.compile(r"^u-[a-f0-9]{12}$")
+
+
+class MemoryPayload(BaseModel):
+    items: list[str] = Field(default_factory=list)
+
+    @field_validator("items")
+    @classmethod
+    def _clean_items(cls, value: list[str]) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for item in value or []:
+            text = " ".join(str(item or "").split())[:MEMORY_MAX_CHARS]
+            if text and text.lower() not in seen:
+                seen.add(text.lower())
+                out.append(text)
+        return out[-MEMORY_MAX_ITEMS:]
+
+
+class InternalMemoryRequest(BaseModel):
+    user_id: str = Field(default="", max_length=60)
+    items: list[str] = Field(default_factory=list)
+
+
+class ChatFileRequest(BaseModel):
+    upload_key: str = Field(default="", max_length=50)
+    name: str = Field(min_length=1, max_length=120)
+    mime: str = Field(default="text/plain", max_length=80)
+    kind: str = Field(default="text", max_length=10)
+    text: str = Field(default="", max_length=200_000)
+    base64: str = Field(default="", max_length=6_000_000)
+
+    @field_validator("upload_key")
+    @classmethod
+    def _upload_key(cls, value: str) -> str:
+        key = (value or "").strip()
+        if key and not UPLOAD_KEY_RE.match(key):
+            raise ValueError("upload_key has an invalid format")
+        return key
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        clean = re.sub(r"[\x00-\x1f\x7f]", "", value or "")
+        clean = clean.replace("\\", "/").split("/")[-1].strip()[:120]
+        if not clean:
+            raise ValueError("file name must not be empty")
+        return clean
+
+    @field_validator("kind")
+    @classmethod
+    def _kind(cls, value: str) -> str:
+        kind = (value or "text").strip().lower()
+        if kind not in ("text", "pdf"):
+            raise ValueError("kind must be 'text' or 'pdf'")
+        return kind
+
+
+class ChatImageRequest(BaseModel):
+    upload_key: str = Field(default="", max_length=50)
+    data: str = Field(min_length=16, max_length=2_300_000)
+
+    @field_validator("upload_key")
+    @classmethod
+    def _upload_key(cls, value: str) -> str:
+        key = (value or "").strip()
+        if key and not UPLOAD_KEY_RE.match(key):
+            raise ValueError("upload_key has an invalid format")
+        return key
+
+    @field_validator("data")
+    @classmethod
+    def _data(cls, value: str) -> str:
+        text = (value or "").strip()
+        if not re.match(r"^data:image/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$", text):
+            raise ValueError("data must be a PNG, JPEG or WebP base64 data URL")
+        return text
+
+
+class ChatVideoUploadRequest(BaseModel):
+    data: str = Field(min_length=16, max_length=12_000_000)
+    mime: str = Field(default="video/mp4", max_length=40)
+    title: str = Field(default="", max_length=90)
+    duration: int = Field(default=0, ge=0, le=120)
+
+    @field_validator("data")
+    @classmethod
+    def _data(cls, value: str) -> str:
+        text = re.sub(r"\s+", "", value or "")
+        if not re.match(r"^[A-Za-z0-9+/=]+$", text):
+            raise ValueError("data must be base64 MP4")
+        return text
+
+
+THREAD_MAX_TURNS = 12
+THREAD_MAX_CHARS = 12000
+THREAD_TURN_CHARS = 4000
+PROGRESS_MAX_ITEMS = 200
+PROGRESS_TTL_SECONDS = 900
+
+
+class InternalThreadAppend(BaseModel):
+    thread_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
+    user_id: str = Field(default="", max_length=60)
+    user_message: str = Field(default="", max_length=8000)
+    assistant_message: str = Field(default="", max_length=60000)
+
+    @field_validator("thread_id")
+    @classmethod
+    def _thread_id(cls, value: str) -> str:
+        tid = (value or "").strip()
+        if not THREAD_ID_RE.match(tid):
+            raise ValueError("thread_id is not valid")
+        return tid
+
+
+class ChatProgressRequest(BaseModel):
+    client_msg_id: str = Field(min_length=8, max_length=MAX_CLIENT_MSG_ID_CHARS)
+    thread_id: str = Field(default="", max_length=MAX_THREAD_CHARS)
+    user_id: str = Field(default="", max_length=60)
+    text: str = Field(default="", max_length=200)
+
+    @field_validator("client_msg_id")
+    @classmethod
+    def _client_id(cls, value: str) -> str:
+        cid = (value or "").strip()
+        if not CLIENT_MSG_ID_RE.match(cid):
+            raise ValueError("client_msg_id must be 8-80 chars: letters, digits, _ . : -")
+        return cid
+
+    @field_validator("thread_id")
+    @classmethod
+    def _thread_id(cls, value: str) -> str:
+        tid = (value or "").strip()
+        if tid and not THREAD_ID_RE.match(tid):
+            raise ValueError("thread_id is not valid")
+        return tid
+
+
 class ApproveRequest(BaseModel):
     task_id: str = Field(min_length=3, max_length=60)
 
@@ -332,6 +488,8 @@ class SupabaseConnect(BaseModel):
 # In-memory state. Render runs one small process; a restart loses only the
 # short retry cache, never repo data. No secrets are stored here.
 _LOCK = asyncio.Lock()
+_MEMORY_LOCK = asyncio.Lock()
+_THREAD_LOCK = asyncio.Lock()
 _IDEMPOTENCY: dict[str, dict] = {}
 _CANCELLED: set[str] = set()
 _ACTIVITY: dict[str, list[dict]] = {}
@@ -368,6 +526,7 @@ class ActivityRequest(BaseModel):
 _REPLIES: list[dict] = []
 _BRIEFS: list[dict] = []
 _DISPATCHES: list[dict] = []
+_CHAT_PROGRESS: dict[str, dict] = {}
 _STATUS_CACHE: dict = {"at": 0.0, "data": None}
 
 
@@ -459,7 +618,8 @@ def normalize_command(raw: dict) -> dict:
         "task_id": task_id,
         "client_msg_id": req.client_msg_id,
         "plan_id": plan_id,
-        "upload_key": req.upload_key if req.mode == "project" else "",
+        "plan_kind": req.plan_kind if req.mode == "plan" else "",
+        "upload_key": req.upload_key if req.mode in ("project", "chat") else "",
         "target_repo": req.target_repo,
         "new_repo": req.new_repo if req.mode == "project" else "",
         "extra_repos": req.extra_repos if req.mode == "project" else "",
@@ -511,6 +671,461 @@ def _github_headers() -> dict:
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "ai-factory-relay",
     }
+
+
+@app.post("/chat/image")
+async def chat_image_upload(
+    payload: ChatImageRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Save an image pasted into chat so the chat job can send it to vision."""
+    await resolve_auth(authorization)
+    match = re.match(r"^data:(image/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$", payload.data.strip())
+    if not match:
+        raise HTTPException(status_code=422, detail="image data is not valid")
+    mime = "image/jpeg" if match.group(1) in ("image/jpg", "image/jpeg") else match.group(1)
+    try:
+        raw = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="image data is not valid base64") from None
+    if not raw:
+        raise HTTPException(status_code=422, detail="image is empty")
+    if len(raw) > CHAT_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="image is larger than 1.5 MB after compression")
+    key = payload.upload_key or ("chat-img-" + uuid.uuid4().hex[:16])
+    await _ensure_plans_branch()
+    path = f"uploads/chat/{key}.img"
+    existing = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
+    )
+    body = {
+        "message": f"chat image upload {key}",
+        "content": base64.b64encode(raw).decode("ascii"),
+        "branch": PLANS_BRANCH,
+    }
+    if isinstance(existing, dict) and existing.get("sha"):
+        body["sha"] = existing["sha"]
+    await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+    return {"upload_key": key, "bytes": len(raw), "mime": mime, "at": _now_iso()}
+
+
+@app.get("/internal/upload/{upload_key}")
+async def internal_upload(upload_key: str, authorization: str | None = Header(default=None)):
+    """Return a saved chat image for the chat job (relay secret only)."""
+    verify_auth(authorization)
+    key = (upload_key or "").strip()
+    if not UPLOAD_KEY_RE.match(key):
+        raise HTTPException(status_code=422, detail="upload_key is not valid")
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/uploads/chat/{key}.img?ref={PLANS_BRANCH}",
+        allow_404=True,
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        raise HTTPException(status_code=404, detail="upload not found")
+    return {"upload_key": key, "content": re.sub(r"\s+", "", str(res["content"]))}
+
+
+@app.post("/chat/file")
+async def chat_file_upload(
+    payload: ChatFileRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Save a text or PDF file attached to a chat message on factory-plans."""
+    await resolve_auth(authorization)
+    name = payload.name
+    key = payload.upload_key or ("chat-file-" + uuid.uuid4().hex[:16])
+    await _ensure_plans_branch()
+    if payload.kind == "pdf":
+        try:
+            raw = base64.b64decode(re.sub(r"\s+", "", payload.base64), validate=True)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=422, detail="PDF data is not valid base64") from None
+        if not raw:
+            raise HTTPException(status_code=422, detail="PDF file is empty")
+        if not raw.startswith(b"%PDF"):
+            raise HTTPException(status_code=422, detail="file must be a PDF")
+        if len(raw) > CHAT_FILE_MAX_PDF_BYTES:
+            raise HTTPException(status_code=413, detail="PDF is larger than 4 MB")
+        meta = {"name": name, "mime": "application/pdf", "kind": "pdf", "bytes": len(raw)}
+        meta_path = f"uploads/chat/file/{key}.json"
+        pdf_path = f"uploads/chat/file/{key}.pdf"
+        meta_existing = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{meta_path}?ref={PLANS_BRANCH}", allow_404=True
+        )
+        meta_body: dict = {
+            "message": f"chat file metadata {key}",
+            "content": base64.b64encode(json.dumps(meta).encode("utf-8")).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        }
+        if isinstance(meta_existing, dict) and meta_existing.get("sha"):
+            meta_body["sha"] = meta_existing["sha"]
+        await _github_put(f"/repos/{GITHUB_REPO}/contents/{meta_path}", meta_body)
+        pdf_existing = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{pdf_path}?ref={PLANS_BRANCH}", allow_404=True
+        )
+        pdf_body: dict = {
+            "message": f"chat PDF upload {key}",
+            "content": base64.b64encode(raw).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        }
+        if isinstance(pdf_existing, dict) and pdf_existing.get("sha"):
+            pdf_body["sha"] = pdf_existing["sha"]
+        await _github_put(f"/repos/{GITHUB_REPO}/contents/{pdf_path}", pdf_body)
+        return {
+            "upload_key": key, "name": name, "mime": "application/pdf", "kind": "pdf",
+            "bytes": len(raw), "at": _now_iso(),
+        }
+    text = str(payload.text or "")
+    if not text.strip():
+        raise HTTPException(status_code=422, detail="file text is empty")
+    if len(text) > CHAT_FILE_MAX_TEXT_CHARS or len(text.encode("utf-8")) > CHAT_FILE_MAX_TEXT_BYTES:
+        raise HTTPException(status_code=413, detail="text file is larger than 150,000 characters or 600 KB")
+    mime = payload.mime.strip().lower()
+    if not re.match(r"^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$", mime):
+        mime = "text/plain"
+    stored = {"name": name, "mime": mime[:80], "kind": "text", "text": text, "bytes": len(text.encode("utf-8"))}
+    path = f"uploads/chat/file/{key}.json"
+    existing = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
+    )
+    body: dict = {
+        "message": f"chat file upload {key}",
+        "content": base64.b64encode(json.dumps(stored).encode("utf-8")).decode("ascii"),
+        "branch": PLANS_BRANCH,
+    }
+    if isinstance(existing, dict) and existing.get("sha"):
+        body["sha"] = existing["sha"]
+    await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+    return {
+        "upload_key": key, "name": name, "mime": mime[:80], "kind": "text",
+        "bytes": stored["bytes"], "at": _now_iso(),
+    }
+
+
+@app.get("/internal/chat-file/{upload_key}")
+async def internal_chat_file(upload_key: str, authorization: str | None = Header(default=None)):
+    """Return a saved chat attachment for the chat job (relay secret only)."""
+    verify_auth(authorization)
+    key = (upload_key or "").strip()
+    if not UPLOAD_KEY_RE.match(key):
+        raise HTTPException(status_code=422, detail="upload_key is not valid")
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/uploads/chat/file/{key}.json?ref={PLANS_BRANCH}",
+        allow_404=True,
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        raise HTTPException(status_code=404, detail="file not found")
+    try:
+        meta = json.loads(base64.b64decode(res["content"]).decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="file metadata is unreadable") from None
+    if not isinstance(meta, dict):
+        raise HTTPException(status_code=502, detail="file metadata is unreadable")
+    out = {
+        "upload_key": key,
+        "name": str(meta.get("name") or "file")[:120],
+        "mime": str(meta.get("mime") or "text/plain")[:80],
+        "kind": "pdf" if str(meta.get("kind") or "") == "pdf" else "text",
+        "bytes": int(meta.get("bytes") or 0),
+    }
+    if out["kind"] == "pdf":
+        url = f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/uploads/chat/file/{key}.pdf?ref={PLANS_BRANCH}"
+        headers = {**_github_headers(), "Accept": "application/vnd.github.raw+json"}
+        try:
+            async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+                pdf_res = await client.get(url, headers=headers)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail="file fetch failed") from None
+        if pdf_res.status_code == 404:
+            raise HTTPException(status_code=404, detail="file not found")
+        if pdf_res.status_code != 200 or not pdf_res.content:
+            raise HTTPException(status_code=502, detail=f"file fetch failed: {pdf_res.status_code}")
+        out["base64"] = base64.b64encode(pdf_res.content).decode("ascii")
+    else:
+        out["text"] = str(meta.get("text") or "")
+    return out
+
+
+@app.post("/internal/chat-video")
+async def chat_video_upload(
+    payload: ChatVideoUploadRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Store a video made by the chat job on factory-plans (secret only)."""
+    verify_auth(authorization)
+    try:
+        raw = base64.b64decode(payload.data, validate=True)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="video data is not valid base64") from None
+    if not raw:
+        raise HTTPException(status_code=422, detail="video is empty")
+    if len(raw) > CHAT_VIDEO_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="video is larger than 8 MB")
+    if b"ftyp" not in raw[:32]:
+        raise HTTPException(status_code=422, detail="video must be an MP4 file")
+    key = "chat-vid-" + uuid.uuid4().hex[:20]
+    await _ensure_plans_branch()
+    path = f"uploads/chat/video/{key}.mp4"
+    await _github_put(
+        f"/repos/{GITHUB_REPO}/contents/{path}",
+        {
+            "message": f"chat video upload {key}",
+            "content": base64.b64encode(raw).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        },
+    )
+    return {
+        "video_key": key,
+        "bytes": len(raw),
+        "mime": "video/mp4",
+        "title": payload.title,
+        "duration": payload.duration,
+        "at": _now_iso(),
+    }
+
+
+@app.get("/chat/video/{video_key}")
+async def chat_video_get(video_key: str, authorization: str | None = Header(default=None)):
+    """Stream a saved chat video to a signed-in PWA (raw bytes, no JSON)."""
+    await resolve_auth(authorization)
+    key = (video_key or "").strip()
+    if not UPLOAD_KEY_RE.match(key):
+        raise HTTPException(status_code=422, detail="video key is not valid")
+    url = f"{GITHUB_API}/repos/{GITHUB_REPO}/contents/uploads/chat/video/{key}.mp4?ref={PLANS_BRANCH}"
+    headers = {**_github_headers(), "Accept": "application/vnd.github.raw+json"}
+    try:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+            res = await client.get(url, headers=headers)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="video fetch failed") from None
+    if res.status_code == 404:
+        raise HTTPException(status_code=404, detail="video not found")
+    if res.status_code != 200 or not res.content:
+        raise HTTPException(status_code=502, detail=f"video fetch failed: {res.status_code}")
+    return Response(
+        content=res.content,
+        media_type="video/mp4",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
+
+
+def _memory_key(user_id: str) -> str:
+    uid = (user_id or "").strip()
+    return uid if USER_KEY_RE.match(uid) else "owner"
+
+
+async def _read_memory(key: str) -> tuple[list[str], str | None]:
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/memory/{key}.json?ref={PLANS_BRANCH}", allow_404=True
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        return [], None
+    try:
+        parsed = json.loads(base64.b64decode(res["content"]).decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        return [], res.get("sha")
+    raw_items = parsed.get("items") if isinstance(parsed, dict) else parsed
+    if not isinstance(raw_items, list):
+        raw_items = []
+    return MemoryPayload(items=raw_items).items, res.get("sha")
+
+
+async def _write_memory(key: str, items: list[str]) -> list[str]:
+    clean = MemoryPayload(items=items).items
+    await _ensure_plans_branch()
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/memory/{key}.json?ref={PLANS_BRANCH}", allow_404=True
+    )
+    path = f"memory/{key}.json"
+    body = {
+        "message": f"memory update ({key})",
+        "content": base64.b64encode(json.dumps({"items": clean}, indent=2).encode("utf-8")).decode("ascii"),
+        "branch": PLANS_BRANCH,
+    }
+    if isinstance(res, dict) and res.get("sha"):
+        body["sha"] = res.get("sha")
+    await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+    return clean
+
+
+@app.get("/memory")
+async def get_memory(authorization: str | None = Header(default=None)):
+    """Return the signed-in user's saved chat memories."""
+    auth = await resolve_auth(authorization)
+    key = "owner" if auth["role"] == "owner" else str(auth["user_id"])
+    items, _ = await _read_memory(key)
+    return {"items": items, "at": _now_iso()}
+
+
+@app.put("/memory")
+async def put_memory(
+    payload: MemoryPayload,
+    authorization: str | None = Header(default=None),
+):
+    """Replace the signed-in user's saved chat memories."""
+    auth = await resolve_auth(authorization)
+    key = "owner" if auth["role"] == "owner" else str(auth["user_id"])
+    async with _MEMORY_LOCK:
+        items = await _write_memory(key, payload.items)
+    return {"items": items, "at": _now_iso()}
+
+
+@app.get("/internal/memory")
+async def internal_memory_get(
+    user_id: str = "",
+    authorization: str | None = Header(default=None),
+):
+    """Return saved chat memories for the chat job (relay secret only)."""
+    verify_auth(authorization)
+    items, _ = await _read_memory(_memory_key(user_id))
+    return {"items": items, "at": _now_iso()}
+
+
+@app.post("/internal/memory")
+async def internal_memory_add(
+    payload: InternalMemoryRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Add new chat memories from the chat job (relay secret only)."""
+    verify_auth(authorization)
+    key = _memory_key(payload.user_id)
+    incoming = MemoryPayload(items=payload.items).items
+    added = 0
+    async with _MEMORY_LOCK:
+        existing, _ = await _read_memory(key)
+        seen = {item.lower() for item in existing}
+        fresh = []
+        for fact in incoming:
+            if fact.lower() not in seen:
+                seen.add(fact.lower())
+                fresh.append(fact)
+        if fresh:
+            items = await _write_memory(key, (existing + fresh)[-MEMORY_MAX_ITEMS:])
+            added = len(fresh)
+        else:
+            items = existing
+    return {"items": items, "added": added, "at": _now_iso()}
+
+
+def _clean_turns(turns: list) -> list[dict]:
+    clean: list[dict] = []
+    for turn in turns or []:
+        if not isinstance(turn, dict):
+            continue
+        role = "assistant" if turn.get("role") == "assistant" else "user"
+        content = str(turn.get("content") or "").strip()[:THREAD_TURN_CHARS]
+        if content:
+            clean.append({"role": role, "content": content})
+    while len(clean) > 1 and (
+        len(clean) > THREAD_MAX_TURNS
+        or sum(len(t["content"]) for t in clean) > THREAD_MAX_CHARS
+    ):
+        clean.pop(0)
+    return clean
+
+
+async def _read_thread(key: str, thread_id: str) -> list[dict]:
+    res = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/chats/{key}/{thread_id}.json?ref={PLANS_BRANCH}",
+        allow_404=True,
+    )
+    if not isinstance(res, dict) or "content" not in res:
+        return []
+    try:
+        parsed = json.loads(base64.b64decode(res["content"]).decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        return []
+    raw_turns = parsed.get("turns") if isinstance(parsed, dict) else parsed
+    if not isinstance(raw_turns, list):
+        return []
+    return _clean_turns(raw_turns)
+
+
+async def _append_thread(
+    key: str, thread_id: str, user_message: str, assistant_message: str
+) -> list[dict]:
+    async with _THREAD_LOCK:
+        turns = await _read_thread(key, thread_id)
+        if user_message.strip():
+            turns.append({"role": "user", "content": user_message.strip()[:THREAD_TURN_CHARS]})
+        if assistant_message.strip():
+            turns.append({"role": "assistant", "content": assistant_message.strip()[:THREAD_TURN_CHARS]})
+        turns = _clean_turns(turns)
+        await _ensure_plans_branch()
+        path = f"chats/{key}/{thread_id}.json"
+        res = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
+        )
+        body = {
+            "message": f"chat history {thread_id}",
+            "content": base64.b64encode(
+                json.dumps({"turns": turns, "updated_at": _now_iso()}, indent=2).encode("utf-8")
+            ).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        }
+        if isinstance(res, dict) and res.get("sha"):
+            body["sha"] = res.get("sha")
+        await _github_put(f"/repos/{GITHUB_REPO}/contents/{path}", body)
+        return turns
+
+
+@app.get("/internal/thread")
+async def internal_thread_get(
+    thread_id: str = "",
+    user_id: str = "",
+    authorization: str | None = Header(default=None),
+):
+    """Return recent turns of one chat thread for the chat job (relay secret only)."""
+    verify_auth(authorization)
+    tid = (thread_id or "").strip()
+    if not THREAD_ID_RE.match(tid):
+        raise HTTPException(status_code=422, detail="thread_id is not valid")
+    turns = await _read_thread(_memory_key(user_id), tid)
+    return {"thread_id": tid, "turns": turns, "at": _now_iso()}
+
+
+@app.post("/internal/thread")
+async def internal_thread_append(
+    payload: InternalThreadAppend,
+    authorization: str | None = Header(default=None),
+):
+    """Append one chat exchange to a thread (relay secret only)."""
+    verify_auth(authorization)
+    turns = await _append_thread(
+        _memory_key(payload.user_id), payload.thread_id,
+        payload.user_message, payload.assistant_message,
+    )
+    return {"saved": True, "thread_id": payload.thread_id, "turns": len(turns), "at": _now_iso()}
+
+
+@app.post("/internal/chat-progress")
+async def internal_chat_progress(
+    payload: ChatProgressRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Store a short live progress line for a pending chat reply."""
+    verify_auth(authorization)
+    now = time.time()
+    entry = {
+        "client_msg_id": payload.client_msg_id,
+        "thread_id": payload.thread_id,
+        "user_id": payload.user_id,
+        "text": " ".join(payload.text.split())[:200],
+        "at": _now_iso(),
+        "at_ts": now,
+    }
+    async with _LOCK:
+        expired = [
+            key for key, item in _CHAT_PROGRESS.items()
+            if now - float(item.get("at_ts") or 0) > PROGRESS_TTL_SECONDS
+        ]
+        for key in expired:
+            _CHAT_PROGRESS.pop(key, None)
+        _CHAT_PROGRESS[payload.client_msg_id] = entry
+        while len(_CHAT_PROGRESS) > PROGRESS_MAX_ITEMS:
+            oldest = min(_CHAT_PROGRESS.items(), key=lambda kv: kv[1].get("at_ts", 0))[0]
+            _CHAT_PROGRESS.pop(oldest, None)
+    return {"ok": True, "at": entry["at"]}
 
 
 def _safe_upload_name(name: str) -> str:
@@ -1270,6 +1885,8 @@ async def send_command(
         client_payload["concurrency_key"] = f"chat-{item['thread_id']}"
     if item.get("plan_id"):
         client_payload["plan_id"] = item["plan_id"]
+    if item.get("plan_kind"):
+        client_payload["plan_kind"] = item["plan_kind"]
     if item.get("target_repo"):
         client_payload["target_repo"] = item["target_repo"]
     if item.get("upload_key"):
@@ -1380,7 +1997,7 @@ async def reply(
     item = {
         "thread_id": payload.thread_id,
         "client_msg_id": payload.client_msg_id,
-        "message": payload.message[:30000],
+        "message": payload.message[:60000],
         "model_id": payload.model_id[:120],
         "ok": bool(payload.ok),
         "kind": kind,
@@ -1392,6 +2009,7 @@ async def reply(
     }
     async with _LOCK:
         _STATUS_CACHE["at"] = 0.0
+        _CHAT_PROGRESS.pop(payload.client_msg_id, None)
         _remember("replies", item, REPLY_MAX_ITEMS)
     if uid and payload.tokens:
         try:
@@ -1546,6 +2164,7 @@ async def _collect_status() -> dict:
                         {
                             "plan_id": pid,
                             "user_id": str(entry.get("user_id") or ""),
+                            "kind": "general" if str(entry.get("kind") or "").strip().lower() == "general" else "development",
                             "goal": str(entry.get("goal") or "")[:200],
                             "rev": int(entry.get("rev") or 0),
                             "updated_at": str(entry.get("updated_at") or ""),
@@ -1659,6 +2278,12 @@ def _with_live(data: dict) -> dict:
     out = dict(data)
     out["replies"] = list(_REPLIES)[:25]
     out["dispatches"] = list(_DISPATCHES)[:20]
+    now = time.time()
+    out["chat_progress"] = [
+        {key: item.get(key, "") for key in ("client_msg_id", "thread_id", "user_id", "text", "at")}
+        for item in list(_CHAT_PROGRESS.values())
+        if now - float(item.get("at_ts") or 0) <= PROGRESS_TTL_SECONDS
+    ]
     out["activity"] = {tid: list(events)[-40:] for tid, events in list(_ACTIVITY.items())[-30:]}
     counts = dict(out.get("counts") or {})
     counts["replies"] = len(_REPLIES)
@@ -1711,4 +2336,8 @@ async def status(authorization: str | None = Header(default=None)):
         counts = dict(out.get("counts") or {})
         counts["replies"] = len(out["replies"])
         out["counts"] = counts
+    uid = str(auth.get("user_id") or "")
+    out["chat_progress"] = [
+        p for p in (out.get("chat_progress") or []) if str(p.get("user_id") or "") == uid
+    ]
     return out
