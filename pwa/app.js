@@ -77,7 +77,7 @@
     clearDone: $("clearDone"), refreshStatus: $("refreshStatus"), projectInput: $("projectInput"),
     sendProject: $("sendProject"), threadLabel: $("threadLabel"), chatLog: $("chatLog"),
     chatInput: $("chatInput"), sendChat: $("sendChat"), chatQueue: $("chatQueue"), newChat: $("newChat"),
-    chatThreadSelect: $("chatThreadSelect"),
+    deleteChat: $("deleteChat"), chatThreadSelect: $("chatThreadSelect"),
     chatImage: $("chatImage"), chatImagePrev: $("chatImagePrev"), chatFile: $("chatFile"),
     memoryList: $("memoryList"), memoryInput: $("memoryInput"), addMemory: $("addMemory"),
     clearMemory: $("clearMemory"), refreshMemory: $("refreshMemory"),
@@ -92,16 +92,34 @@
     themeToggle: $("themeToggle"),
     projectUpload: $("projectUpload"), projectUploads: $("projectUploads"),
     clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"), extraRepos: $("extraRepos"),
+    pageTitle: $("pageTitle"), pageSubtitle: $("pageSubtitle"), navProjectCount: $("navProjectCount"),
+    settingsDrawer: $("settingsDrawer"), settingsBackdrop: $("settingsBackdrop"), closeSettings: $("closeSettings"),
+    settingsConnection: $("settingsConnection"), settingsAccount: $("settingsAccount"), settingsNotifications: $("settingsNotifications"),
+    paletteBackdrop: $("paletteBackdrop"), paletteInput: $("paletteInput"), paletteList: $("paletteList"),
+    sideAccountName: $("sideAccountName"), sideAccountMeta: $("sideAccountMeta"), sideAccountAvatar: $("sideAccountAvatar"),
   };
   function updateNewRepoField() {
     if (!els.newRepoName || !els.targetRepo) return;
-    els.newRepoName.style.display = els.targetRepo.value === "new" ? "" : "none";
+    const isNew = els.targetRepo.value === "new";
+    els.newRepoName.style.display = isNew ? "" : "none";
+    const wrap = document.getElementById("newRepoField");
+    if (wrap) wrap.style.display = isNew ? "" : "none";
   }
   function applyTheme(theme) {
     const isLight = theme === "light";
     document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
     try { localStorage.setItem("af_theme", isLight ? "light" : "dark"); } catch (_) {}
-    if (els.themeToggle) els.themeToggle.textContent = isLight ? "Dark mode" : "Light mode";
+    if (els.themeToggle) {
+      const label = els.themeToggle.querySelector(".btn-label");
+      const text = isLight ? "Dark mode" : "Light mode";
+      if (label) label.textContent = text;
+      else els.themeToggle.textContent = text;
+      els.themeToggle.setAttribute("title", isLight ? "Switch to dark mode" : "Switch to light mode");
+      els.themeToggle.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode");
+      els.themeToggle.setAttribute("aria-pressed", String(isLight));
+    }
+    const meta = document.getElementById("metaThemeColor");
+    if (meta) meta.setAttribute("content", isLight ? "#f3f5fb" : "#060913");
   }
   applyTheme(localStorage.getItem("af_theme") || "dark");
   if (els.themeToggle) {
@@ -141,6 +159,12 @@
 
   function saveRemoved() {
     try { localStorage.setItem(STORE.removed, JSON.stringify(state.removed)); } catch (_) {}
+  }
+  function threadTombstone(threadId) {
+    return "thread:" + String(threadId || "");
+  }
+  function isThreadRemoved(threadId) {
+    return !!threadId && state.removed.includes(threadTombstone(threadId));
   }
   function saveQueue() {
     if (state.queue.length > QUEUE_LIMIT) {
@@ -1237,6 +1261,76 @@
     sel.value = state.threadId;
   }
 
+  async function deleteChat(threadId) {
+    const id = String(threadId || state.threadId || "");
+    if (!id) return;
+    const entry = state.threads.find((t) => t && t.id === id);
+    const label = (entry && entry.title) || id;
+    if (!window.confirm('Delete chat "' + short(label, 70) + '"?\n\nThis removes its messages from this device and deletes the saved chat history. This cannot be undone.')) return;
+    const btn = els.deleteChat;
+    const btnLabel = btn ? btn.querySelector(".btn-label") : null;
+    if (btn) btn.disabled = true;
+    if (btnLabel) btnLabel.textContent = "Deleting...";
+    let remoteNote = "";
+    const secret = getSecret();
+    if (secret) {
+      try {
+        const res = await fetchWithTimeout(RELAY_URL + "/thread/" + encodeURIComponent(id), {
+          method: "DELETE",
+          headers: { "Authorization": "Bearer " + secret },
+        }, 30000);
+        if (!res.ok && res.status !== 404) {
+          let detail = "";
+          try {
+            const data = await res.json();
+            detail = typeof data.detail === "string" ? data.detail : "";
+          } catch (_) {}
+          remoteNote = detail || ("HTTP " + res.status);
+        }
+      } catch (err) {
+        remoteNote = String(err && err.message ? err.message : err);
+      }
+    }
+    const tomb = threadTombstone(id);
+    if (!state.removed.includes(tomb)) state.removed.push(tomb);
+    state.queue = state.queue.filter((it) => !(it.mode === "chat" && it.thread_id === id));
+    if (state.status) {
+      if (Array.isArray(state.status.replies)) {
+        state.status.replies = state.status.replies.filter((r) => !(r.thread_id === id && (r.kind || "chat") !== "plan"));
+      }
+      if (Array.isArray(state.status.chat_progress)) {
+        state.status.chat_progress = state.status.chat_progress.filter((p) => p.thread_id !== id);
+      }
+    }
+    state.threads = state.threads.filter((t) => !(t && t.id === id));
+    if (state.threadId === id) {
+      const next = state.threads.find((t) => t && t.id);
+      if (next) {
+        state.threadId = next.id;
+      } else {
+        state.threadId = newThreadId();
+        state.threads.unshift({ id: state.threadId, title: "New chat", updated_at: new Date().toISOString() });
+      }
+      localStorage.setItem(STORE.thread, state.threadId);
+      state.latestReply = "";
+    }
+    saveRemoved();
+    saveQueue();
+    saveThreads();
+    renderThreadOptions();
+    renderAll();
+    if (btn) btn.disabled = false;
+    if (btnLabel) btnLabel.textContent = "Delete";
+    if (remoteNote) {
+      toast("Chat deleted on this device. Relay cleanup failed: " + remoteNote);
+      log("Chat delete relay cleanup failed for " + id + ": " + remoteNote);
+    } else {
+      toast("Chat deleted.");
+      log("Chat deleted: " + id);
+    }
+    if (state.relayReady) refreshStatus();
+  }
+
   function touchThread(threadId, message) {
     const id = String(threadId || "");
     if (!id) return;
@@ -1419,7 +1513,11 @@
 
   function reconcileQueue(status) {
     if (!status) return;
-    state.queue = state.queue.filter((it) => !state.removed.includes(it.id) && !(it.task_id && state.removed.includes(it.task_id)));
+    state.queue = state.queue.filter((it) =>
+      !state.removed.includes(it.id)
+      && !(it.task_id && state.removed.includes(it.task_id))
+      && !(it.mode === "chat" && isThreadRemoved(it.thread_id))
+    );
     const replies = Array.isArray(status.replies) ? status.replies : [];
     const checkpoints = Array.isArray(status.checkpoints) ? status.checkpoints : [];
     const runs = Array.isArray(status.runs) ? status.runs : [];
@@ -1909,6 +2007,12 @@
     if (state.statusErrors && state.statusErrors.length) {
       box.appendChild(el("div", "small muted", state.statusErrors.join(" · ")));
     }
+    if (els.navProjectCount) {
+      const activeCount = state.queue.filter((it) => it.mode === "project" && it.state !== "done").length;
+      els.navProjectCount.textContent = String(activeCount);
+      els.navProjectCount.hidden = activeCount === 0;
+      els.navProjectCount.title = activeCount + " active project task" + (activeCount === 1 ? "" : "s");
+    }
   }
 
   function chatItems() {
@@ -1918,9 +2022,9 @@
   function renderChat() {
     if (els.threadLabel) els.threadLabel.textContent = state.threadId;
     const logBox = els.chatLog;
-    const replies = ((state.status && state.status.replies) || []).filter((r) => r.thread_id === state.threadId);
+    const replies = ((state.status && state.status.replies) || []).filter((r) => r.thread_id === state.threadId && !isThreadRemoved(r.thread_id));
     const items = chatItems();
-    const progressList = (state.status && state.status.chat_progress) || [];
+    const progressList = ((state.status && state.status.chat_progress) || []).filter((p) => !isThreadRemoved(p.thread_id));
     const progressLabels = {};
     const nodes = [];
     for (const item of items) {
@@ -3058,8 +3162,15 @@
 
   // ---------------------------------------------------------------- tabs
 
+  const TAB_META = {
+    projects: { title: "Projects", subtitle: "Queue tasks and watch your AI factory run." },
+    chat: { title: "Quick chat", subtitle: "Think, search, create images, videos and PDFs." },
+    plan: { title: "Plan", subtitle: "Shape the idea with your architect before building." },
+  };
+
   function selectTab(name) {
     const tab = name === "chat" || name === "plan" ? name : "projects";
+    const prevTab = els.viewChat.classList.contains("active") ? "chat" : els.viewPlan.classList.contains("active") ? "plan" : "projects";
     els.tabChat.classList.toggle("active", tab === "chat");
     els.tabPlan.classList.toggle("active", tab === "plan");
     els.tabProjects.classList.toggle("active", tab === "projects");
@@ -3069,6 +3180,20 @@
     els.viewChat.classList.toggle("active", tab === "chat");
     els.viewPlan.classList.toggle("active", tab === "plan");
     els.viewProjects.classList.toggle("active", tab === "projects");
+    const meta = TAB_META[tab];
+    if (els.pageTitle) els.pageTitle.textContent = meta.title;
+    if (els.pageSubtitle) els.pageSubtitle.textContent = meta.subtitle;
+    document.title = meta.title + " · nach-ai";
+    document.querySelectorAll(".mobile-nav-item[data-nav]").forEach((btn) => {
+      const isActive = btn.getAttribute("data-nav") === tab;
+      btn.classList.toggle("active", isActive);
+      if (isActive) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+    closeSettings(false);
+    if (prevTab !== tab && typeof window.scrollTo === "function") {
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
+    }
     if (tab === "chat") { renderThreadOptions(); renderChat(); loadMemory(); }
     if (tab === "plan") renderPlan();
     if (tab !== "plan") {
@@ -3487,6 +3612,7 @@
       toast("New chat started.");
     };
   }
+  if (els.deleteChat) els.deleteChat.onclick = () => { deleteChat(state.threadId); };
   if (els.chatThreadSelect) {
     els.chatThreadSelect.onchange = () => {
       const value = els.chatThreadSelect.value;
@@ -3621,6 +3747,241 @@
       els.pushBox.textContent = "Push setup failed: " + String(err.message || err);
     }
   };
+
+  // ---------------------------------------------------------------- shell UI
+
+  let drawerReturnFocus = null;
+  let paletteReturnFocus = null;
+  let paletteIndex = 0;
+  let paletteResults = [];
+
+  function openSettings(section) {
+    const drawer = els.settingsDrawer;
+    if (!drawer) return;
+    drawerReturnFocus = document.activeElement;
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    if (els.settingsBackdrop) els.settingsBackdrop.classList.add("open");
+    document.body.classList.add("drawer-open");
+    let target = els.settingsConnection;
+    if (section === "account") target = els.settingsAccount;
+    else if (section === "notifications") target = els.settingsNotifications;
+    else if (section === "log") {
+      target = document.querySelector(".log-details");
+      if (target) target.open = true;
+    }
+    if (target && target.scrollIntoView) {
+      try { target.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (_) {}
+    }
+    if (els.closeSettings) setTimeout(() => { try { els.closeSettings.focus(); } catch (_) {} }, 40);
+  }
+
+  function closeSettings(refocus) {
+    const drawer = els.settingsDrawer;
+    if (!drawer || !drawer.classList.contains("open")) return;
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    if (els.settingsBackdrop) els.settingsBackdrop.classList.remove("open");
+    document.body.classList.remove("drawer-open");
+    if (refocus !== false && drawerReturnFocus && typeof drawerReturnFocus.focus === "function") {
+      try { drawerReturnFocus.focus(); } catch (_) {}
+    }
+    drawerReturnFocus = null;
+  }
+
+  function paletteCommands() {
+    const light = document.documentElement.getAttribute("data-theme") === "light";
+    const focusLater = (node) => { setTimeout(() => { try { if (node) node.focus(); } catch (_) {} }, 80); };
+    return [
+      { id: "go-projects", title: "Go to Projects", desc: "Task queue, active run and recent briefs", icon: "i-grid", hint: "Projects", keywords: "home dashboard queue tasks", run: () => selectTab("projects") },
+      { id: "go-chat", title: "Go to Quick chat", desc: "Ask, search, create images, videos and documents", icon: "i-chat", hint: "Chat", keywords: "ask assistant messages", run: () => selectTab("chat") },
+      { id: "go-plan", title: "Go to Plan", desc: "Shape an idea with your architect", icon: "i-plan", hint: "Plan", keywords: "architect blueprint project", run: () => selectTab("plan") },
+      { id: "new-chat", title: "Start a new chat", desc: "Open a fresh thread ready for a question", icon: "i-plus", hint: "Action", keywords: "thread reset clear", run: () => { selectTab("chat"); if (els.newChat) els.newChat.click(); focusLater(els.chatInput); } },
+      { id: "delete-chat", title: "Delete current chat", desc: "Remove this chat's messages and saved history", icon: "i-trash", hint: "Danger", keywords: "remove thread clear history conversation", run: () => { selectTab("chat"); deleteChat(state.threadId); } },
+      { id: "new-plan", title: "Start a new plan", desc: "Begin a fresh plan with the current planner mode", icon: "i-sparkles", hint: "Action", keywords: "architect idea", run: () => { selectTab("plan"); startNewPlan(); focusLater(els.planInput); } },
+      { id: "focus-project", title: "Focus project composer", desc: "Jump to the new project task box", icon: "i-rocket", hint: "Compose", keywords: "new task build app", run: () => { selectTab("projects"); focusLater(els.projectInput); } },
+      { id: "focus-chat", title: "Focus chat composer", desc: "Start typing a message in Quick chat", icon: "i-paperclip", hint: "Compose", keywords: "message prompt input", run: () => { selectTab("chat"); focusLater(els.chatInput); } },
+      { id: "focus-plan", title: "Focus plan composer", desc: "Describe your plan to the architect", icon: "i-mic", hint: "Compose", keywords: "voice talk planner input", run: () => { selectTab("plan"); focusLater(els.planInput); } },
+      { id: "toggle-theme", title: light ? "Switch to dark mode" : "Switch to light mode", desc: "Toggle the workspace color theme", icon: light ? "i-moon" : "i-sun", hint: "Theme", keywords: "appearance dark light color", run: () => { if (els.themeToggle) els.themeToggle.click(); } },
+      { id: "open-account", title: "Open account settings", desc: "Sign in, log out or manage token usage", icon: "i-user", hint: "Settings", keywords: "login profile user", run: () => openSettings("account") },
+      { id: "open-connection", title: "Open relay connection", desc: "Save or update your relay secret", icon: "i-lock", hint: "Settings", keywords: "secret token save", run: () => openSettings("connection") },
+      { id: "open-notifications", title: "Open push notifications", desc: "Enable push alerts for milestones and approvals", icon: "i-bell", hint: "Settings", keywords: "alerts push", run: () => openSettings("notifications") },
+      { id: "open-log", title: "Open activity log", desc: "View the latest 60 workspace events", icon: "i-terminal", hint: "Settings", keywords: "events debug history", run: () => openSettings("log") },
+      { id: "refresh", title: "Refresh relay status", desc: "Re-check the connection and active workflow runs", icon: "i-refresh", hint: "Action", keywords: "reload sync poll", run: () => { if (els.refreshStatus) els.refreshStatus.click(); } },
+      { id: "clear-done", title: "Clear completed tasks", desc: "Remove finished items from the task queue", icon: "i-trash", hint: "Queue", keywords: "clean remove done", run: () => { if (els.clearDone) els.clearDone.click(); } },
+    ];
+  }
+
+  function highlightPalette() {
+    if (!els.paletteList) return;
+    const nodes = Array.from(els.paletteList.querySelectorAll(".palette-item"));
+    nodes.forEach((node, i) => {
+      const active = i === paletteIndex;
+      node.classList.toggle("active", active);
+      node.setAttribute("aria-selected", String(active));
+      if (active && node.scrollIntoView) {
+        try { node.scrollIntoView({ block: "nearest" }); } catch (_) {}
+      }
+    });
+  }
+
+  function renderPalette() {
+    if (!els.paletteList) return;
+    const query = String((els.paletteInput && els.paletteInput.value) || "").trim().toLowerCase();
+    const all = paletteCommands();
+    paletteResults = all.filter((c) => !query || (c.title + " " + c.desc + " " + (c.keywords || "")).toLowerCase().includes(query));
+    if (paletteIndex >= paletteResults.length) paletteIndex = 0;
+    els.paletteList.textContent = "";
+    if (!paletteResults.length) {
+      els.paletteList.appendChild(el("div", "palette-empty", "No commands match \"" + query + "\"."));
+      return;
+    }
+    paletteResults.forEach((cmd, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "palette-item" + (i === paletteIndex ? " active" : "");
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", String(i === paletteIndex));
+      btn.tabIndex = -1;
+      const icon = el("span", "palette-item-icon");
+      icon.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#' + cmd.icon + '"></use></svg>';
+      const copy = el("span", "palette-item-copy");
+      copy.appendChild(el("strong", "", cmd.title));
+      copy.appendChild(el("small", "", cmd.desc));
+      btn.appendChild(icon);
+      btn.appendChild(copy);
+      btn.appendChild(el("span", "palette-item-hint", cmd.hint || ""));
+      btn.addEventListener("mouseenter", () => { paletteIndex = i; highlightPalette(); });
+      btn.addEventListener("click", () => runPaletteCommand(cmd));
+      els.paletteList.appendChild(btn);
+    });
+  }
+
+  function openPalette() {
+    if (!els.paletteBackdrop) return;
+    paletteReturnFocus = document.activeElement;
+    els.paletteBackdrop.hidden = false;
+    if (els.paletteInput) els.paletteInput.value = "";
+    paletteIndex = 0;
+    renderPalette();
+    setTimeout(() => {
+      try { if (els.paletteInput) { els.paletteInput.focus(); els.paletteInput.select(); } } catch (_) {}
+    }, 20);
+  }
+
+  function closePalette(refocus) {
+    if (!els.paletteBackdrop || els.paletteBackdrop.hidden) return;
+    els.paletteBackdrop.hidden = true;
+    if (refocus !== false && paletteReturnFocus && typeof paletteReturnFocus.focus === "function") {
+      try { paletteReturnFocus.focus(); } catch (_) {}
+    }
+    paletteReturnFocus = null;
+  }
+
+  function runPaletteCommand(cmd) {
+    if (!cmd) return;
+    closePalette(false);
+    try { cmd.run(); } catch (_) {}
+  }
+
+  function updateSidebarAccount() {
+    const secret = (localStorage.getItem("relay_secret") || "").trim();
+    const token = (localStorage.getItem("af_user_token") || "").trim();
+    const storedName = (localStorage.getItem("af_user_name") || "").trim();
+    const drawnNode = document.getElementById("accountName");
+    const drawnName = drawnNode ? String(drawnNode.textContent || "").trim() : "";
+    let display = "Account";
+    let meta = "Sign in & settings";
+    if (secret) { display = "Owner"; meta = "Relay secret saved"; }
+    else if (token) { display = storedName || (drawnName && drawnName !== "User" ? drawnName : "") || "User"; meta = "Signed in"; }
+    if (els.sideAccountName) els.sideAccountName.textContent = display;
+    if (els.sideAccountMeta) els.sideAccountMeta.textContent = meta;
+    const initial = (display || "A").trim().charAt(0).toUpperCase() || "A";
+    if (els.sideAccountAvatar) els.sideAccountAvatar.textContent = initial;
+    const drawerAvatar = document.getElementById("accountUserAvatar");
+    if (drawerAvatar && token && !secret) drawerAvatar.textContent = initial;
+  }
+
+  function initShellUI() {
+    document.querySelectorAll("[data-open-settings]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        openSettings(btn.getAttribute("data-open-settings") || "connection");
+      });
+    });
+    if (els.closeSettings) els.closeSettings.addEventListener("click", () => closeSettings(true));
+    if (els.settingsBackdrop) els.settingsBackdrop.addEventListener("click", () => closeSettings(true));
+    document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => selectTab(btn.getAttribute("data-jump-tab") || "projects"));
+    });
+    document.querySelectorAll(".mobile-nav-item[data-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => selectTab(btn.getAttribute("data-nav") || "projects"));
+    });
+    document.querySelectorAll("[data-quick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.getAttribute("data-quick");
+        if (action === "new-chat") {
+          selectTab("chat");
+          if (els.newChat) els.newChat.click();
+          setTimeout(() => { try { els.chatInput.focus(); } catch (_) {} }, 70);
+        } else if (action === "new-plan") {
+          selectTab("plan");
+          startNewPlan();
+          setTimeout(() => { try { els.planInput.focus(); } catch (_) {} }, 70);
+        }
+      });
+    });
+    document.querySelectorAll("[data-open-palette]").forEach((btn) => {
+      btn.addEventListener("click", openPalette);
+    });
+    if (els.paletteBackdrop) {
+      els.paletteBackdrop.addEventListener("click", (e) => { if (e.target === els.paletteBackdrop) closePalette(true); });
+    }
+    if (els.paletteInput) {
+      els.paletteInput.addEventListener("input", () => { paletteIndex = 0; renderPalette(); });
+      els.paletteInput.addEventListener("keydown", (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (paletteResults.length) { paletteIndex = (paletteIndex + 1) % paletteResults.length; highlightPalette(); }
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (paletteResults.length) { paletteIndex = (paletteIndex - 1 + paletteResults.length) % paletteResults.length; highlightPalette(); }
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          runPaletteCommand(paletteResults[paletteIndex]);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closePalette(true);
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+        }
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key || "").toLowerCase() === "k") {
+        e.preventDefault();
+        if (els.paletteBackdrop && !els.paletteBackdrop.hidden) closePalette(true);
+        else openPalette();
+        return;
+      }
+      if (e.key === "Escape") {
+        if (els.paletteBackdrop && !els.paletteBackdrop.hidden) { closePalette(true); return; }
+        if (els.settingsDrawer && els.settingsDrawer.classList.contains("open")) closeSettings(true);
+      }
+    });
+    window.addEventListener("af-auth", updateSidebarAccount);
+    window.addEventListener("storage", updateSidebarAccount);
+    const accNameEl = document.getElementById("accountName");
+    if (accNameEl && window.MutationObserver) {
+      try {
+        new MutationObserver(updateSidebarAccount).observe(accNameEl, { childList: true, characterData: true, subtree: true });
+      } catch (_) {}
+    }
+    updateSidebarAccount();
+  }
+
+  initShellUI();
 
   if ("serviceWorker" in navigator) {
     const hadController = !!navigator.serviceWorker.controller;

@@ -338,6 +338,116 @@ class RelayThreadTests(unittest.TestCase):
             asyncio.run(run())
         self.assertEqual(ctx.exception.status_code, 404)
 
+    def test_delete_thread_removes_history_progress_and_chat_replies(self) -> None:
+        old_replies = list(relay_app._REPLIES)
+        old_progress = dict(relay_app._CHAT_PROGRESS)
+        relay_app._REPLIES[:] = [
+            {"thread_id": "web-del1", "kind": "chat", "user_id": "", "message": "owner chat"},
+            {"thread_id": "web-del1", "kind": "plan", "plan_id": "web-del1", "user_id": "", "message": "plan reply"},
+            {"thread_id": "web-keep", "kind": "chat", "user_id": "", "message": "keep chat"},
+            {"thread_id": "web-del1", "kind": "chat", "user_id": "u-other12345678", "message": "other user"},
+        ]
+        relay_app._CHAT_PROGRESS.clear()
+        relay_app._CHAT_PROGRESS.update({
+            "c-del": {"thread_id": "web-del1", "user_id": "", "text": "working"},
+            "c-keep": {"thread_id": "web-keep", "user_id": "", "text": "working"},
+            "c-other": {"thread_id": "web-del1", "user_id": "u-other12345678", "text": "working"},
+        })
+        deleted = []
+
+        async def fake_get(path, allow_404=False, client=None):
+            if "chats/owner/web-del1.json?ref=" in path:
+                return {"sha": "threadsha"}
+            return None
+
+        async def fake_delete(path, sha, message):
+            deleted.append((path, sha))
+
+        async def run():
+            with (
+                patch.object(relay_app, "_github_get", side_effect=fake_get),
+                patch.object(relay_app, "_github_delete_file", side_effect=fake_delete),
+            ):
+                return await relay_app.delete_thread("web-del1", authorization="Bearer test-secret")
+
+        try:
+            res = asyncio.run(run())
+            remaining_replies = list(relay_app._REPLIES)
+            remaining_progress = dict(relay_app._CHAT_PROGRESS)
+        finally:
+            relay_app._REPLIES[:] = old_replies
+            relay_app._CHAT_PROGRESS.clear()
+            relay_app._CHAT_PROGRESS.update(old_progress)
+        self.assertTrue(res["deleted"])
+        self.assertEqual(res["thread_id"], "web-del1")
+        self.assertEqual(res["removed_files"], ["chats/owner/web-del1.json"])
+        self.assertEqual(deleted, [("/repos/owner/repo/contents/chats/owner/web-del1.json", "threadsha")])
+        self.assertFalse(any(r.get("thread_id") == "web-del1" and r.get("user_id") == "" and r.get("kind") != "plan" for r in remaining_replies))
+        self.assertTrue(any(r.get("kind") == "plan" and r.get("plan_id") == "web-del1" for r in remaining_replies))
+        self.assertTrue(any(r.get("thread_id") == "web-keep" for r in remaining_replies))
+        self.assertTrue(any(r.get("user_id") == "u-other12345678" for r in remaining_replies))
+        self.assertNotIn("c-del", remaining_progress)
+        self.assertIn("c-other", remaining_progress)
+        self.assertIn("c-keep", remaining_progress)
+
+    def test_delete_thread_user_scopes_history_and_replies(self) -> None:
+        uid = "u-1234567890ab"
+        auth = {"role": "user", "user": {"id": uid}, "user_id": uid}
+        old_replies = list(relay_app._REPLIES)
+        old_progress = dict(relay_app._CHAT_PROGRESS)
+        relay_app._REPLIES[:] = [
+            {"thread_id": "web-del2", "kind": "chat", "user_id": uid, "message": "mine"},
+            {"thread_id": "web-del2", "kind": "chat", "user_id": "", "message": "owner"},
+            {"thread_id": "web-del2", "kind": "chat", "user_id": "u-other12345678", "message": "other"},
+            {"thread_id": "web-del2", "kind": "plan", "plan_id": "plan-x", "user_id": uid, "message": "plan"},
+        ]
+        relay_app._CHAT_PROGRESS.clear()
+        relay_app._CHAT_PROGRESS.update({
+            "c-mine": {"thread_id": "web-del2", "user_id": uid, "text": "working"},
+            "c-owner": {"thread_id": "web-del2", "user_id": "", "text": "working"},
+        })
+        deleted = []
+
+        async def fake_get(path, allow_404=False, client=None):
+            if f"chats/{uid}/web-del2.json?ref=" in path:
+                return {"sha": "usersha"}
+            return None
+
+        async def fake_delete(path, sha, message):
+            deleted.append((path, sha))
+
+        async def run():
+            with (
+                patch.object(relay_app, "resolve_auth", new=AsyncMock(return_value=auth)),
+                patch.object(relay_app, "_github_get", side_effect=fake_get),
+                patch.object(relay_app, "_github_delete_file", side_effect=fake_delete),
+            ):
+                return await relay_app.delete_thread("web-del2", authorization="Bearer u.test")
+
+        try:
+            res = asyncio.run(run())
+            remaining_replies = list(relay_app._REPLIES)
+            remaining_progress = dict(relay_app._CHAT_PROGRESS)
+        finally:
+            relay_app._REPLIES[:] = old_replies
+            relay_app._CHAT_PROGRESS.clear()
+            relay_app._CHAT_PROGRESS.update(old_progress)
+        self.assertEqual(res["removed_files"], [f"chats/{uid}/web-del2.json"])
+        self.assertEqual(deleted, [(f"/repos/owner/repo/contents/chats/{uid}/web-del2.json", "usersha")])
+        self.assertFalse(any(r.get("thread_id") == "web-del2" and r.get("user_id") == uid and r.get("kind") == "chat" for r in remaining_replies))
+        self.assertTrue(any(r.get("user_id") == "u-other12345678" for r in remaining_replies))
+        self.assertTrue(any(r.get("kind") == "plan" and r.get("plan_id") == "plan-x" for r in remaining_replies))
+        self.assertNotIn("c-mine", remaining_progress)
+        self.assertIn("c-owner", remaining_progress)
+
+    def test_delete_thread_rejects_bad_id(self) -> None:
+        async def run():
+            return await relay_app.delete_thread("bad id!", authorization="Bearer test-secret")
+
+        with self.assertRaises(relay_app.HTTPException) as ctx:
+            asyncio.run(run())
+        self.assertEqual(ctx.exception.status_code, 422)
+
     def test_dispatch_payload_never_exceeds_ten_fields(self) -> None:
         user_auth = {"role": "user", "user": {}, "user_id": "u-1234567890ab"}
         cases = [

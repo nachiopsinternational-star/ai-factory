@@ -1111,6 +1111,52 @@ async def internal_thread_append(
     return {"saved": True, "thread_id": payload.thread_id, "turns": len(turns), "at": _now_iso()}
 
 
+@app.delete("/thread/{thread_id}")
+async def delete_thread(thread_id: str, authorization: str | None = Header(default=None)):
+    """Delete a chat thread's saved history, live progress and chat replies."""
+    auth = await resolve_auth(authorization)
+    tid = (thread_id or "").strip()
+    if not THREAD_ID_RE.match(tid):
+        raise HTTPException(status_code=422, detail="thread_id is not valid")
+    if auth["role"] == "user":
+        key = _memory_key(auth["user_id"])
+        owner_uid = auth["user_id"]
+    else:
+        key = "owner"
+        owner_uid = ""
+    path = f"chats/{key}/{tid}.json"
+    removed: list[str] = []
+    async with _THREAD_LOCK:
+        res = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}",
+            allow_404=True,
+        )
+        if isinstance(res, dict) and res.get("sha"):
+            await _github_delete_file(
+                f"/repos/{GITHUB_REPO}/contents/{path}",
+                str(res["sha"]),
+                f"chat {tid}: delete thread history",
+            )
+            removed.append(path)
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+        for cid, entry in list(_CHAT_PROGRESS.items()):
+            if (
+                str(entry.get("thread_id") or "") == tid
+                and str(entry.get("user_id") or "") == owner_uid
+            ):
+                _CHAT_PROGRESS.pop(cid, None)
+        _REPLIES[:] = [
+            r for r in _REPLIES
+            if not (
+                str(r.get("thread_id") or "") == tid
+                and str(r.get("user_id") or "") == owner_uid
+                and (r.get("kind") or "chat") != "plan"
+            )
+        ]
+    return {"deleted": True, "thread_id": tid, "removed_files": removed, "at": _now_iso()}
+
+
 @app.post("/internal/chat-progress")
 async def internal_chat_progress(
     payload: ChatProgressRequest,

@@ -357,8 +357,11 @@ def offline_checks() -> None:
         and "speechSynthesis" in pwa_js
         and "exportPlan" in pwa_js
         and "let css = [" in pwa_js
-        and "openPrintableTab" in pwa_js,
-        "pwa: plan tab, plan export, speech-to-text and text-to-speech",
+        and "openPrintableTab" in pwa_js
+        and 'id="deleteChat"' in pwa_html
+        and '"/thread/"' in pwa_js
+        and "def delete_thread" in relay_src,
+        "pwa: plan tab, plan export, chat deletion, speech-to-text and text-to-speech",
     )
 
     # 5. Secret scan
