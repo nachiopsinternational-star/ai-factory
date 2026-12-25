@@ -295,6 +295,59 @@ def qr_code(args):
     return f"https://api.qrserver.com/v1/create-qr-code/?size=200x200&data={quote(text)}"
 
 
+def lorem_ipsum(args):
+    n = int(_arg(args, "paragraphs", "n", default="1") or 1)
+    n = max(1, min(n, 10))
+    base = ("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod "
+            "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, "
+            "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.")
+    return "\n\n".join(base for _ in range(n))
+
+
+def count_chars(args):
+    return str(len(str(_arg(args, "text", "input", default=""))))
+
+
+def sentence_count(args):
+    text = str(_arg(args, "text", "input", default=""))
+    parts = re.split(r"[.!?]+", text)
+    return str(len([p for p in parts if p.strip()]))
+
+
+def extract_numbers(args):
+    text = str(_arg(args, "text", "input", default=""))
+    return ", ".join(re.findall(r"-?\d+(?:\.\d+)?", text))
+
+
+def reverse_words(args):
+    return " ".join(str(_arg(args, "text", "input", default="")).split()[::-1])
+
+
+def shuffle_lines(args):
+    lines = str(_arg(args, "text", "input", default="")).splitlines()
+    random.shuffle(lines)
+    return "\n".join(lines)
+
+
+def uppercase(args):
+    return str(_arg(args, "text", "input", default="")).upper()
+
+
+def lowercase(args):
+    return str(_arg(args, "text", "input", default="")).lower()
+
+
+def trim_text(args):
+    return str(_arg(args, "text", "input", default="")).strip()
+
+
+def replace_text(args):
+    text = str(_arg(args, "text", "input", default=""))
+    old = str(_arg(args, "old", "find", default=""))
+    new = str(_arg(args, "new", "replace", default=""))
+    return text.replace(old, new)
+
+
 TOOLS = {
     "calculator": calculator,
     "calc": calculator,
@@ -336,6 +389,18 @@ TOOLS = {
     "rss": read_rss,
     "read_rss": read_rss,
     "qr_code": qr_code,
+    "lorem_ipsum": lorem_ipsum,
+    "count_chars": count_chars,
+    "sentence_count": sentence_count,
+    "extract_numbers": extract_numbers,
+    "reverse_words": reverse_words,
+    "shuffle_lines": shuffle_lines,
+    "uppercase": uppercase,
+    "lowercase": lowercase,
+    "trim": trim_text,
+    "trim_text": trim_text,
+    "replace": replace_text,
+    "replace_text": replace_text,
 }
 
 

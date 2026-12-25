@@ -96,7 +96,9 @@ Available tools:
   slugify, title_case, reverse_text, remove_duplicates, sort_lines,
   extract_emails, extract_urls, regex_test, color_convert, csv_to_json, diff_text,
   timezone_now, crypto_price (network), weather (network), currency_convert
-  (network), read_rss (network), qr_code.
+  (network), read_rss (network), qr_code, lorem_ipsum, count_chars,
+  sentence_count, extract_numbers, reverse_words, shuffle_lines, uppercase,
+  lowercase, trim_text, replace_text.
 After a tool result, continue and write the final answer for the user.
 
 # Final answer format
