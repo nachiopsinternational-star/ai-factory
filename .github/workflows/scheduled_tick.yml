@@ -48,3 +48,11 @@ jobs:
           printf 'Poll allowed: %s\n' "${{ steps.gate.outputs.reason }}"
           # Leaf poll task goes here (Codespace window: task/codespace actions).
           # Use: python -m orchestrator.router ask --role architect --session poll-$(date +%F) ...
+
+      - name: Self-improve when idle (execute window only)
+        if: steps.gate.outputs.allowed == 'true' && steps.gate.outputs.mode == 'execute'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: python scripts/self_improve_if_idle.py
