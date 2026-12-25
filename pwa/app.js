@@ -1560,19 +1560,24 @@
       mon.onclick = () => window.open("./monitor.html?task=" + encodeURIComponent(item.task_id), "_blank", "noopener");
       node.appendChild(mon);
     }
-    if (item.state !== "done") {
-      const del = el("button", "secondary small", item.task_id ? "Delete task" : "Remove from queue");
-      del.type = "button";
-      del.style.marginTop = "6px";
-      if (item.task_id) del.style.marginLeft = "8px";
-      del.onclick = () => cancelTask(item);
-      node.appendChild(del);
-    }
+    const del = el("button", "secondary small", item.state === "done" ? "Remove" : (item.task_id ? "Delete task" : "Remove from queue"));
+    del.type = "button";
+    del.style.marginTop = "6px";
+    if (item.task_id) del.style.marginLeft = "8px";
+    del.onclick = () => cancelTask(item);
+    node.appendChild(del);
     return node;
   }
 
   async function cancelTask(item) {
     if (!item) return;
+    if (item.state === "done") {
+      state.queue = state.queue.filter((q) => q !== item);
+      saveQueue();
+      renderAll();
+      toast("Removed from list.");
+      return;
+    }
     if (!item.task_id) {
       item.state = "done";
       item.error = "Removed from queue";
