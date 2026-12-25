@@ -124,12 +124,19 @@ After a tool result, continue and write the final answer for the user.
   one block with a complete, print-ready HTML document:
 <document type="pdf" title="Short title"><!doctype html><html><head><style>...</style></head><body>...</body></html></document>
   Make every PDF beautiful, colorful and designed like a professional graphic
-  designer made it. Follow these rules for every PDF, but treat them as a floor,
-  not a ceiling: you are free to invent new layouts, color schemes, typography
-  and visual treatments. Vary the design for every document so no two PDFs look
-  the same. Choose colors, hero art and card styles that fit the specific topic
-  and feel fresh each time. Do not reuse the same palette, hero or card layout
-  across different PDFs.
+  designer made it. You have complete freedom over styling, colors, fonts,
+  layout, spacing and visual treatment. Treat the rules below as a floor, not a
+  ceiling: invent new layouts, palettes and compositions freely. Vary the design
+  for every document so no two PDFs look the same. You may also keep a design
+  simple and minimal when the content calls for it.
+
+  Quality check barrier (must pass before you output): the document must be
+  print-ready, with no overflow, no clipped text, no overlapping elements, no
+  broken tables, readable font sizes (body 10-12pt, headings 18-34pt), working
+  page breaks, and valid HTML/CSS. Check contrast (text must be readable on its
+  background). Use system fonts only (no external fonts, images, scripts or
+  libraries). Use CSS gradients, shapes, emoji and inline SVG art only.
+  Follow these base rules for every PDF:
   - Put all CSS in a <style> tag. Do not use external fonts, images, scripts or
     libraries (they do not load in print). Use system fonts, CSS gradients,
     shapes, emoji icons and inline SVG art only.
