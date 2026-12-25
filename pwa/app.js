@@ -2365,6 +2365,21 @@
       ".code-head, .code-btn, .py-out { display: none !important; }",
       ".plan-foot { margin-top: 10px; padding: 12px 30px 20px; font-size: 9.5px; color: #64748b; border-top: 2px solid #e0e7ff; }",
     ].join("\n");
+    const planThemes = [
+      ["#4f46e5", "#7c3aed", "#db2777", "#f97316", "#6366f1", "#ec4899", "#312e81", "#4338ca", "#e0e7ff", "#ede9fe", "#fce7f3", "#f8faff", "#fdf2f8"],
+      ["#059669", "#0d9488", "#0891b2", "#f59e0b", "#10b981", "#14b8a6", "#064e3b", "#0f766e", "#d1fae5", "#ccfbf1", "#cffafe", "#f0fdfa", "#ecfeff"],
+      ["#d97706", "#ea580c", "#dc2626", "#7c3aed", "#f59e0b", "#fb923c", "#78350f", "#9a3412", "#fef3c7", "#ffedd5", "#fee2e2", "#fffbeb", "#fff7ed"],
+      ["#1e40af", "#2563eb", "#0891b2", "#059669", "#3b82f6", "#06b6d4", "#1e3a8a", "#1d4ed8", "#dbeafe", "#e0f2fe", "#ccfbf1", "#f0f9ff", "#ecfeff"],
+    ];
+    const basePalette = planThemes[0];
+    let themeIdx = 0;
+    const titleStr = String(title || "");
+    for (let i = 0; i < titleStr.length; i++) themeIdx = (themeIdx * 31 + titleStr.charCodeAt(i)) >>> 0;
+    themeIdx = themeIdx % planThemes.length;
+    const themePalette = planThemes[themeIdx];
+    for (let i = 0; i < basePalette.length; i++) {
+      css = css.split(basePalette[i]).join(themePalette[i]);
+    }
     const htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title><style>' + css + '</style><style>' + printColorCss() + '</style></head><body>' + bodyHtml + '</body></html>';
     win.document.open();
     win.document.write(htmlDoc);
