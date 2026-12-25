@@ -1,7 +1,7 @@
 # Plan plan-113aa57adb
 
-- Revision: 3
-- Updated: 2026-12-25T07:22:19+00:00
+- Revision: 4
+- Updated: 2026-12-25T07:30:01+00:00
 - Goal: Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines, stri
 - Kind: development
 
@@ -79,3 +79,15 @@ The implementation will proceed precisely along the requested four-step architec
 2. `src/engine/fst_frontend.hpp` & `src/engine/fst_frontend.cpp`: Modern C++20 zero-heap-allocation, lock-free pre-tokenizer and CSR/Double-Array longest-match FST traversal engine.
 3. Node N-API / WASM bindings: Exposing `fst_frontend.hpp` to TypeScript and Node.js environments.
 4. `tests/test_fst.py` & `tests/test_fst.cpp`: Rigorous verification suite asserting strict size (< 40 KB), speed (< 5 microseconds per sentence), and exact phonetic/pause outputs.
+
+### User
+# Project Guardrails (Read Before Planning)
+- **Strict Scope:** Do NOT generate unsolicited HTML websites, storefronts, e-commerce pages (`shop.html`, `checkout.html`, `cart`), marketing pages, or CSS themes unless explicitly asked in the prompt.
+- **Zero-Neural-Network Core:** All TTS, prosody, physics, and course-creation engines must be 100% pure-algorithmic, deterministic math/data structures—never import PyTorch, ONNX, TensorFlow, or neural weights.
+- **Hot-Path Performance:** Server C++20 runtime paths must use zero heap allocations per query, lock-free read-only pointers, and fit inside CPU L3 cache (< 16 MB total).
+- **Self-Verification:** Every task must include automated unit/benchmark tests and must pass before finishing.
+
+### Architect
+We acknowledge and strictly enforce all project guardrails: zero web artifacts, zero neural networks, absolute hot-path performance with zero heap allocations in C++20, and rigorous self-verification. 
+
+The plan is updated and locked exclusively to the headless backend FST Text-to-IPA library (`Module 2A`) across the four defined steps. We will now proceed with building and verifying the offline compiler, zero-allocation C++ runtime, bindings, and verification suite.
