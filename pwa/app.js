@@ -2493,7 +2493,7 @@
 
   function openPrintWindow(title, meta, bodyHtml) {
     const safeTitle = escapeHtml(title || "Plan");
-    const css = [
+    let css = [
       "@page { size: A4; margin: 10mm 0; }",
       "* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }",
       "html, body { margin: 0; padding: 0; }",

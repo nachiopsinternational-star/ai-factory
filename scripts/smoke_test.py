@@ -355,7 +355,9 @@ def offline_checks() -> None:
         'id="tabPlan"' in pwa_html
         and "SpeechRecognition" in pwa_js
         and "speechSynthesis" in pwa_js
-        and "exportPlan" in pwa_js,
+        and "exportPlan" in pwa_js
+        and "let css = [" in pwa_js
+        and "openPrintableTab" in pwa_js,
         "pwa: plan tab, plan export, speech-to-text and text-to-speech",
     )
 
