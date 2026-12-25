@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pywebpush import WebPushException, webpush
@@ -1802,6 +1802,43 @@ async def disconnect_provider(provider: str, authorization: str | None = Header(
 @app.get("/health")
 async def health():
     return {"ok": True, "ts": _now_iso()}
+
+
+# In-memory store for shared PDF previews (universal links).
+PDF_STORE: dict[str, dict] = {}
+PDF_TTL_SECONDS = 24 * 3600
+PDF_MAX_BYTES = 2_000_000
+
+
+def _pdf_cleanup():
+    now = time.time()
+    stale = [k for k, v in PDF_STORE.items() if now - v.get("created", now) > PDF_TTL_SECONDS]
+    for k in stale:
+        PDF_STORE.pop(k, None)
+
+
+class PdfPublish(BaseModel):
+    title: str = Field(default="document", max_length=200)
+    html: str = Field(min_length=1, max_length=PDF_MAX_BYTES)
+
+
+@app.post("/pdf")
+async def publish_pdf(payload: PdfPublish, request: Request, authorization: str | None = Header(default=None)):
+    verify_auth(authorization)
+    _pdf_cleanup()
+    pid = uuid.uuid4().hex[:12]
+    PDF_STORE[pid] = {"title": payload.title, "html": payload.html, "created": time.time()}
+    base = str(request.base_url).rstrip("/")
+    return {"id": pid, "url": f"{base}/pdf/{pid}"}
+
+
+@app.get("/pdf/{pid}")
+async def view_pdf(pid: str):
+    _pdf_cleanup()
+    item = PDF_STORE.get(pid)
+    if not item:
+        raise HTTPException(status_code=404, detail="PDF link expired or not found")
+    return HTMLResponse(content=item["html"], media_type="text/html")
 
 
 @app.get("/internal/user-tokens/{uid}")

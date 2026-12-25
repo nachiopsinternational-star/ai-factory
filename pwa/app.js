@@ -877,6 +877,30 @@
     return htmlDoc.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8">' + tag + "</head>");
   }
 
+  async function publishPdfLink(title, content, btn) {
+    const secret = getSecret();
+    if (!secret) { toast("Save the relay secret first."); return; }
+    btn.disabled = true;
+    btn.textContent = "Publishing...";
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
+        body: JSON.stringify({ title: title, html: content }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.detail || "publish failed");
+      const url = data.url.startsWith("http") ? data.url : (RELAY_URL + data.url);
+      try { await navigator.clipboard.writeText(url); toast("Link copied: " + url); }
+      catch (_) { toast("PDF link: " + url); }
+      window.prompt("PDF link (copy):", url);
+    } catch (e) {
+      toast("Could not create link: " + (e && e.message ? e.message : e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Get link";
+    }
+  }
   function downloadPdf(title, content) {
     const win = window.open("", "_blank");
     if (!win) { toast("Allow pop-ups to save the PDF."); return; }
@@ -906,8 +930,12 @@
     const htmlBtn = el("button", "secondary small", "Open preview");
     htmlBtn.type = "button";
     htmlBtn.onclick = () => openOverlay(title || "Document", content);
+    const linkBtn = el("button", "secondary small", "Get link");
+    linkBtn.type = "button";
+    linkBtn.onclick = () => publishPdfLink(title || "document", content, linkBtn);
     actions.appendChild(pdfBtn);
     actions.appendChild(htmlBtn);
+    actions.appendChild(linkBtn);
     head.appendChild(actions);
     const frame = document.createElement("iframe");
     frame.className = "doc-frame";
