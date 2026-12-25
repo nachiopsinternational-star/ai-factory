@@ -7,7 +7,8 @@
 # scripts/prepare_providers.py rebuilds the same mapping per job into
 # litellm/runtime_config.yaml from whichever keys exist.
 #
-# Role groups (call these): architect, worker, reviewer.
+# Role groups (call these): architect, worker, reviewer, agent-fallback.
+# agent-fallback is the external agent chain: highest-quality model first, lowest last.
 # Each role has an ordered chain: primary -> fb1 -> fb2 -> ... -> next role group.
 #
 # Session continuity: optional_pre_call_checks: ["session_affinity"] pins the
@@ -316,6 +317,197 @@ model_list:
       id: reviewer-cloudflare
       tier: free
 
+
+  # ---------------- agent-fallback: external agents (quality high -> low) ----------------
+  # One model per pre-existing provider key, strongest first, lightest last.
+  # Served by relay /v1/chat/completions via AGENT_FALLBACK_KEY; mirrors relay/fallback.py.
+  - model_name: agent-fallback
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 10
+      tpm: 200000
+    model_info:
+      id: agent-gemini
+      tier: free
+  - model_name: agent-fallback-fb1
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY_BACKUP
+      rpm: 10
+      tpm: 200000
+    model_info:
+      id: agent-gemini-2
+      tier: free
+  - model_name: agent-fallback-fb2
+    litellm_params:
+      model: cerebras/qwen-3-coder-480b
+      api_key: os.environ/CEREBRAS_API_KEY
+      rpm: 25
+      tpm: 60000
+    model_info:
+      id: agent-cerebras
+      tier: free
+  - model_name: agent-fallback-fb3
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: agent-groq
+      tier: free
+  - model_name: agent-fallback-fb4
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY_BACKUP
+      rpm: 25
+      tpm: 10000
+    model_info:
+      id: agent-groq-2
+      tier: free
+  - model_name: agent-fallback-fb5
+    litellm_params:
+      model: openai/deepseek-v4.1-flash-free
+      api_key: os.environ/HMS_API_KEY
+      rpm: 5
+      tpm: 100000
+      api_base: https://100milionseek.top/v1
+    model_info:
+      id: agent-hms
+      tier: free
+  - model_name: agent-fallback-fb6
+    litellm_params:
+      model: openai/glm-5.3-flash-free
+      api_key: os.environ/NARAROUTER_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://router.bynara.id/v1
+    model_info:
+      id: agent-nararouter
+      tier: free
+  - model_name: agent-fallback-fb7
+    litellm_params:
+      model: cloudflare/@cf/zai-org/glm-4.7-flash
+      api_key: os.environ/CLOUDFLARE_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: agent-cloudflare
+      tier: free
+  - model_name: agent-fallback-fb8
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_key: os.environ/ZAI_API_KEY
+      rpm: 15
+      tpm: 100000
+      api_base: https://api.z.ai/api/paas/v4
+      extra_body:
+        thinking:
+          type: disabled
+    model_info:
+      id: agent-zai
+      tier: free
+  - model_name: agent-fallback-fb9
+    litellm_params:
+      model: openai/glm-4.5-flash
+      api_key: os.environ/ZAI_API_KEY_BACKUP
+      rpm: 15
+      tpm: 100000
+      api_base: https://api.z.ai/api/paas/v4
+      extra_body:
+        thinking:
+          type: disabled
+    model_info:
+      id: agent-zai-2
+      tier: free
+  - model_name: agent-fallback-fb10
+    litellm_params:
+      model: opencode/big-pickle
+      api_key: os.environ/OPENCODE_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: agent-opencode
+      tier: free
+  - model_name: agent-fallback-fb11
+    litellm_params:
+      model: nvidia_nim/qwen/qwen4-35b-a3b
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      rpm: 20
+      tpm: 60000
+    model_info:
+      id: agent-nvidia
+      tier: free
+  - model_name: agent-fallback-fb12
+    litellm_params:
+      model: openai/qwen/qwen3.7-flash:free
+      api_key: os.environ/XKIRO_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://api.xkiro.com/v1
+    model_info:
+      id: agent-xkiro
+      tier: free
+  - model_name: agent-fallback-fb13
+    litellm_params:
+      model: openai/openai/gpt-4o-mini
+      api_key: os.environ/REQUESTY_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://router.requesty.ai/v1
+    model_info:
+      id: agent-requesty
+      tier: free
+  - model_name: agent-fallback-fb14
+    litellm_params:
+      model: openai/nvidia/nemotron-3.5-lightning:free
+      api_key: os.environ/KILO_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://ai-gateway.kilo.ai/api/v1
+    model_info:
+      id: agent-kilo
+      tier: free
+  - model_name: agent-fallback-fb15
+    litellm_params:
+      model: openai/flint-v1.1-free
+      api_key: os.environ/AIHUBMIX_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://aihubmix.com/v1
+    model_info:
+      id: agent-aihubmix
+      tier: free
+  - model_name: agent-fallback-fb16
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3.5-lightning:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 15
+      tpm: 100000
+    model_info:
+      id: agent-openrouter
+      tier: free
+  - model_name: agent-fallback-fb17
+    litellm_params:
+      model: mistral/codestral-latest
+      api_key: os.environ/MISTRAL_API_KEY
+      rpm: 20
+      tpm: 100000
+    model_info:
+      id: agent-mistral
+      tier: free
+  - model_name: agent-fallback-fb18
+    litellm_params:
+      model: openai/openai/gpt-5.4-nano
+      api_key: os.environ/POLLINATIONS_API_KEY
+      rpm: 20
+      tpm: 100000
+      api_base: https://gen.pollinations.ai/v1
+    model_info:
+      id: agent-pollinations
+      tier: free
+
 router_settings:
   # Session-sticky routing across jobs and providers.
   routing_strategy: usage-based-routing-v2
@@ -342,10 +534,12 @@ router_settings:
     - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "architect-fb7", "architect-fb8", "architect-fb9", "worker", "reviewer"]
     - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "worker-fb7", "worker-fb8", "worker-fb9", "architect", "reviewer"]
     - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "reviewer-fb6", "reviewer-fb7", "reviewer-fb8", "architect", "worker"]
+    - agent-fallback: ["agent-fallback-fb1", "agent-fallback-fb2", "agent-fallback-fb3", "agent-fallback-fb4", "agent-fallback-fb5", "agent-fallback-fb6", "agent-fallback-fb7", "agent-fallback-fb8", "agent-fallback-fb9", "agent-fallback-fb10", "agent-fallback-fb11", "agent-fallback-fb12", "agent-fallback-fb13", "agent-fallback-fb14", "agent-fallback-fb15", "agent-fallback-fb16", "agent-fallback-fb17", "agent-fallback-fb18"]
   context_window_fallbacks:
     - architect: ["architect-fb1", "architect-fb2", "architect-fb3", "architect-fb4", "architect-fb5", "architect-fb6", "architect-fb7", "architect-fb8", "architect-fb9"]
     - worker: ["worker-fb1", "worker-fb2", "worker-fb3", "worker-fb4", "worker-fb5", "worker-fb6", "worker-fb7", "worker-fb8", "worker-fb9"]
     - reviewer: ["reviewer-fb1", "reviewer-fb2", "reviewer-fb3", "reviewer-fb4", "reviewer-fb5", "reviewer-fb6", "reviewer-fb7", "reviewer-fb8"]
+    - agent-fallback: ["agent-fallback-fb1", "agent-fallback-fb2", "agent-fallback-fb3", "agent-fallback-fb4", "agent-fallback-fb5", "agent-fallback-fb6", "agent-fallback-fb7", "agent-fallback-fb8", "agent-fallback-fb9", "agent-fallback-fb10", "agent-fallback-fb11", "agent-fallback-fb12", "agent-fallback-fb13", "agent-fallback-fb14", "agent-fallback-fb15", "agent-fallback-fb16", "agent-fallback-fb17", "agent-fallback-fb18"]
 
 litellm_settings:
   drop_params: true

@@ -55,6 +55,8 @@ Env vars:
 | `VAPID_PRIVATE_KEY` | [REQUIRED] | base64 DER (or PEM) private key |
 | `VAPID_SUBJECT` | [REQUIRED] | `mailto:` or `https:` URL |
 | `PUSH_SUB_JSON` | [REQUIRED] | subscription JSON from the PWA Push button |
+| `AGENT_FALLBACK_KEY` | optional | dedicated bearer key for external agents on `/v1`; generate with `openssl rand -hex 32` (e.g. `af-fb-` + 48 hex chars); never reuse `RELAY_SECRET` |
+| Provider chain keys | optional | subset of existing provider keys (`GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `HMS_API_KEY`, `NARAROUTER_API_KEY`, `CLOUDFLARE_API_KEY`, `ZAI_API_KEY`, `ZAI_API_KEY_BACKUP`, `OPENCODE_API_KEY`, `NVIDIA_NIM_API_KEY`, `XKIRO_API_KEY`, `REQUESTY_API_KEY`, `KILO_API_KEY`, `AIHUBMIX_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `POLLINATIONS_API_KEY`) enabled for the `/v1` fallback gateway. Missing keys are skipped. Add `CLOUDFLARE_ACCOUNT_ID` or `CLOUDFLARE_API_BASE` when using Cloudflare. |
 
 ## 3. Render PWA (Static Site) and GitHub Pages alternative
 
@@ -93,10 +95,18 @@ python scripts/sync_secrets.py --verify     # names only
 
 Provider keys: `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `NVIDIA_NIM_API_KEY`,
 `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `FREEBUFF_API_KEY`,
-`OPENCODEINTERPRETER_API_KEY`; CLI blob: `CLI_OAUTH_JSON`; relay/push:
+`OPENCODEINTERPRETER_API_KEY`, `POLLINATIONS_API_KEY`, `HMS_API_KEY`,
+`KILO_API_KEY`, `XKIRO_API_KEY`, `NARAROUTER_API_KEY`, `AIHUBMIX_API_KEY`,
+`REQUESTY_API_KEY`, `ZAI_API_KEY` / `ZAI_API_KEY_BACKUP`,
+`CLOUDFLARE_API_KEY`; CLI blob: `CLI_OAUTH_JSON`; relay/push:
 `RELAY_URL`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`,
 `PUSH_SUB_JSON`. Any subset works; `prepare_providers.py` skips missing keys
 and builds `litellm/runtime_config.yaml` for the stage jobs.
+
+`AGENT_FALLBACK_KEY` is **not** a GitHub Actions secret: set it only in Render
+(and in the external agent's key store, plus local `.env` for testing). The
+`/v1` fallback gateway also needs the desired provider keys set in Render as
+server-side env vars; see `docs/SECRETS.md` and `docs/PERMISSIONS.md`.
 
 ## 5. Supabase
 
@@ -121,6 +131,7 @@ python -m orchestrator.schedule check --action check --at "2026-12-21 11:00"   #
 export RELAY_SECRET=...            # same value as Render
 python scripts/smoke_test.py --relay https://<relay>.onrender.com --secret-env RELAY_SECRET
 # Add --send-push to test Web Push end-to-end (needs PUSH_SUB_JSON set)
+# Add --fallback-key-env AGENT_FALLBACK_KEY to verify /v1 auth/scoping
 
 # Manual dispatch through the GitHub control plane
 GITHUB_REPO=nachiopsinternational-star/ai-factory GITHUB_TOKEN=<PR token> \
@@ -131,6 +142,34 @@ GITHUB_REPO=nachiopsinternational-star/ai-factory GITHUB_TOKEN=<PR token> \
 python control/render_ops.py list-services
 python control/render_ops.py deploys --service-id "$RENDER_RELAY_SERVICE_ID"
 ```
+
+## 6b. External agent fallback API (`/v1`)
+
+After deploying the relay with `AGENT_FALLBACK_KEY` and the desired provider
+keys set in Render, point an OpenAI-compatible client at:
+
+```text
+base_url = https://<relay>.onrender.com/v1
+api_key  = <AGENT_FALLBACK_KEY>
+model    = agent-fallback
+```
+
+```bash
+curl https://<relay>.onrender.com/v1/models \
+  -H "Authorization: Bearer $AGENT_FALLBACK_KEY"
+
+curl https://<relay>.onrender.com/v1/chat/completions \
+  -H "Authorization: Bearer $AGENT_FALLBACK_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"agent-fallback","messages":[{"role":"user","content":"Reply with OK"}]}'
+```
+
+The key only authorizes `/v1/models` and `/v1/chat/completions` (optional
+`"stream": true`). Requests for any other model return 404; relay/PWA
+routes reject the key with 401. The chain tries configured provider keys
+highest-quality first, lowest last, skipping missing keys and failing over on
+errors, timeouts, rate limits, and empty replies. If no chain key is set,
+`/v1` returns 503 `fallback_not_configured`.
 
 CI acceptance:
 - open a draft PR touching `tools/`: `Tool Registry Check` passes.

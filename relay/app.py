@@ -1,8 +1,12 @@
 """Render relay: PWA -> GitHub Actions bridge.
 
 Security rules:
-- Only the PWA origin may call this API (CORS allowlist).
-- Every endpoint except /health needs the Bearer RELAY_SECRET.
+- Only the PWA origin may call the PWA-facing routes (CORS allowlist).
+- Every PWA-facing endpoint except /health needs the Bearer RELAY_SECRET or a
+  signed-in user session.
+- /v1/models and /v1/chat/completions are an OpenAI-compatible fallback gateway
+  for external agents. They only accept the dedicated Bearer AGENT_FALLBACK_KEY
+  and never accept RELAY_SECRET; the fallback key never authorizes relay routes.
 - POST /command validates and normalizes {mode, thread_id, message, client_msg_id},
   enforces a strict allowlist for GitHub event types / actions, and deduplicates
   retries by client_msg_id so a retry never double-spawns a job.
@@ -16,6 +20,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -25,15 +30,17 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pywebpush import WebPushException, webpush
 
 try:
     import accounts as accounts_store
+    import fallback as fallback_gateway
 except ImportError:  # package import in tests: `import relay.app`
     from relay import accounts as accounts_store
+    from relay import fallback as fallback_gateway
 
 app = FastAPI(title="nach-ai Relay")
 
@@ -136,6 +143,90 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+class _FallbackCorsMiddleware:
+    """Allow browser-based external agents to call /v1 with a bearer key.
+
+    Only /v1 is opened up. PWA-facing routes keep the strict origin allowlist
+    enforced by CORSMiddleware. Implemented as pure ASGI so SSE streaming is
+    never buffered or wrapped.
+    """
+
+    _HEADERS = (
+        (b"access-control-allow-origin", b"*"),
+        (b"access-control-allow-headers", b"Authorization, Content-Type"),
+        (b"access-control-allow-methods", b"GET, POST, OPTIONS"),
+        (b"access-control-expose-headers", b"X-Fallback-API, X-Fallback-Model, X-Fallback-Attempts"),
+    )
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        if path != "/v1" and not path.startswith("/v1/"):
+            await self.app(scope, receive, send)
+            return
+        origin = ""
+        for key, value in scope.get("headers") or []:
+            if key.lower() == b"origin":
+                origin = value.decode("latin-1", "replace").strip()
+                break
+        # Requests from the PWA origin stay under CORSMiddleware's allowlist.
+        if origin and origin in ALLOWED_ORIGINS:
+            await self.app(scope, receive, send)
+            return
+        if scope.get("method") == "OPTIONS":
+            # Echo safe requested header names so browser SDKs (which send
+            # x-stainless-* / x-api-key style headers) pass preflight.
+            allowed = ["Authorization", "Content-Type"]
+            seen = {name.lower() for name in allowed}
+            requested = ""
+            for key, value in scope.get("headers") or []:
+                if key.lower() == b"access-control-request-headers":
+                    requested = value.decode("latin-1", "replace")
+                    break
+            if len(requested) <= 2048:
+                for raw_name in requested.split(","):
+                    name = raw_name.strip()
+                    if (
+                        not name
+                        or len(name) > 64
+                        or name.lower() in seen
+                        or not all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in name)
+                    ):
+                        continue
+                    allowed.append(name)
+                    seen.add(name.lower())
+                    if len(allowed) >= 40:
+                        break
+            headers = [
+                (key, value) for key, value in self._HEADERS if key.lower() != b"access-control-allow-headers"
+            ]
+            headers.append((b"access-control-allow-headers", ", ".join(allowed).encode("latin-1")))
+            headers.append((b"access-control-max-age", b"600"))
+            await send({"type": "http.response.start", "status": 204, "headers": headers})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        async def send_with_cors(message):
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers") or [])
+                names = {key.lower() for key, _ in headers}
+                for key, value in self._HEADERS:
+                    if key not in names:
+                        headers.append((key, value))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_cors)
+
+
+app.add_middleware(_FallbackCorsMiddleware)
 
 
 class CommandRequest(BaseModel):
@@ -1848,6 +1939,143 @@ async def disconnect_provider(provider: str, authorization: str | None = Header(
 @app.get("/health")
 async def health():
     return {"ok": True, "ts": _now_iso()}
+
+
+# ---------------------------------------------------------------- fallback gateway
+# One dedicated key, two read/chat endpoints, zero access to any relay route.
+def _positive_env_int(name: str, default: int, minimum: int = 1) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+FALLBACK_MAX_BODY_BYTES = _positive_env_int("FALLBACK_MAX_BODY_BYTES", 8 * 1024 * 1024, 1024)
+
+
+def _openai_error(
+    status_code: int,
+    message: str,
+    error_type: str = "invalid_request_error",
+    code: str = "invalid_request",
+    *,
+    headers: dict | None = None,
+) -> JSONResponse:
+    err = fallback_gateway.FallbackError(status_code, message, error_type, code)
+    return JSONResponse(status_code=status_code, content=err.as_openai(), headers=headers)
+
+
+def _require_fallback_key(authorization: str | None) -> JSONResponse | None:
+    expected = fallback_gateway.fallback_key()
+    if not expected:
+        return _openai_error(
+            503,
+            "The fallback API is not configured on this server.",
+            "configuration_error",
+            "fallback_not_configured",
+        )
+    if not fallback_gateway.key_matches(authorization, expected):
+        return _openai_error(
+            401,
+            "Incorrect or missing API key.",
+            "invalid_request_error",
+            "invalid_api_key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return None
+
+
+def _fallback_headers(label: str = "", attempts: int | None = None, stream: bool = False) -> dict:
+    headers = {"X-Fallback-API": "openai-compatible"}
+    if label:
+        headers["X-Fallback-Model"] = label
+    if attempts is not None:
+        headers["X-Fallback-Attempts"] = str(attempts)
+    if stream:
+        headers.update({
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        })
+    return headers
+
+
+@app.get("/v1/models")
+async def fallback_models(authorization: str | None = Header(default=None)):
+    err = _require_fallback_key(authorization)
+    if err is not None:
+        return err
+    return JSONResponse(fallback_gateway.models_payload(), headers=_fallback_headers())
+
+
+@app.get("/v1/models/{model_id:path}")
+async def fallback_model(model_id: str, authorization: str | None = Header(default=None)):
+    err = _require_fallback_key(authorization)
+    if err is not None:
+        return err
+    if (model_id or "").strip().lower() not in fallback_gateway.MODEL_ALIASES:
+        return _openai_error(
+            404,
+            f"This API only exposes the '{fallback_gateway.PUBLIC_MODEL}' model.",
+            "invalid_request_error",
+            "model_not_found",
+        )
+    return JSONResponse(fallback_gateway.model_payload(), headers=_fallback_headers())
+
+
+@app.post("/v1/chat/completions")
+async def fallback_chat_completions(request: Request, authorization: str | None = Header(default=None)):
+    err = _require_fallback_key(authorization)
+    if err is not None:
+        return err
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > FALLBACK_MAX_BODY_BYTES:
+        return _openai_error(413, "Request body is too large.", "invalid_request_error", "request_too_large")
+    body_bytes = await request.body()
+    if len(body_bytes) > FALLBACK_MAX_BODY_BYTES:
+        return _openai_error(413, "Request body is too large.", "invalid_request_error", "request_too_large")
+    try:
+        raw = json.loads(body_bytes.decode("utf-8")) if body_bytes else None
+    except (UnicodeDecodeError, ValueError):
+        return _openai_error(400, "Request body must be valid JSON.", "invalid_request_error", "invalid_json")
+    if isinstance(raw, dict):
+        stream = raw.get("stream", False)
+        if not isinstance(stream, bool):
+            return _openai_error(400, "stream must be a boolean.", "invalid_request_error", "invalid_request")
+    else:
+        stream = False
+    try:
+        if stream:
+            opened = await fallback_gateway.open_chat_stream(raw)
+            return StreamingResponse(
+                fallback_gateway.stream_sse(opened),
+                media_type="text/event-stream",
+                headers=_fallback_headers(opened.label, opened.attempts, stream=True),
+            )
+        result = await fallback_gateway.complete_chat(raw)
+    except fallback_gateway.FallbackError as exc:
+        return _openai_error(exc.status_code, exc.message, exc.error_type, exc.code)
+    except Exception as exc:  # noqa: BLE001 - never leak provider details or keys
+        logging.getLogger("relay.app").warning("fallback gateway error: %s", type(exc).__name__)
+        return _openai_error(500, "Unexpected fallback gateway error.", "server_error", "internal_error")
+    return JSONResponse(
+        result["response"],
+        headers=_fallback_headers(result.get("label", ""), result.get("attempts")),
+    )
+
+
+@app.api_route("/v1/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+async def fallback_not_found(rest: str, authorization: str | None = Header(default=None)):
+    err = _require_fallback_key(authorization)
+    if err is not None:
+        return err
+    return _openai_error(
+        404,
+        "Only /v1/models and /v1/chat/completions are available with this key.",
+        "invalid_request_error",
+        "unsupported_endpoint",
+    )
 
 
 # In-memory store for shared PDF previews (universal links).

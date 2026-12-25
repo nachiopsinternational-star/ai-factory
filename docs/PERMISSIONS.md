@@ -107,7 +107,8 @@ Rules:
 
 - Served by Render Static Site from `pwa/`. No build step.
 - The PWA holds only: relay URL, VAPID **public** key, and the relay secret in
-  browser `localStorage`. No provider keys, no Supabase keys, no GitHub token.
+  browser `localStorage`. No provider keys, no `AGENT_FALLBACK_KEY`, no
+  Supabase keys, no GitHub token.
 - Publish flow: PR -> `review.yml` (protected path -> `needs-human-approval`)
   -> owner approval -> merge -> Render auto-deploys the PWA.
 
@@ -127,8 +128,34 @@ Rules:
 | `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY` | CLI agents only (not routed by LiteLLM) | same |
 | `CLI_OAUTH_JSON` | CLI agents; worker job writes it to `/tmp/agent-auth/cli_oauth.json` (0600) | GitHub Secrets only; never in artifacts, checkpoints, or Render |
 | `LITELLM_MASTER_KEY` | LiteLLM proxy only | optional; not needed for SDK router |
+| `AGENT_FALLBACK_KEY` | external/outsourced agents via relay `/v1` | Render relay env, local `.env` for testing, and the agent's own secret store; never in the PWA, git, or GitHub Actions (pipeline jobs do not need it) |
+| Provider keys enabled for `/v1` (subset of the existing keys above, including `POLLINATIONS_API_KEY`, `HMS_API_KEY`, `KILO_API_KEY`, `XKIRO_API_KEY`, `NARAROUTER_API_KEY`, `AIHUBMIX_API_KEY`, `REQUESTY_API_KEY`) | relay `/v1` fallback gateway | GitHub Secrets/local `.env` as before, plus the subset enabled in the chain as server-side Render relay env vars; never in the PWA, responses, logs, or committed files |
 
-Provider keys are never placed in Render, the PWA, or committed files.
-`litellm/runtime_config.yaml` is generated per job and holds env references only.
+Provider keys are never placed in the PWA, committed files, or returned to
+clients. Pipeline jobs read provider keys from GitHub Secrets; the relay also
+holds the subset enabled for its server-side `/v1` fallback gateway in Render
+env vars, where they are only used to call upstream providers.
+`litellm/runtime_config.yaml` is generated per job and holds env references
+only.
+
+### External agent fallback key boundaries (`/v1`)
+
+- `AGENT_FALLBACK_KEY` is a dedicated bearer key for external/outsourced agents.
+- Allowed: `GET /v1/models`, `GET /v1/models/agent-fallback`, and
+  `POST /v1/chat/completions` (non-stream or SSE stream).
+- Denied: every other `/v1/*` path (404) and every PWA/relay route (`/command`,
+  `/status`, `/notify`, `/reply`, `/thread`, `/plan/upload`,
+  `/internal/activity`, account routes, etc.) returns 401.
+- `RELAY_SECRET` and signed-in user sessions are never accepted on `/v1`;
+  `AGENT_FALLBACK_KEY` is never accepted on relay routes.
+- `/v1` allows any browser origin (`Access-Control-Allow-Origin: *`) because
+  the key is a bearer secret, not a cookie; PWA-facing routes keep the strict
+  `PWA_ORIGIN` allowlist.
+- `AGENT_FALLBACK_KEY` is Render-only (plus the agent's key store and local
+  `.env`); it is intentionally not a GitHub Actions secret. Rotate it
+  independently from `RELAY_SECRET`.
+- The chain only reads pre-existing provider keys from Render env vars. Missing
+  keys are skipped; requests cannot select another model, provider, or any
+  relay/GitHub/Supabase/Render operation.
 The sync tool PAT (`GH_PAT`) is a local shell variable: fine-grained, this repo
 only, Secrets read/write + Metadata read. Never stored in the repo.

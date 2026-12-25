@@ -24,7 +24,7 @@ repo/
 ├── docs/
 │   ├── ARCHITECTURE.md  PERMISSIONS.md  SECURITY.md  SETUP.md  SECRETS.md
 ├── litellm/
-│   └── config.yaml                     # role groups, sticky routing, fallbacks, rate guards
+│   └── config.yaml                     # role groups + agent-fallback, sticky routing, fallbacks, rate guards
 ├── orchestrator/
 │   ├── schedule.py                     # Asia/Kolkata gate (CLI + library)
 │   ├── router.py                       # loads litellm/config.yaml, role calls (no hardcoded keys)
@@ -37,7 +37,7 @@ repo/
 │   ├── plan.py                         # plan chat: architect + saved plans/<plan_id>.md
 │   └── notify.py                       # best-effort milestone /notify to the relay
 ├── pwa/                                # Render Static Site (index.html, app.js, manifest.json, sw.js)
-├── relay/                              # Render Web Service (app.py, requirements.txt)
+├── relay/                              # Render Web Service (app.py, fallback.py, requirements.txt)
 ├── scripts/
 │   ├── secret_scan.py                  # token-pattern scan of the working tree
 │   ├── smoke_test.py                   # offline + online smoke tests
@@ -77,6 +77,11 @@ Phone PWA open (Projects tab + Chat tab)
                     allowed -> architect (needs) -> worker (needs) -> reviewer (needs) -> finalize
                                finalize -> POST /notify -> Web Push to PWA
        denied       -> jobs skip, nothing runs
+  -> external/outsourced agent (OpenAI-compatible client)
+       GET /v1/models or POST /v1/chat/completions with Bearer AGENT_FALLBACK_KEY
+       -> relay/fallback.py tries configured provider keys high -> low
+          (missing keys skipped; failover on errors/timeouts/429/empty replies)
+       -> OpenAI-shaped JSON or SSE stream (model=agent-fallback; no relay access)
   -> run_task calls router ask(role, session=litellm_session_id)
        -> litellm/config.yaml -> free-tier provider (sticky per session, ordered fallbacks)
   -> overflow (rate limit, SIGTERM, soft deadline, reviewer revise):
@@ -207,6 +212,27 @@ speaking, speak the reply, then listen again), and Voice replies (Web Speech
 Synthesis; speaks plan replies and new major briefs). Browsers without speech
 support show a note and keep text chat working.
 
+## External agent fallback API (`/v1`)
+
+The relay exposes an OpenAI-compatible endpoint for external/outsourced
+agents, gated by a dedicated `AGENT_FALLBACK_KEY` that never authorizes
+PWA/relay routes:
+
+- `GET /v1/models` (and `GET /v1/models/agent-fallback`) -> lists only `agent-fallback`
+- `POST /v1/chat/completions` -> JSON or SSE (`stream: true`)
+- Any other `/v1/*` path -> 404; wrong/missing key -> 401; key unset -> 503
+
+`relay/fallback.py` holds the single ordered chain (`FALLBACK_CHAIN`), highest
+quality model first, lowest last, one deployment per pre-existing provider
+key. `litellm/config.yaml` has the matching `agent-fallback` group and
+fallback list; `scripts/prepare_providers.py` generates the same group per job
+from `AGENT_FALLBACK_PRIORITY`. Provider keys for the relay gateway live in
+Render server-side env vars only; missing keys are skipped and each failed
+attempt falls through to the next provider. Upstream models/keys/errors are
+hidden; clients always see `model: agent-fallback`. Timeouts/body limits are
+configurable via `FALLBACK_ATTEMPT_TIMEOUT_SECONDS`, `FALLBACK_DEADLINE_SECONDS`
+and `FALLBACK_MAX_BODY_BYTES`.
+
 ## Provider bootstrap
 
 Each stage job (architect, worker, reviewer) runs `scripts/prepare_providers.py`
@@ -218,9 +244,11 @@ before `run_task`. It reads whichever provider keys exist
 `CLOUDFLARE_API_BASE`), `FREEBUFF_API_KEY` (OpenAI-compatible at
 `https://api.freebuff.page/v1`); `OPENCODEINTERPRETER_API_KEY` is CLI-only),
 skips missing ones, and writes
-`litellm/runtime_config.yaml` (git-ignored) with role groups, ordered fallback
-chains, session-sticky routing, and `os.environ/<NAME>` references only.
-`LITELLM_CONFIG` points `orchestrator/router.py` at that file.
+`litellm/runtime_config.yaml` (git-ignored) with role groups plus the
+`agent-fallback` external-agent group, ordered fallback chains, session-sticky
+routing, and `os.environ/<NAME>` references only. `LITELLM_CONFIG` points
+`orchestrator/router.py` at that file. The relay `/v1` gateway executes the same
+ordered provider chain directly over the server-side keys in Render env.
 
 In the worker job only, `CLI_OAUTH_JSON` is written to
 `/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). It is never printed,

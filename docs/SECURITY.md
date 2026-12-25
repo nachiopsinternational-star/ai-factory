@@ -12,10 +12,14 @@ to the world.
 2. **No secret in the PWA.** The static site holds only the relay URL, VAPID
    public key, and the relay secret typed by the owner into `localStorage`.
    That secret only authorizes `POST /command` and `POST /notify` on the relay.
-3. **Relay is the only holder of `GITHUB_TOKEN` and `VAPID_PRIVATE_KEY`.**
-   Both stay in Render env vars. CORS allows one origin: `PWA_ORIGIN`.
-   Auth is a constant-time-style exact match on `Authorization: Bearer <RELAY_SECRET>`;
-   wrong or missing token -> 401. Use a 32-byte random hex secret.
+3. **Relay is the only holder of `GITHUB_TOKEN`, `VAPID_PRIVATE_KEY`, and any
+   provider keys enabled for the `/v1` fallback gateway**, plus
+   `AGENT_FALLBACK_KEY`. They stay in Render env vars. PWA-facing routes keep
+   the strict `PWA_ORIGIN` CORS allowlist and accept only `RELAY_SECRET` or
+   signed-in user sessions; `/v1` is a separate OpenAI-compatible gateway with
+   its own key (see "Fallback gateway hygiene" below). Both keys use
+   constant-time-style comparison; wrong or missing token -> 401 (503 on `/v1`
+   when `AGENT_FALLBACK_KEY` is unset). Use 32-byte random hex secrets.
 4. **Single-user Web Push.** One subscription in `PUSH_SUB_JSON`. There is no
    subscribe endpoint. The Push button shows the JSON; the owner pastes it into
    Render with `render_ops.py set-env`. Subscription values are credentials
@@ -61,6 +65,40 @@ to the world.
     job, scoped Supabase PAT per project, Render deploy key without env access,
     shortest expiry.
 
+## Fallback gateway hygiene (`/v1`)
+
+- One dedicated key: `AGENT_FALLBACK_KEY`. It only authorizes `/v1/models`
+  (plus `/v1/models/agent-fallback`) and `/v1/chat/completions`; every other
+  `/v1/*` path returns 404, and the key is rejected on every PWA/relay route
+  (401). `RELAY_SECRET` and signed-in user session tokens are rejected on
+  `/v1` (401).
+- Only one public model is exposed: `agent-fallback`. Requests for any other
+  model return 404 `model_not_found`; upstream model names and providers are
+  never echoed. Responses always report `model: agent-fallback`.
+- The key has no access to GitHub, Render, Supabase, relay state, threads,
+  commands, notifications, accounts, or push subscriptions.
+- The chain is defined once in `relay/fallback.py` (`FALLBACK_CHAIN`), mirrored
+  in `litellm/config.yaml` (`agent-fallback`) and
+  `scripts/prepare_providers.py` (`AGENT_FALLBACK_MODELS` /
+  `AGENT_FALLBACK_PRIORITY`), and unit-tested for exact high-quality-first,
+  lowest-last order. It uses only pre-existing provider keys (server-side
+  Render env vars); missing keys are skipped.
+- Requests are validated before spending quota; body size is capped
+  (`FALLBACK_MAX_BODY_BYTES`), each upstream attempt is bounded
+  (`FALLBACK_ATTEMPT_TIMEOUT_SECONDS`), and a total deadline
+  (`FALLBACK_DEADLINE_SECONDS`) stops runaway chains. Logs include only
+  provider labels, HTTP status codes, and exception types -- never keys,
+  prompt text, or upstream error bodies. Error responses are generic and
+  OpenAI-shaped.
+- Streaming (`stream: true`) is supported; fallback happens before the first
+  chunk is committed, and a mid-stream upstream error ends with a generic SSE
+  error event and `[DONE]`.
+- `/v1` accepts browser origins because the key is an explicit bearer header
+  (no cookies/ambient auth). CORS preflight echoes only safe requested header
+  names. PWA-facing routes keep the strict `PWA_ORIGIN` allowlist.
+- `AGENT_FALLBACK_KEY` is intentionally not in `sync_secrets.py` / GitHub
+  Actions. Rotate it in Render and the agent's key store independently.
+
 ## Provider bootstrap hygiene
 
 - `scripts/sync_secrets.py` encrypts values with libsodium sealed boxes and
@@ -88,13 +126,15 @@ to the world.
   timeout 30 min).
 - **Free-tier providers only** in `litellm/config.yaml`; `telemetry: false`;
   per-deployment `rpm`/`tpm`; `default_max_parallel_requests: 2`; role
-  `max_tokens` capped.
+  `max_tokens` capped. The external-agent `/v1` chain also consumes these
+  free-tier keys, so keep `AGENT_FALLBACK_KEY` private and rotate it if leaked.
 
 ## If a secret leaks
 
 1. Rotate it immediately at the source (GitHub PAT, Render key, Supabase PAT,
-   provider key, relay secret, VAPID keys, deploy hook).
-2. Update the secret store (Render env var / GitHub Secrets / Codespaces secrets).
+   provider key, relay secret, `AGENT_FALLBACK_KEY`, VAPID keys, deploy hook).
+2. Update the secret store (Render env var / GitHub Secrets / Codespaces secrets /
+   the outsourced agent's key store for `AGENT_FALLBACK_KEY`).
 3. Purge from history only if needed: rewriting a public repo does not unpublish
    the old commit. Rotation is the real fix.
 4. Check Actions logs and relay access for misuse; review open PRs and branches.

@@ -11,14 +11,44 @@ Dependency for writing secrets only: `pip install "PyNaCl>=1.5"`.
 
 | Group | Names | Notes |
 |---|---|---|
-| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY`, `OPENCODE_API_KEY`, `ZAI_API_KEY`, `ZAI_API_KEY_BACKUP`, `CLOUDFLARE_API_KEY` | Any subset. Missing keys are skipped. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. `OPENCODE_API_KEY` is the optional OpenCode Zen key (https://opencode.ai/auth), routed by LiteLLM as `opencode/<model>` (free Zen models need an active OpenCode client session; paid ones use Zen balance). `FREEBUFF_API_KEY` (`fb-free-...` from https://freebuff.com/account/api) is routed by LiteLLM through the OpenAI-compatible endpoint `https://api.freebuff.page/v1` (`openai/deepseek-v4-flash*`). `ZAI_API_KEY` (and optional `ZAI_API_KEY_BACKUP` for an extra fallback) are Z.ai / GLM keys from https://z.ai/manage-apikey/apikey-list, routed by LiteLLM as `openai/glm-4.5-flash` against `https://api.z.ai/api/paas/v4` (free tier; `thinking.type: disabled` keeps reasoning from using up the role token budget; other models require a paid resource package). `CLOUDFLARE_API_KEY` (`cfut_...` User API Token with **Workers AI Read/Edit** from dash.cloudflare.com/profile/api-tokens) is routed by LiteLLM as `cloudflare/@cf/zai-org/glm-4.7-flash` and also needs the non-secret `CLOUDFLARE_ACCOUNT_ID` (32-char account ID from the Workers AI page) or `CLOUDFLARE_API_BASE` in the environment. `OPENCODEINTERPRETER_API_KEY` is for CLI agents only. |
+| API keys | `CEREBRAS_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `NVIDIA_NIM_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `MISTRAL_API_KEY`, `FREEBUFF_API_KEY`, `OPENCODEINTERPRETER_API_KEY`, `OPENCODE_API_KEY`, `ZAI_API_KEY`, `ZAI_API_KEY_BACKUP`, `CLOUDFLARE_API_KEY`, `POLLINATIONS_API_KEY`, `HMS_API_KEY`, `KILO_API_KEY`, `XKIRO_API_KEY`, `NARAROUTER_API_KEY`, `AIHUBMIX_API_KEY`, `REQUESTY_API_KEY` | Any subset. Missing keys are skipped. The `AGENT_FALLBACK_MODELS` chain in `scripts/prepare_providers.py` (mirrored by `relay/fallback.py` and the `agent-fallback` group in `litellm/config.yaml`) orders these keys highest-quality model first, lowest last. A second key for the same provider goes in `*_BACKUP` and becomes an extra fallback deployment. `OPENCODE_API_KEY` is the optional OpenCode Zen key (https://opencode.ai/auth), routed by LiteLLM as `opencode/<model>` (free Zen models need an active OpenCode client session; paid ones use Zen balance). `FREEBUFF_API_KEY` (`fb-free-...` from https://freebuff.com/account/api) is routed by LiteLLM through the OpenAI-compatible endpoint `https://api.freebuff.page/v1` (`openai/deepseek-v4-flash*`). `ZAI_API_KEY` (and optional `ZAI_API_KEY_BACKUP` for an extra fallback) are Z.ai / GLM keys from https://z.ai/manage-apikey/apikey-list, routed by LiteLLM as `openai/glm-4.5-flash` against `https://api.z.ai/api/paas/v4` (free tier; `thinking.type: disabled` keeps reasoning from using up the role token budget; other models require a paid resource package). `CLOUDFLARE_API_KEY` (`cfut_...` User API Token with **Workers AI Read/Edit** from dash.cloudflare.com/profile/api-tokens) is routed by LiteLLM as `cloudflare/@cf/zai-org/glm-4.7-flash` and also needs the non-secret `CLOUDFLARE_ACCOUNT_ID` (32-char account ID from the Workers AI page) or `CLOUDFLARE_API_BASE` in the environment. `OPENCODEINTERPRETER_API_KEY` is for CLI agents only. |
 | Control plane | `RENDER_API_KEY`, `RENDER_DEPLOY_HOOK`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` | Optional owner/CI credentials for `control/render_ops.py` and `control/supabase_ops.py`. Keep `SUPABASE_ACCESS_TOKEN` scoped to the project. |
 | CLI / OAuth | `CLI_OAUTH_JSON` | JSON blob. Worker job writes it to `/tmp/agent-auth/cli_oauth.json` (dir 0700, file 0600). Never in repo, checkpoints, artifacts, or logs. |
 | Relay / push | `RELAY_URL`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `PUSH_SUB_JSON` | Mirror the Render relay env vars. `RELAY_URL` is not sensitive; the rest are. |
+| External agent fallback | `AGENT_FALLBACK_KEY` | Dedicated bearer key for the relay's OpenAI-compatible `/v1` endpoints: `GET /v1/models` (plus `/v1/models/agent-fallback`) and `POST /v1/chat/completions`, public model `agent-fallback`. Render env var only; never in the PWA, git, or GitHub Actions. It never authorizes any other relay route, and `RELAY_SECRET` never authorizes `/v1`. Generate with `openssl rand -hex 32` (or `af-fb-` plus 48 hex chars, e.g. `python -c "import secrets; print('af-fb-' + secrets.token_hex(24))"`). If unset, `/v1` returns 503. |
 
-The Render relay still needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
+The Render relay needs its own env vars (`PWA_ORIGIN`, `GITHUB_REPO`,
 `GITHUB_TOKEN`, `RELAY_SECRET`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
-`PUSH_SUB_JSON`). GitHub masks every secret in logs, but never echo one anyway.
+`PUSH_SUB_JSON`). To enable the external-agent fallback gateway it also
+needs `AGENT_FALLBACK_KEY` plus the subset of existing provider keys you
+want in the `agent-fallback` chain (and `CLOUDFLARE_ACCOUNT_ID` or
+`CLOUDFLARE_API_BASE` if `CLOUDFLARE_API_KEY` is included). Those provider
+keys stay server-side in Render for `/v1` only; they are never sent to the
+PWA, logged, returned to agents, or committed. GitHub masks every secret
+in logs, but never echo one anyway.
+
+## External agent fallback gateway (`/v1`)
+
+External/outsourced agents use an OpenAI-compatible client:
+
+- Base URL: `https://<relay>.onrender.com/v1`
+- API key: `AGENT_FALLBACK_KEY` (send as `Authorization: Bearer <key>`)
+- Model: `agent-fallback` (the only model exposed; `/v1/models` lists only it)
+
+The key can only call `GET /v1/models` and `POST /v1/chat/completions`
+(with optional `stream: true` SSE). Other `/v1/*` paths return 404, and all
+PWA/relay routes reject the fallback key (401). `RELAY_SECRET` and
+signed-in user session tokens are rejected on `/v1` (401).
+
+Each request runs through one ordered fallback chain over the pre-existing
+provider keys configured in Render, highest-quality model first, lowest
+last: see `relay/fallback.py` (`FALLBACK_CHAIN`), `litellm/config.yaml`
+(`agent-fallback` group and fallbacks), and `AGENT_FALLBACK_PRIORITY` in
+`scripts/prepare_providers.py`. Missing keys are skipped. A provider that
+errors, times out, rate-limits, or returns an empty reply falls through to
+the next one. Responses always report `model: agent-fallback`; upstream
+provider names, models, keys, prompts, and error bodies are never returned
+or logged. See `docs/SECURITY.md` for the full boundary list.
 
 ## Target repositories
 
@@ -126,7 +156,9 @@ account Developer API page) can be stored separately as `FREEBUFF_API_KEY`.
 ## What prepare_providers.py produces
 
 - `litellm/runtime_config.yaml` (git-ignored): role groups `architect`,
-  `worker`, `reviewer`; primary from the first configured provider in the role
+  `worker`, `reviewer`, plus the external-agent `agent-fallback` group in
+  quality order (`AGENT_FALLBACK_PRIORITY`, highest first, lowest last);
+  primary from the first configured provider in the role
   priority order; extra configured providers become `<role>-fb1`, `<role>-fb2`
   and form ordered fallback chains; session-sticky routing
   (`optional_pre_call_checks: ["session_affinity"]`,
@@ -169,6 +201,12 @@ account Developer API page) can be stored separately as `FREEBUFF_API_KEY`.
 9. **`CLI_OAUTH_JSON`**: rotate by re-running the CLI login, updating the
    secret, and confirming no old copy remains in checkpoints, artifacts, or WIP
    branches (`wip/chain/*` holds checkpoints only; they never include env values).
+10. **Rotate `AGENT_FALLBACK_KEY`**: generate a new value (see above) -> update
+    Render env (`render_ops.py set-env --key AGENT_FALLBACK_KEY --from-env NEW_AGENT_FALLBACK_KEY`)
+    -> redeploy relay -> update `.env` and the outsourced agent's key store ->
+    verify `GET /v1/models` succeeds with the new key and returns 401 with the
+    old one. Rotating it does not require touching `RELAY_SECRET` or the
+    provider keys, and it is intentionally not synced by `sync_secrets.py`.
 
 ## Workflow boundaries kept
 

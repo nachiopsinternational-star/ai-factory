@@ -2,9 +2,10 @@
 
 What it does:
 1. Reads provider keys from the environment. Missing keys are skipped (not an error).
-2. Builds litellm/runtime_config.yaml with role groups (architect, worker, reviewer),
-   session-sticky routing, ordered fallback chains (only over configured providers),
-   retry/backoff and rate guards. The file holds env var REFERENCES only
+2. Builds litellm/runtime_config.yaml with role groups (architect, worker,
+   reviewer) plus the external-agent agent-fallback group (quality order,
+   highest first / lowest last), session-sticky routing, ordered fallback chains
+   (only over configured providers), retry/backoff and rate guards. The file holds env var REFERENCES only
    (api_key: os.environ/<NAME>); it never contains secret values.
 3. Optionally materializes CLI_OAUTH_JSON into an ephemeral directory
    (/tmp/agent-auth, dir 0700, file 0600). Values are never printed or logged.
@@ -90,9 +91,9 @@ MODELS: dict[tuple[str, str], tuple[str, int, int]] = {
     ("AIHUBMIX_API_KEY", "architect"): ("openai/flint-v1.1-free", 20, 100000),
     ("AIHUBMIX_API_KEY", "worker"): ("openai/flint-v1.1-free", 20, 100000),
     ("AIHUBMIX_API_KEY", "reviewer"): ("openai/flint-v1.1-free", 20, 100000),
-    ("REQUESTY_API_KEY", "architect"): ("openai/gpt-4o-mini", 20, 100000),
-    ("REQUESTY_API_KEY", "worker"): ("openai/gpt-4o-mini", 20, 100000),
-    ("REQUESTY_API_KEY", "reviewer"): ("openai/gpt-4o-mini", 20, 100000),
+    ("REQUESTY_API_KEY", "architect"): ("openai/openai/gpt-4o-mini", 20, 100000),
+    ("REQUESTY_API_KEY", "worker"): ("openai/openai/gpt-4o-mini", 20, 100000),
+    ("REQUESTY_API_KEY", "reviewer"): ("openai/openai/gpt-4o-mini", 20, 100000),
     ("NARAROUTER_API_KEY", "architect"): ("openai/glm-5.3-flash-free", 20, 100000),
     ("NARAROUTER_API_KEY", "worker"): ("openai/glm-5.3-flash-free", 20, 100000),
     ("NARAROUTER_API_KEY", "reviewer"): ("openai/glm-5.3-flash-free", 20, 100000),
@@ -160,6 +161,33 @@ MODEL_PARAMS.update({
 })
 
 
+# External agent fallback chain: highest-quality model first, lightest last.
+# One model per pre-existing provider key; missing keys are skipped. Mirrors
+# relay/fallback.py (FALLBACK_CHAIN) and litellm/config.yaml (agent-fallback).
+AGENT_FALLBACK_MODELS: dict[str, tuple[str, int, int]] = {
+    "GEMINI_API_KEY": ("gemini/gemini-3.5-flash-lite", 10, 200000),
+    "GEMINI_API_KEY_BACKUP": ("gemini/gemini-3.5-flash-lite", 10, 200000),
+    "CEREBRAS_API_KEY": ("cerebras/qwen-3-coder-480b", 25, 60000),
+    "GROQ_API_KEY": ("groq/openai/gpt-oss-120b", 25, 10000),
+    "GROQ_API_KEY_BACKUP": ("groq/openai/gpt-oss-120b", 25, 10000),
+    "HMS_API_KEY": ("openai/deepseek-v4.1-flash-free", 5, 100000),
+    "NARAROUTER_API_KEY": ("openai/glm-5.3-flash-free", 20, 100000),
+    "CLOUDFLARE_API_KEY": ("cloudflare/@cf/zai-org/glm-4.7-flash", 15, 100000),
+    "ZAI_API_KEY": ("openai/glm-4.5-flash", 15, 100000),
+    "ZAI_API_KEY_BACKUP": ("openai/glm-4.5-flash", 15, 100000),
+    "OPENCODE_API_KEY": ("opencode/big-pickle", 20, 100000),
+    "NVIDIA_NIM_API_KEY": ("nvidia_nim/qwen/qwen4-35b-a3b", 20, 60000),
+    "XKIRO_API_KEY": ("openai/qwen/qwen3.7-flash:free", 20, 100000),
+    "REQUESTY_API_KEY": ("openai/openai/gpt-4o-mini", 20, 100000),
+    "KILO_API_KEY": ("openai/nvidia/nemotron-3.5-lightning:free", 20, 100000),
+    "AIHUBMIX_API_KEY": ("openai/flint-v1.1-free", 20, 100000),
+    "OPENROUTER_API_KEY": ("openrouter/nvidia/nemotron-3.5-lightning:free", 15, 100000),
+    "MISTRAL_API_KEY": ("mistral/codestral-latest", 20, 100000),
+    "POLLINATIONS_API_KEY": ("openai/openai/gpt-5.4-nano", 20, 100000),
+}
+AGENT_FALLBACK_PRIORITY: list[str] = list(AGENT_FALLBACK_MODELS)
+
+
 PROVIDER_KEYS = [
     "POLLINATIONS_API_KEY",
     "HMS_API_KEY",
@@ -192,6 +220,7 @@ SENSITIVE_ENV = PROVIDER_KEYS + [
     "RELAY_SECRET",
     "VAPID_PRIVATE_KEY",
     "PUSH_SUB_JSON",
+    "AGENT_FALLBACK_KEY",
     "GH_PAT",
 ]
 
@@ -269,6 +298,33 @@ def build_config(present: dict[str, bool]) -> tuple[dict, dict]:
             groups.append(group_name)
         role_groups[role] = groups
 
+    # External agent fallback group: one deployment per present key in quality order.
+    agent_groups: list[str] = []
+    for key in AGENT_FALLBACK_PRIORITY:
+        if not present.get(key):
+            continue
+        model, rpm, tpm = AGENT_FALLBACK_MODELS[key]
+        index = len(agent_groups)
+        group_name = "agent-fallback" if index == 0 else f"agent-fallback-fb{index}"
+        params = {
+            "model": model,
+            "api_key": f"os.environ/{key}",
+            "rpm": rpm,
+            "tpm": tpm,
+        }
+        params.update(MODEL_PARAMS.get((key, "architect"), {}))
+        model_list.append(
+            {
+                "model_name": group_name,
+                "litellm_params": params,
+                "model_info": {
+                    "id": f"agent-{key.split('_')[0].lower()}-{index + 1}",
+                    "tier": "free",
+                },
+            }
+        )
+        agent_groups.append(group_name)
+
     primaries = [role for role in ROLES if role_groups[role]]
     fallbacks: list[dict] = []
     context_fallbacks: list[dict] = []
@@ -279,6 +335,9 @@ def build_config(present: dict[str, bool]) -> tuple[dict, dict]:
             fallbacks.append({role: chain})
         if own[1:]:
             context_fallbacks.append({role: list(own[1:])})
+    if agent_groups[1:]:
+        fallbacks.append({"agent-fallback": list(agent_groups[1:])})
+        context_fallbacks.append({"agent-fallback": list(agent_groups[1:])})
 
     router_settings = dict(ROUTER_SETTINGS)
     router_settings["fallbacks"] = fallbacks
@@ -292,6 +351,7 @@ def build_config(present: dict[str, bool]) -> tuple[dict, dict]:
     }
     summary = {
         "roles": {role: list(groups) for role, groups in role_groups.items()},
+        "agent_fallback": list(agent_groups),
         "fallback_chains": fallbacks,
         "providers_routed": sorted({m["litellm_params"]["api_key"].split("/", 1)[1] for m in model_list}),
     }
@@ -475,6 +535,11 @@ def main(argv: list[str] | None = None) -> int:
         for role in ROLES:
             groups = summary["roles"][role]
             print(f"  {role}: {len(groups)} deployment(s)" + (f" -> fallbacks {groups[1:]}" if len(groups) > 1 else ""))
+        agent_groups = summary["agent_fallback"]
+        print(
+            f"  agent-fallback: {len(agent_groups)} deployment(s)"
+            + (f" -> fallbacks {agent_groups[1:]}" if len(agent_groups) > 1 else "")
+        )
         print(f"skipped (key not set): {', '.join(skipped) if skipped else 'none'}")
         print(f"cli-only keys present: {', '.join(summary['cli_only_present']) or 'none'}")
         if cli_auth.get("materialized"):

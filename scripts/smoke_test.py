@@ -4,6 +4,8 @@ Offline (default, safe anywhere):
   python scripts/smoke_test.py
 Online relay checks (wakes the relay once, cold start may take ~60s):
   python scripts/smoke_test.py --relay https://YOUR-RELAY.onrender.com --secret-env RELAY_SECRET
+Add --fallback-key-env AGENT_FALLBACK_KEY to verify /v1 auth, model scope and
+relay-route isolation (requires the relay release that includes relay/fallback.py).
 Send one real Web Push through the relay (only with --send-push):
   python scripts/smoke_test.py --relay https://YOUR-RELAY.onrender.com --secret-env RELAY_SECRET --send-push
 """
@@ -83,6 +85,39 @@ def offline_checks() -> None:
     check(bool(rs.get("fallbacks")), "litellm: fallbacks configured")
     plan = llm_router.plan()
     check(isinstance(plan["roles"], dict), "router: plan() reads the config")
+
+    # 3b. External agent fallback gateway (OpenAI-compatible /v1 on relay)
+    from relay import fallback as fallback_gateway
+    from scripts import prepare_providers as prepare_mod
+
+    fallback_src = (ROOT / "relay" / "fallback.py").read_text(encoding="utf-8")
+    app_src = (ROOT / "relay" / "app.py").read_text(encoding="utf-8")
+    chain_envs = fallback_gateway.chain_env_order()
+    agent_fallbacks = next((f["agent-fallback"] for f in rs.get("fallbacks", []) if "agent-fallback" in f), [])
+    by_name = {m["model_name"]: m for m in cfg.get("model_list", [])}
+    yaml_chain_envs = tuple(
+        by_name[name]["litellm_params"]["api_key"].split("os.environ/", 1)[1]
+        for name in ["agent-fallback"] + agent_fallbacks
+        if name in by_name
+    )
+    check(
+        "agent-fallback" in roles
+        and len(yaml_chain_envs) == len(chain_envs) == len(prepare_mod.AGENT_FALLBACK_PRIORITY)
+        and yaml_chain_envs == chain_envs == tuple(prepare_mod.AGENT_FALLBACK_PRIORITY)
+        and chain_envs[0] == "GEMINI_API_KEY"
+        and chain_envs[-1] == "POLLINATIONS_API_KEY",
+        "fallback: agent-fallback chain mirrors relay and prepare_providers (quality high -> low)",
+        f"{len(chain_envs)} entries",
+    )
+    check(
+        'PUBLIC_MODEL = "agent-fallback"' in fallback_src
+        and 'AGENT_FALLBACK_KEY' in fallback_src
+        and 'AGENT_FALLBACK_KEY' in app_src
+        and '@app.get("/v1/models")' in app_src
+        and '@app.post("/v1/chat/completions")' in app_src
+        and 'fallback_key()' in app_src,
+        "relay: OpenAI-compatible /v1 endpoints gated by dedicated AGENT_FALLBACK_KEY",
+    )
 
     # 4. Tools registry
     proc = subprocess.run(
@@ -178,11 +213,9 @@ def offline_checks() -> None:
 
     # 4c. Provider bootstrap + secret sync redaction (subprocess, offline)
     sentinel = "SENTINEL_DO_NOT_PRINT_9f3a"
-    provider_keys = [
-        "CEREBRAS_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
-        "MISTRAL_API_KEY", "OPENCODEINTERPRETER_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZAI_API_KEY_BACKUP",
-        "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_BASE", "CLI_OAUTH_JSON",
-        "LITELLM_PROXY_URL", "LITELLM_CONFIG", "AGENT_AUTH_DIR",
+    provider_keys = list(prepare_mod.PROVIDER_KEYS) + [
+        "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_BASE", "CLI_OAUTH_JSON",
+        "LITELLM_PROXY_URL", "LITELLM_CONFIG", "AGENT_AUTH_DIR", "AGENT_FALLBACK_KEY",
     ]
     clean_env = {k: v for k, v in os.environ.items() if k not in provider_keys}
     with tempfile.TemporaryDirectory() as tmp:
@@ -199,7 +232,14 @@ def offline_checks() -> None:
         cfg_text = out_cfg.read_text(encoding="utf-8") if out_cfg.is_file() else ""
         parsed_cfg = yaml.safe_load(cfg_text) if cfg_text else {}
         models = parsed_cfg.get("model_list", []) if parsed_cfg else []
-        check(proc.returncode == 0 and len(models) == 3, "providers: runtime config built from one configured key", combined[-200:])
+        model_names = {m.get("model_name") for m in models}
+        check(
+            proc.returncode == 0
+            and len(models) == 4
+            and {"architect", "worker", "reviewer", "agent-fallback"} == model_names,
+            "providers: runtime config built from one configured key (3 roles + agent-fallback)",
+            combined[-200:],
+        )
         check(
             "os.environ/GROQ_API_KEY" in cfg_text
             and "session_affinity" in str(parsed_cfg.get("router_settings", {}).get("optional_pre_call_checks"))
@@ -385,6 +425,7 @@ def offline_checks() -> None:
     # 6. Env presence (names only)
     groups = {
         "relay (Render)": ["PWA_ORIGIN", "GITHUB_REPO", "GITHUB_TOKEN", "RELAY_SECRET", "VAPID_PRIVATE_KEY"],
+        "relay fallback gateway (Render, optional)": ["AGENT_FALLBACK_KEY"],
         "at least one provider": ["GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "ZAI_API_KEY", "CLOUDFLARE_API_KEY"],
     }
     for group, names in groups.items():
@@ -406,10 +447,30 @@ def _request(method: str, url: str, headers: dict, body=None, timeout=90):
         return exc.code, exc.read().decode("utf-8", "replace")
 
 
-def online_checks(relay: str, secret: str, send_push: bool) -> None:
+def online_checks(relay: str, secret: str, send_push: bool, fallback_key: str = "") -> None:
     relay = relay.rstrip("/")
     status, body = _request("GET", f"{relay}/health", {})
     check(status == 200 and '"ok"' in body, "relay: GET /health", f"HTTP {status}")
+
+    if fallback_key:
+        status, _ = _request("GET", f"{relay}/v1/models", {})
+        check(status == 401, "relay: GET /v1/models without key returns 401", f"HTTP {status}")
+        status, _ = _request("GET", f"{relay}/v1/models", {"Authorization": f"Bearer {secret}"})
+        check(status == 401, "relay: RELAY_SECRET cannot call /v1/models", f"HTTP {status}")
+        status, body = _request("GET", f"{relay}/v1/models", {"Authorization": f"Bearer {fallback_key}"})
+        ok = (
+            status == 200
+            and '"agent-fallback"' in body
+            and fallback_key not in body
+            and secret not in body
+        )
+        check(ok, "relay: AGENT_FALLBACK_KEY lists only the agent-fallback model", f"HTTP {status}")
+        status, _ = _request("GET", f"{relay}/v1/models/gpt-4o", {"Authorization": f"Bearer {fallback_key}"})
+        check(status == 404, "relay: /v1/models rejects models other than agent-fallback", f"HTTP {status}")
+        status, _ = _request("GET", f"{relay}/status", {"Authorization": f"Bearer {fallback_key}"})
+        check(status == 401, "relay: AGENT_FALLBACK_KEY cannot call relay /status", f"HTTP {status}")
+        status, _ = _request("POST", f"{relay}/v1/embeddings", {"Authorization": f"Bearer {fallback_key}"}, {})
+        check(status == 404, "relay: fallback key is limited to models + chat completions", f"HTTP {status}")
 
     status, _ = _request("POST", f"{relay}/command", {"Content-Type": "application/json"}, {"command": "TASK: smoke"})
     check(status == 401, "relay: POST /command without token returns 401", f"HTTP {status}")
@@ -461,6 +522,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--relay", default=None, help="relay base URL; enables online checks")
     parser.add_argument("--secret-env", default="RELAY_SECRET", help="env var name that holds the relay secret")
+    parser.add_argument("--fallback-key-env", default="", help="env var name that holds AGENT_FALLBACK_KEY for optional /v1 checks")
     parser.add_argument("--send-push", action="store_true")
     args = parser.parse_args(argv)
 
@@ -470,7 +532,12 @@ def main(argv: list[str] | None = None) -> int:
         if not secret:
             check(False, f"relay: {args.secret_env} is not set in this shell")
         else:
-            online_checks(args.relay, secret, args.send_push)
+            fallback_key = ""
+            if args.fallback_key_env:
+                fallback_key = os.environ.get(args.fallback_key_env, "").strip()
+                if not fallback_key:
+                    check(False, f"relay: {args.fallback_key_env} is not set in this shell")
+            online_checks(args.relay, secret, args.send_push, fallback_key)
 
     failed = [label for ok, label in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed.")
