@@ -1,7 +1,7 @@
 # Plan plan-1ffdbfdcc8
 
-- Revision: 6
-- Updated: 2026-12-25T06:39:53+00:00
+- Revision: 7
+- Updated: 2026-12-25T09:50:27+00:00
 - Goal: Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 – 2 Jan 2027) for 2 adults and 1 child.
 - Kind: general
 
@@ -182,3 +182,11 @@ Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (2
 | **Day 2**<br>Sun 27 Dec 2026 | 19:30 - 21:00 | Check-in Varanasi & overnight | ~0 km | ₹2,050 (Stay) | Stay at [The Millennium Kashi Hotel](https://www.booking.com) (Deluxe Triple). Vegetarian dinner at hotel/nearby. |
 | **Day 3**<br>Mon 28 Dec 2026 | 07:00 - 09:30 | Assi Ghat sunrise boat ride | Walking | ₹500 (Boat) | Agree on fare before boarding. Peaceful Subah-e-Banaras experience. |
 | **Day 3**<br>Mon 28 Dec 2026 | 10:00 - 11:30 | Shri Kashi Vishwanath Temple Darshan | Walking | ₹900 (₹300x3 Sugam) | Use pre-booked Sugam slot via [Official Kashi Vishwanath Portal](https://shrikashivishw
+
+### User
+I have done you know map route and link in the as a hyperlink in the PDF
+
+### Architect
+Your entire 8-day road trip and pilgrimage itinerary from Bengaluru to Varanasi and Ayodhya is completely mapped out, fully integrated with all details from your uploaded guide, and optimized for family comfort, pure vegetarian dining, and strict winter fog safety protocols. 
+
+Review your complete, finalized master plan below.
