@@ -877,6 +877,63 @@
     return htmlDoc.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8">' + tag + "</head>");
   }
 
+  function printableDoc(title, content, autoPrint) {
+    const safeTitle = escapeHtml(title || "document");
+    let htmlDoc = sanitizeForPrint(content);
+    htmlDoc = withPrintColorCss(htmlDoc);
+    if (/<title>[\s\S]*?<\/title>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + safeTitle + '</title>');
+    else if (/<\/head>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<\/head>/i, '<title>' + safeTitle + '</title></head>');
+    else htmlDoc = htmlDoc.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8"><title>' + safeTitle + '</title></head>');
+    const bar = '<div class="nach-pdf-bar"><strong>' + safeTitle + '</strong>'
+      + '<button type="button" onclick="window.print()">Print / Save as PDF</button>'
+      + '<span>Choose "Save as PDF" and turn on background graphics for full color.</span></div>';
+    const barCss = '<style>'
+      + '@page{size:A4;margin:10mm}'
+      + '@media print{.nach-pdf-bar{display:none !important}}'
+      + '.nach-pdf-bar{position:sticky;top:0;z-index:99999;display:flex;align-items:center;gap:12px;flex-wrap:wrap;'
+      + 'padding:10px 16px;background:#0f172a;color:#f8fafc;font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+      + 'box-shadow:0 2px 12px rgba(0,0,0,.25)}'
+      + '.nach-pdf-bar button{border:0;border-radius:8px;padding:8px 14px;background:#6366f1;color:#fff;font-weight:700;cursor:pointer}'
+      + '.nach-pdf-bar span{opacity:.8;font-size:12px}'
+      + '</style>';
+    if (/<\/head>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<\/head>/i, barCss + '</head>');
+    else if (/<html[^>]*>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8">' + barCss + '</head>');
+    else htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title>' + barCss + '</head><body>' + htmlDoc + '</body></html>';
+    if (/<body[^>]*>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<body([^>]*)>/i, '<body$1>' + bar);
+    else htmlDoc += bar;
+    if (autoPrint) {
+      const script = '<script>(function(){var done=false;function go(){if(done)return;done=true;try{window.print()}catch(_){}}'
+        + 'if(document.readyState==="complete")setTimeout(go,400);'
+        + 'else{window.addEventListener("load",function(){setTimeout(go,400)},{once:true});setTimeout(go,2500)}})();<\/script>';
+      htmlDoc = htmlDoc.replace(/<\/body>/i, script + '</body>');
+    }
+    return htmlDoc;
+  }
+
+  function openPrintableTab(title, content, autoPrint) {
+    const htmlDoc = printableDoc(title, content, autoPrint);
+    const url = URL.createObjectURL(new Blob([htmlDoc], { type: "text/html;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+    return url;
+  }
+
+  function downloadPdf(title, content) {
+    openPrintableTab(title, content, true);
+    toast("New tab opened. Choose 'Save as PDF' in the print dialog (or click the button at the top).");
+  }
+
+  function openPdfTab(title, content) {
+    openPrintableTab(title, content, false);
+    toast("Document opened in a new tab. Click 'Print / Save as PDF' at the top to save it.");
+  }
+
   async function publishPdfLink(title, content, btn) {
     const secret = getSecret();
     if (!secret) { toast("Save the relay secret first."); return; }
@@ -886,40 +943,28 @@
       const res = await fetchWithTimeout(RELAY_URL + "/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + secret },
-        body: JSON.stringify({ title: title, html: content }),
+        body: JSON.stringify({ title: title, html: printableDoc(title, content, true) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.url) throw new Error(data.detail || "publish failed");
-      const url = data.url.startsWith("http") ? data.url : (RELAY_URL + data.url);
-      try { await navigator.clipboard.writeText(url); toast("Link copied: " + url); }
-      catch (_) { toast("PDF link: " + url); }
-      window.prompt("PDF link (copy):", url);
+      if (!res.ok || !data.id) throw new Error(data.detail || "publish failed");
+      // Always use the configured https relay origin; uvicorn behind Render may
+      // report an http base_url from request.base_url.
+      const url = RELAY_URL + "/pdf/" + encodeURIComponent(data.id);
+      try { await navigator.clipboard.writeText(url); } catch (_) {}
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("Link copied and opened in a new tab: " + url);
     } catch (e) {
       toast("Could not create link: " + (e && e.message ? e.message : e));
     } finally {
       btn.disabled = false;
       btn.textContent = "Get link";
     }
-  }
-  function downloadPdf(title, content) {
-    const win = window.open("", "_blank");
-    if (!win) { toast("Allow pop-ups to save the PDF."); return; }
-    const safeTitle = escapeHtml(title || "document");
-    let htmlDoc = sanitizeForPrint(content);
-    if (/<title>[\s\S]*?<\/title>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + safeTitle + '</title>');
-    else if (/<\/head>/i.test(htmlDoc)) htmlDoc = htmlDoc.replace(/<\/head>/i, '<title>' + safeTitle + '</title></head>');
-    htmlDoc = withPrintColorCss(htmlDoc);
-    win.document.open();
-    win.document.write(htmlDoc);
-    win.document.close();
-    const doPrint = () => { try { win.focus(); win.print(); } catch (_) {} };
-    if (win.document.readyState === "complete") {
-      setTimeout(doPrint, 800);
-    } else {
-      win.addEventListener("load", () => setTimeout(doPrint, 300), { once: true });
-      setTimeout(doPrint, 1500);
-    }
-    toast("Print dialog opened. Choose 'Save as PDF' and turn on background graphics for full color.");
   }
 
   function documentNode(title, content) {
@@ -933,6 +978,9 @@
     const pdfBtn = el("button", "small", "Download PDF");
     pdfBtn.type = "button";
     pdfBtn.onclick = () => downloadPdf(title || "document", content);
+    const tabBtn = el("button", "secondary small", "Open in new tab");
+    tabBtn.type = "button";
+    tabBtn.onclick = () => openPdfTab(title || "document", content);
     const htmlBtn = el("button", "secondary small", "Open preview");
     htmlBtn.type = "button";
     htmlBtn.onclick = () => openOverlay(title || "Document", content);
@@ -940,6 +988,7 @@
     linkBtn.type = "button";
     linkBtn.onclick = () => publishPdfLink(title || "document", content, linkBtn);
     actions.appendChild(pdfBtn);
+    actions.appendChild(tabBtn);
     actions.appendChild(htmlBtn);
     actions.appendChild(linkBtn);
     head.appendChild(actions);
@@ -2443,8 +2492,6 @@
   }
 
   function openPrintWindow(title, meta, bodyHtml) {
-    const win = window.open("", "_blank");
-    if (!win) { toast("Allow pop-ups to save the PDF."); return; }
     const safeTitle = escapeHtml(title || "Plan");
     const css = [
       "@page { size: A4; margin: 10mm 0; }",
@@ -2513,11 +2560,8 @@
       css = css.split(basePalette[i]).join(themePalette[i]);
     }
     const htmlDoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + safeTitle + '</title><style>' + css + '</style><style>' + printColorCss() + '</style></head><body>' + bodyHtml + '</body></html>';
-    win.document.open();
-    win.document.write(htmlDoc);
-    win.document.close();
-    setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 500);
-    toast("Print dialog opened. Choose 'Save as PDF' and turn on background graphics for full color.");
+    openPrintableTab(title, htmlDoc, true);
+    toast("New tab opened. Choose 'Save as PDF' in the print dialog (or click the button at the top).");
   }
 
   async function exportPlanPdf(planId) {

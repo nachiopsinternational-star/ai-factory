@@ -1828,17 +1828,54 @@ async def publish_pdf(payload: PdfPublish, request: Request, authorization: str 
     _pdf_cleanup()
     pid = uuid.uuid4().hex[:12]
     PDF_STORE[pid] = {"title": payload.title, "html": payload.html, "created": time.time()}
-    base = str(request.base_url).rstrip("/")
+    # Persist on factory-plans so links survive Render restarts and multi-instance deploys.
+    pdf_path = f"/repos/{GITHUB_REPO}/contents/uploads/pdf/{pid}.html"
+    try:
+        await _github_put(pdf_path, {
+            "message": f"share PDF {pid}",
+            "content": base64.b64encode(payload.html.encode("utf-8")).decode("ascii"),
+            "branch": PLANS_BRANCH,
+        })
+    except Exception:  # noqa: BLE001 - in-memory cache still serves this instance
+        pass
+    base = (os.environ.get("RELAY_URL") or "").strip().rstrip("/")
+    if not base:
+        scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+        base = f"{scheme}://{host}"
     return {"id": pid, "url": f"{base}/pdf/{pid}"}
 
 
 @app.get("/pdf/{pid}")
 async def view_pdf(pid: str):
+    if not re.match(r"^[a-f0-9]{12}$", pid or ""):
+        raise HTTPException(status_code=404, detail="PDF link expired or not found")
     _pdf_cleanup()
     item = PDF_STORE.get(pid)
-    if not item:
+    html = item["html"] if item else ""
+    if not html:
+        res = await _github_get(
+            f"/repos/{GITHUB_REPO}/contents/uploads/pdf/{pid}.html?ref={PLANS_BRANCH}",
+            allow_404=True,
+        )
+        content = (res or {}).get("content") if isinstance(res, dict) else None
+        if content:
+            try:
+                html = base64.b64decode(re.sub(r"\s+", "", str(content))).decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001
+                html = ""
+        if html and not item:
+            PDF_STORE[pid] = {"title": "document", "html": html, "created": time.time()}
+    if not html:
         raise HTTPException(status_code=404, detail="PDF link expired or not found")
-    return HTMLResponse(content=item["html"], media_type="text/html")
+    return HTMLResponse(
+        content=html,
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
+        },
+    )
 
 
 @app.get("/internal/user-tokens/{uid}")

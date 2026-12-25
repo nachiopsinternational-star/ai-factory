@@ -445,5 +445,46 @@ class RelayThreadTests(unittest.TestCase):
         self.assertIn("No more than 10 properties", ctx.exception.detail)
 
 
+class SharedPdfLinkTests(unittest.TestCase):
+    def _request(self) -> "relay_app.Request":
+        return relay_app.Request({
+            "type": "http", "scheme": "http", "method": "POST", "path": "/pdf",
+            "query_string": b"", "headers": [(b"host", b"relay.test")],
+            "server": ("relay.test", 80),
+        })
+
+    def test_publish_pdf_uses_configured_https_origin_and_persists(self) -> None:
+        payload = relay_app.PdfPublish(title="Report", html="<!doctype html><html><body>hi</body></html>")
+        with (
+            patch.object(relay_app, "verify_auth"),
+            patch.object(relay_app, "_github_put", new=AsyncMock()) as put,
+            patch.dict(os.environ, {"RELAY_URL": "https://relay.test"}),
+        ):
+            out = asyncio.run(relay_app.publish_pdf(payload, self._request(), authorization="Bearer test-secret"))
+        self.assertTrue(out["url"].startswith("https://relay.test/pdf/"), out["url"])
+        self.assertEqual(out["id"], out["url"].rsplit("/", 1)[-1])
+        self.assertIn(out["id"], put.await_args.args[0])
+        sent = put.await_args.args[1]
+        self.assertEqual(base64.b64decode(sent["content"]).decode("utf-8"), payload.html)
+        self.assertEqual(sent["branch"], relay_app.PLANS_BRANCH)
+
+    def test_view_pdf_falls_back_to_github_after_restart(self) -> None:
+        pid = "a" * 12
+        html = "<!doctype html><html><body>restored</body></html>"
+        stored = base64.b64encode(html.encode("utf-8")).decode("ascii")
+        relay_app.PDF_STORE.pop(pid, None)
+        with patch.object(relay_app, "_github_get", new=AsyncMock(return_value={"content": stored})):
+            res = asyncio.run(relay_app.view_pdf(pid))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("restored", res.body.decode("utf-8"))
+        self.assertIn("Content-Security-Policy", res.headers)
+        self.assertIn(pid, relay_app.PDF_STORE)
+
+    def test_view_pdf_rejects_bad_id(self) -> None:
+        with self.assertRaises(relay_app.HTTPException) as ctx:
+            asyncio.run(relay_app.view_pdf("../etc/passwd"))
+        self.assertEqual(ctx.exception.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
