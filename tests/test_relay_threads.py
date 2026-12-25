@@ -211,6 +211,239 @@ class RelayThreadTests(unittest.TestCase):
         self.assertEqual(res["text"], "a,b\n1,2")
         self.assertEqual(res["name"], "data.csv")
 
+    def test_plan_upload_stores_raw_pdf_and_records_kind(self) -> None:
+        raw_pdf = b"%PDF-1.4\n" + bytes(range(256))
+        payload = relay_app.PlanUploadRequest(
+            plan_id="plan-trip9", plan_kind="general",
+            files=[relay_app.PlanUploadFile(
+                name="guide.pdf", kind="pdf", base64=base64.b64encode(raw_pdf).decode("ascii")
+            )],
+        )
+        puts = []
+
+        async def fake_get(path, allow_404=False, client=None):
+            if "plans/index.json" in path:
+                return {"content": base64.b64encode(b"[]").decode("ascii"), "sha": "idxsha"}
+            return None
+
+        async def fake_put(path, body, allow_404_body=False):
+            puts.append((path, body))
+            return {}
+
+        async def run():
+            with (
+                patch.object(relay_app, "_ensure_plans_branch", new=AsyncMock()),
+                patch.object(relay_app, "_github_get", side_effect=fake_get),
+                patch.object(relay_app, "_github_put", side_effect=fake_put),
+            ):
+                return await relay_app.plan_upload(payload, authorization="Bearer test-secret")
+
+        res = asyncio.run(run())
+        self.assertEqual(res["uploaded"], ["guide.pdf"])
+        file_put = [c for c in puts if "/plans/plan-trip9/uploads/guide.pdf" in c[0]][0]
+        self.assertEqual(base64.b64decode(file_put[1]["content"]), raw_pdf)
+        idx_put = [c for c in puts if c[0].endswith("plans/index.json")][-1]
+        items = relay_app.json.loads(base64.b64decode(idx_put[1]["content"]).decode("utf-8"))
+        self.assertEqual(items[0]["kind"], "general")
+        self.assertEqual(items[0]["uploads"], ["guide.pdf"])
+
+    def test_plan_upload_rejects_non_pdf_bytes(self) -> None:
+        with self.assertRaises(Exception) as ctx:
+            relay_app._read_upload_item(relay_app.PlanUploadFile(
+                name="fake.pdf", kind="pdf", base64=base64.b64encode(b"not a pdf" * 5).decode("ascii")
+            ))
+        self.assertIn("PDF", str(ctx.exception))
+
+    def test_delete_plan_removes_files_index_and_replies(self) -> None:
+        index = [
+            {"plan_id": "plan-old", "user_id": "", "kind": "general", "uploads": ["a.pdf"]},
+            {"plan_id": "plan-keep", "user_id": "", "uploads": []},
+        ]
+        index_b64 = base64.b64encode(relay_app.json.dumps(index).encode("utf-8")).decode("ascii")
+        old_replies = list(relay_app._REPLIES)
+        relay_app._REPLIES[:] = [
+            {"plan_id": "plan-old", "message": "old"},
+            {"plan_id": "plan-keep", "message": "keep"},
+        ]
+        deleted = []
+        puts = []
+
+        async def fake_get(path, allow_404=False, client=None):
+            if "plans/index.json" in path:
+                return {"content": index_b64, "sha": "idxsha"}
+            if "plans/plan-old.md?ref=" in path:
+                return {"sha": "mdsha"}
+            if "plans/plan-old/uploads?ref=" in path:
+                return [{"type": "file", "name": "a.pdf", "sha": "pdfsha"}]
+            return None
+
+        async def fake_delete(path, sha, message):
+            deleted.append((path, sha))
+
+        async def fake_put(path, body, allow_404_body=False):
+            puts.append((path, body))
+            return {}
+
+        async def run():
+            with (
+                patch.object(relay_app, "_github_get", side_effect=fake_get),
+                patch.object(relay_app, "_github_delete_file", side_effect=fake_delete),
+                patch.object(relay_app, "_github_put", side_effect=fake_put),
+            ):
+                return await relay_app.delete_plan("plan-old", authorization="Bearer test-secret")
+
+        try:
+            res = asyncio.run(run())
+            res_keep = None
+            async def run_keep():
+                with (
+                    patch.object(relay_app, "_github_get", side_effect=fake_get),
+                    patch.object(relay_app, "_github_delete_file", side_effect=fake_delete),
+                    patch.object(relay_app, "_github_put", side_effect=fake_put),
+                ):
+                    return await relay_app.delete_plan("plan-missing", authorization="Bearer test-secret")
+            with self.assertRaises(relay_app.HTTPException) as ctx:
+                asyncio.run(run_keep())
+        finally:
+            relay_app._REPLIES[:] = old_replies
+        self.assertTrue(res["deleted"])
+        self.assertEqual(res["removed_files"], ["plans/plan-old.md", "plans/plan-old/uploads/a.pdf"])
+        self.assertEqual(len(deleted), 2)
+        idx_put = [c for c in puts if c[0].endswith("plans/index.json")][-1]
+        remaining = relay_app.json.loads(base64.b64decode(idx_put[1]["content"]).decode("utf-8"))
+        self.assertEqual([p["plan_id"] for p in remaining], ["plan-keep"])
+        self.assertFalse(any(r.get("plan_id") == "plan-old" for r in relay_app._REPLIES))
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_delete_plan_user_cannot_delete_another_users_plan(self) -> None:
+        index_b64 = base64.b64encode(relay_app.json.dumps([
+            {"plan_id": "plan-owner", "user_id": ""}
+        ]).encode("utf-8")).decode("ascii")
+
+        async def fake_get(path, allow_404=False, client=None):
+            if "plans/index.json" in path:
+                return {"content": index_b64, "sha": "idxsha"}
+            return None
+
+        async def run():
+            with (
+                patch.object(relay_app, "resolve_auth", new=AsyncMock(
+                    return_value={"role": "user", "user": {}, "user_id": "u-1234567890ab"}
+                )),
+                patch.object(relay_app, "_github_get", side_effect=fake_get),
+            ):
+                return await relay_app.delete_plan("plan-owner", authorization="Bearer u.test")
+
+        with self.assertRaises(relay_app.HTTPException) as ctx:
+            asyncio.run(run())
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_dispatch_payload_never_exceeds_ten_fields(self) -> None:
+        user_auth = {"role": "user", "user": {}, "user_id": "u-1234567890ab"}
+        cases = [
+            ({
+                "mode": "plan", "thread_id": "plan-trip1", "message": "make itinerary better",
+                "client_msg_id": "c-plan-dispatch-a", "plan_id": "plan-trip1", "plan_kind": "general",
+                "target_repo": "owner/repo", "upload_key": "chat-file-abc12345",
+            }, user_auth),
+            ({
+                "mode": "project", "thread_id": "web-abc123", "message": "Add feature",
+                "client_msg_id": "c-proj-dispatch-a", "plan_id": "plan-trip1",
+                "target_repo": "Manueminence/kuzapp", "upload_key": "up-abc123",
+                "extra_repos": "nachiopsinternational-star/wewillwewill",
+            }, user_auth),
+            ({
+                "mode": "chat", "thread_id": "web-abc123", "message": "Read file",
+                "client_msg_id": "c-chat-dispatch-a", "upload_key": "chat-file-abc12345",
+                "target_repo": "owner/repo",
+            }, user_auth),
+        ]
+
+        class FakeResp:
+            status_code = 201
+            content = b"{}"
+            text = ""
+            def json(self):
+                return {}
+
+        class FakeClient:
+            def __init__(self):
+                self.calls = []
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def post(self, url, headers=None, json=None):
+                self.calls.append({"url": url, "json": json})
+                return FakeResp()
+
+        for index, (raw, auth) in enumerate(cases):
+            raw = dict(raw)
+            raw["client_msg_id"] = raw["client_msg_id"][:-1] + str(index)
+            client = FakeClient()
+
+            async def run(raw=raw, auth=auth, client=client):
+                with (
+                    patch.object(relay_app, "resolve_auth", new=AsyncMock(return_value=auth)),
+                    patch.object(relay_app.httpx, "AsyncClient", return_value=client),
+                ):
+                    return await relay_app.send_command(raw, authorization="Bearer u.test")
+
+            res = asyncio.run(run())
+            self.assertTrue(res["dispatched"])
+            payload = client.calls[-1]["json"]["client_payload"]
+            self.assertLessEqual(len(payload), 10)
+            self.assertIn("message", payload)
+            self.assertNotIn("action", payload)
+            self.assertNotIn("command", payload)
+            if raw["mode"] == "plan":
+                self.assertNotIn("target_repo", payload)
+                self.assertNotIn("upload_key", payload)
+                self.assertEqual(payload["plan_id"], "plan-trip1")
+                self.assertEqual(payload["plan_kind"], "general")
+                self.assertEqual(payload["user_id"], user_auth["user_id"])
+            elif raw["mode"] == "chat":
+                self.assertNotIn("target_repo", payload)
+                self.assertEqual(payload["upload_key"], "chat-file-abc12345")
+            else:
+                self.assertEqual(payload["target_repo"], "Manueminence/kuzapp")
+                self.assertEqual(payload["extra_repos"], "nachiopsinternational-star/wewillwewill")
+
+    def test_dispatch_error_includes_github_message(self) -> None:
+        class FakeResp:
+            status_code = 422
+            content = b"{}"
+            text = "bad"
+            def json(self):
+                return {"message": "No more than 10 properties are allowed; 11 were supplied."}
+
+        class FakeClient:
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def post(self, url, headers=None, json=None):
+                return FakeResp()
+
+        raw = {
+            "mode": "plan", "thread_id": "plan-trip2", "message": "better",
+            "client_msg_id": "c-plan-err-0001", "plan_kind": "general",
+        }
+        async def run():
+            with (
+                patch.object(relay_app, "resolve_auth", new=AsyncMock(
+                    return_value={"role": "owner", "user": None, "user_id": ""}
+                )),
+                patch.object(relay_app.httpx, "AsyncClient", return_value=FakeClient()),
+            ):
+                return await relay_app.send_command(raw, authorization="Bearer test-secret")
+
+        with self.assertRaises(relay_app.HTTPException) as ctx:
+            asyncio.run(run())
+        self.assertEqual(ctx.exception.status_code, 502)
+        self.assertIn("422", ctx.exception.detail)
+        self.assertIn("No more than 10 properties", ctx.exception.detail)
+
 
 if __name__ == "__main__":
     unittest.main()

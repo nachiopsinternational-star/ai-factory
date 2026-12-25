@@ -241,15 +241,20 @@ class PushPayload(BaseModel):
 PLAN_UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,80}$")
 PLAN_UPLOAD_MAX_FILES = 5
 PLAN_UPLOAD_MAX_CHARS = 10000000
+PLAN_UPLOAD_MAX_PDF_BYTES = 10000000
+PLAN_UPLOAD_MAX_BASE64_CHARS = 14000000
 
 
 class PlanUploadFile(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    content: str = Field(max_length=PLAN_UPLOAD_MAX_CHARS)
+    content: str = Field(default="", max_length=PLAN_UPLOAD_MAX_CHARS)
+    kind: str = Field(default="text", max_length=10)
+    base64: str = Field(default="", max_length=PLAN_UPLOAD_MAX_BASE64_CHARS)
 
 
 class PlanUploadRequest(BaseModel):
     plan_id: str = Field(min_length=2, max_length=MAX_THREAD_CHARS)
+    plan_kind: str = Field(default="", max_length=20)
     files: list[PlanUploadFile] = Field(min_length=1, max_length=PLAN_UPLOAD_MAX_FILES)
 
     @field_validator("plan_id")
@@ -259,6 +264,14 @@ class PlanUploadRequest(BaseModel):
         if not THREAD_ID_RE.match(plan_id):
             raise ValueError("plan_id must match [A-Za-z0-9][A-Za-z0-9_.-]{1,59}")
         return plan_id
+
+    @field_validator("plan_kind")
+    @classmethod
+    def _plan_kind(cls, value: str) -> str:
+        kind = (value or "").strip().lower()
+        if kind and kind not in ("development", "general"):
+            raise ValueError("plan_kind must be 'development' or 'general'")
+        return kind
 
 
 class ProjectUploadRequest(BaseModel):
@@ -1137,6 +1150,35 @@ def _safe_upload_name(name: str) -> str:
     return clean[:90]
 
 
+def _read_upload_item(item: PlanUploadFile) -> tuple[str, bytes, str]:
+    """Return (safe_name, raw_bytes, kind) for a plan or project upload."""
+    raw_name = _safe_upload_name(item.name)
+    kind = (item.kind or "text").strip().lower()
+    is_pdf = kind == "pdf" or raw_name.lower().endswith(".pdf")
+    if is_pdf:
+        name = raw_name if raw_name.lower().endswith(".pdf") else _safe_upload_name(raw_name + ".pdf")
+        try:
+            raw = base64.b64decode(re.sub(r"\s+", "", item.base64 or ""), validate=True)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=422, detail=f"{name}: PDF data is not valid base64") from None
+        if not raw:
+            raise HTTPException(status_code=422, detail=f"{name}: PDF file is empty")
+        if not raw.startswith(b"%PDF"):
+            raise HTTPException(status_code=422, detail=f"{name}: file must be a PDF") from None
+        if len(raw) > PLAN_UPLOAD_MAX_PDF_BYTES:
+            raise HTTPException(status_code=413, detail=f"{name}: PDF is larger than 10 MB") from None
+        return name, raw, "pdf"
+    text = str(item.content or "")
+    if not text.strip():
+        raise HTTPException(status_code=422, detail=f"{raw_name}: file is empty")
+    if "\x00" in text:
+        raise HTTPException(status_code=422, detail=f"{raw_name}: binary files are not supported. Upload a PDF or a text file.")
+    raw = text.encode("utf-8", "replace")
+    if len(raw) > PLAN_UPLOAD_MAX_CHARS:
+        raise HTTPException(status_code=413, detail=f"{raw_name}: text file is too large")
+    return raw_name, raw, "text"
+
+
 async def _github_put(path: str, body: dict, allow_404_body: bool = False):
     url = f"{GITHUB_API}{path}"
     async with httpx.AsyncClient(timeout=120) as client:
@@ -1147,6 +1189,22 @@ async def _github_put(path: str, body: dict, allow_404_body: bool = False):
         return None
     detail = r.text[:200]
     raise HTTPException(status_code=502, detail=f"GitHub write failed: {r.status_code} {detail}")
+
+
+async def _github_delete_file(path: str, sha: str, message: str) -> None:
+    url = f"{GITHUB_API}{path}"
+    async with httpx.AsyncClient(timeout=30) as client:
+        r = await client.request(
+            "DELETE",
+            url,
+            headers=_github_headers(),
+            json={"message": message, "sha": sha, "branch": PLANS_BRANCH},
+        )
+    if r.status_code not in (200, 204):
+        raise HTTPException(
+            status_code=502,
+            detail=f"GitHub delete failed: {r.status_code} {str(getattr(r, 'text', '') or '')[:160]}",
+        )
 
 
 async def _ensure_plans_branch() -> None:
@@ -1183,14 +1241,14 @@ async def project_upload(
     await _ensure_plans_branch()
     saved: list[str] = []
     for item in payload.files:
-        name = _safe_upload_name(item.name)
+        name, raw, _kind = _read_upload_item(item)
         path = f"uploads/{key}/{name}"
         existing = await _github_get(
             f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
         )
         body = {
             "message": f"project upload {key}: {name}",
-            "content": base64.b64encode(item.content.encode("utf-8", "replace")).decode("ascii"),
+            "content": base64.b64encode(raw).decode("ascii"),
             "branch": PLANS_BRANCH,
         }
         if isinstance(existing, dict) and existing.get("sha"):
@@ -1217,14 +1275,14 @@ async def plan_upload(
     await _ensure_plans_branch()
     saved: list[str] = []
     for item in payload.files:
-        name = _safe_upload_name(item.name)
+        name, raw, _kind = _read_upload_item(item)
         path = f"plans/{plan_id}/uploads/{name}"
         existing = await _github_get(
             f"/repos/{GITHUB_REPO}/contents/{path}?ref={PLANS_BRANCH}", allow_404=True
         )
         body = {
             "message": f"plan {plan_id}: upload {name}",
-            "content": base64.b64encode(item.content.encode("utf-8", "replace")).decode("ascii"),
+            "content": base64.b64encode(raw).decode("ascii"),
             "branch": PLANS_BRANCH,
         }
         if isinstance(existing, dict) and existing.get("sha"):
@@ -1251,6 +1309,8 @@ async def plan_upload(
     if entry is None:
         entry = {
             "plan_id": plan_id,
+            "user_id": str(auth.get("user_id") or ""),
+            "kind": payload.plan_kind or "",
             "goal": "",
             "rev": 0,
             "updated_at": _now_iso(),
@@ -1259,6 +1319,8 @@ async def plan_upload(
             "thread_id": plan_id,
         }
         items.insert(0, entry)
+    elif payload.plan_kind and not str(entry.get("kind") or "").strip():
+        entry["kind"] = payload.plan_kind
     existing_names = [str(x) for x in (entry.get("uploads") or []) if isinstance(x, str)]
     entry["uploads"] = sorted(set(existing_names + saved))
     entry["updated_at"] = _now_iso()
@@ -1869,30 +1931,37 @@ async def send_command(
             cached["response"]["duplicate"] = True
             return cached["response"]
 
+    # GitHub repository_dispatch allows at most 10 top-level client_payload fields.
+    # Send only what each mode needs; the workflow reads message (and input command).
+    mode = item["mode"]
     client_payload = {
-        "action": action,
-        "mode": item["mode"],
+        "mode": mode,
         "thread_id": item["thread_id"],
         "message": item["message"],
-        "command": item["command"],
         "client_msg_id": client_msg_id,
     }
     if item["task_id"]:
         client_payload["task_id"] = item["task_id"]
-    elif item["mode"] == "plan":
-        client_payload["concurrency_key"] = f"plan-{item['thread_id']}"
     else:
-        client_payload["concurrency_key"] = f"chat-{item['thread_id']}"
-    if item.get("plan_id"):
-        client_payload["plan_id"] = item["plan_id"]
-    if item.get("plan_kind"):
-        client_payload["plan_kind"] = item["plan_kind"]
-    if item.get("target_repo"):
-        client_payload["target_repo"] = item["target_repo"]
-    if item.get("upload_key"):
-        client_payload["upload_key"] = item["upload_key"]
-    if item.get("extra_repos"):
-        client_payload["extra_repos"] = item["extra_repos"]
+        prefix = "plan" if mode == "plan" else "chat"
+        client_payload["concurrency_key"] = f"{prefix}-{item['thread_id']}"
+    if mode == "plan":
+        if item.get("plan_id"):
+            client_payload["plan_id"] = item["plan_id"]
+        if item.get("plan_kind"):
+            client_payload["plan_kind"] = item["plan_kind"]
+    elif mode == "chat":
+        if item.get("upload_key"):
+            client_payload["upload_key"] = item["upload_key"]
+    else:
+        if item.get("plan_id"):
+            client_payload["plan_id"] = item["plan_id"]
+        if item.get("target_repo"):
+            client_payload["target_repo"] = item["target_repo"]
+        if item.get("upload_key"):
+            client_payload["upload_key"] = item["upload_key"]
+        if item.get("extra_repos"):
+            client_payload["extra_repos"] = item["extra_repos"]
     if auth["user_id"]:
         client_payload["user_id"] = auth["user_id"]
 
@@ -1901,7 +1970,15 @@ async def send_command(
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(url, headers=_github_headers(), json=body)
     if r.status_code not in (200, 201, 204):
-        raise HTTPException(status_code=502, detail=f"GitHub dispatch failed: {r.status_code}")
+        detail = ""
+        try:
+            detail = str((r.json() or {}).get("message") or "")[:200]
+        except Exception:  # noqa: BLE001
+            detail = str(getattr(r, "text", "") or "")[:200]
+        raise HTTPException(
+            status_code=502,
+            detail=f"GitHub dispatch failed: {r.status_code}" + (f": {detail}" if detail else ""),
+        )
 
     response = {
         "dispatched": True,
@@ -2314,6 +2391,86 @@ async def get_plan(plan_id: str, authorization: str | None = Header(default=None
     except Exception:
         raise HTTPException(status_code=502, detail="plan could not be read")
     return {"plan_id": pid, "text": text[:200000], "sha": str(res.get("sha") or "")}
+
+
+@app.delete("/plan/{plan_id}")
+async def delete_plan(plan_id: str, authorization: str | None = Header(default=None)):
+    """Delete a saved plan, its uploaded files, and its plans/index.json entry."""
+    auth = await resolve_auth(authorization)
+    pid = (plan_id or "").strip()
+    if not THREAD_ID_RE.match(pid):
+        raise HTTPException(status_code=422, detail="plan_id is not valid")
+    index = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/index.json?ref={PLANS_BRANCH}", allow_404=True
+    )
+    items: list = []
+    index_sha = None
+    if isinstance(index, dict) and "content" in index:
+        index_sha = index.get("sha")
+        try:
+            parsed = json.loads(base64.b64decode(index["content"]).decode("utf-8", "replace"))
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict) and isinstance(parsed.get("plans"), list):
+                items = parsed["plans"]
+        except Exception:  # noqa: BLE001
+            items = []
+    entry = next(
+        (it for it in items if isinstance(it, dict) and str(it.get("plan_id") or "") == pid),
+        None,
+    )
+    if auth["role"] == "user":
+        if not isinstance(entry, dict) or str(entry.get("user_id") or "") != auth["user_id"]:
+            raise HTTPException(status_code=404, detail="plan not found")
+    removed: list[str] = []
+    md = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/{pid}.md?ref={PLANS_BRANCH}", allow_404=True
+    )
+    if isinstance(md, dict) and md.get("sha"):
+        await _github_delete_file(
+            f"/repos/{GITHUB_REPO}/contents/plans/{pid}.md",
+            str(md["sha"]),
+            f"plan {pid}: delete plan file",
+        )
+        removed.append(f"plans/{pid}.md")
+    uploads = await _github_get(
+        f"/repos/{GITHUB_REPO}/contents/plans/{pid}/uploads?ref={PLANS_BRANCH}", allow_404=True
+    )
+    if isinstance(uploads, list):
+        for item in uploads:
+            if not isinstance(item, dict) or item.get("type") != "file":
+                continue
+            name = str(item.get("name") or "")
+            sha = str(item.get("sha") or "")
+            if not name or not sha:
+                continue
+            path = f"plans/{pid}/uploads/{name}"
+            await _github_delete_file(
+                f"/repos/{GITHUB_REPO}/contents/{path}",
+                sha,
+                f"plan {pid}: delete upload {name}",
+            )
+            removed.append(path)
+    if not removed and not isinstance(entry, dict):
+        raise HTTPException(status_code=404, detail="plan not found")
+    if isinstance(entry, dict) or index_sha:
+        remaining = [
+            it for it in items
+            if not (isinstance(it, dict) and str(it.get("plan_id") or "") == pid)
+        ]
+        if len(remaining) != len(items) or removed:
+            index_body = {
+                "message": f"plan {pid}: delete from index",
+                "content": base64.b64encode(json.dumps(remaining[:30], indent=2).encode("utf-8")).decode("ascii"),
+                "branch": PLANS_BRANCH,
+            }
+            if index_sha:
+                index_body["sha"] = index_sha
+            await _github_put(f"/repos/{GITHUB_REPO}/contents/plans/index.json", index_body)
+    async with _LOCK:
+        _STATUS_CACHE["at"] = 0.0
+        _REPLIES[:] = [r for r in _REPLIES if str(r.get("plan_id") or "") != pid]
+    return {"deleted": True, "plan_id": pid, "removed_files": removed, "at": _now_iso()}
 
 
 @app.get("/status")

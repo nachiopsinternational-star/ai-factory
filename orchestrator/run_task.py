@@ -635,9 +635,17 @@ def _fetch_uploads(repo: str, key: str) -> str:
             dl = str(item.get("download_url") or "")
             if not name or not dl:
                 continue
-            with urllib.request.urlopen(urllib.request.Request(dl, headers={"Authorization": f"Bearer {tok}", "User-Agent": "ai-factory-pipeline"}), timeout=20) as r2:
-                body = r2.read().decode("utf-8", "replace")[:4000]
-            parts.append(f"--- uploaded file: {name} ---\n{body}")
+            with urllib.request.urlopen(urllib.request.Request(dl, headers={"Authorization": f"Bearer {tok}", "User-Agent": "ai-factory-pipeline"}), timeout=30) as r2:
+                raw = r2.read(25_000_000)
+            from orchestrator.plan import _clean_upload_text, extract_pdf_text
+            if name.lower().endswith(".pdf"):
+                body = extract_pdf_text(raw, 8000)
+                if not body:
+                    body = "[PDF attached, but no readable text could be extracted.]"
+                parts.append(f"--- uploaded file: {name} (PDF) ---\n{body}")
+            else:
+                body = _clean_upload_text(raw.decode("utf-8", "replace"))[:4000]
+                parts.append(f"--- uploaded file: {name} ---\n{body}")
     except Exception:  # noqa: BLE001 - uploads are optional reference
         return ""
     return "\n\n".join(parts)[:16000]

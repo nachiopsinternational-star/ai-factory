@@ -63,6 +63,54 @@ class PlanKindTests(unittest.TestCase):
         self.assertIn("<!--TOOL:", plan.PLAN_SYSTEM_GENERAL)
         self.assertNotIn("}}-->", plan.PLAN_SYSTEM_GENERAL)
 
+    def test_general_prompt_has_strong_travel_itinerary_sections(self) -> None:
+        text = plan.PLAN_SYSTEM_GENERAL.lower()
+        for phrase in (
+            "day-by-day itinerary",
+            "trip snapshot",
+            "route, transport and stops",
+            "booking checklist",
+            "packing and preparation",
+            "safety, weather and backups",
+            "make the itinerary strong",
+        ):
+            self.assertIn(phrase, text)
+
+    def test_travel_note_is_added_only_for_travel_plans(self) -> None:
+        trip_prompt = plan.build_prompt(
+            "plan-trip", "5 day Paris trip", "## Goal\nParis trip", "", "make it better", kind="general",
+        )
+        self.assertIn("This is a travel plan", trip_prompt)
+        dev_prompt = plan.build_prompt(
+            "plan-app", "Build an app", "", "", "make it better", kind="development",
+        )
+        self.assertNotIn("This is a travel plan", dev_prompt)
+
+    def test_clean_upload_text_and_bad_pdf(self) -> None:
+        self.assertEqual(plan._clean_upload_text("a\x00b\x7f  c"), "a b c")
+        self.assertEqual(plan.extract_pdf_text(b"not a pdf"), "")
+
+    def test_load_uploads_extracts_pdf_text(self) -> None:
+        class FakeResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit=-1):
+                return b"%PDF-1.4 fake"
+
+        items = [{"name": "guide.pdf", "download_url": "https://example.test/guide.pdf"}]
+        with (
+            patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"}),
+            patch.object(plan, "_gh_request", return_value=items),
+            patch.object(plan.urllib.request, "urlopen", return_value=FakeResp()),
+            patch.object(plan, "extract_pdf_text", return_value="Day 1: drive to Varanasi") as extract,
+        ):
+            out = plan.load_uploads("owner/repo", "plan-trip")
+        extract.assert_called_once()
+        self.assertIn("guide.pdf (PDF)", out)
+        self.assertIn("Day 1: drive to Varanasi", out)
+
     def test_render_and_parse_kind_roundtrip(self) -> None:
         doc_md = plan.render_doc(
             "plan-g", 2, "2026-12-25T00:00:00+00:00", "Trip to Paris",

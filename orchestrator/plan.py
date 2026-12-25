@@ -32,14 +32,15 @@ from orchestrator import chat
 PLAN_START = "<!-- PLAN:START -->"
 WIP_PREFIX = "wip/chain/"
 MAX_UPLOAD_FILES = 8
-MAX_UPLOAD_CHARS = 4000
+MAX_UPLOAD_CHARS = 20000
+MAX_UPLOAD_TOTAL_CHARS = 20000
 PLAN_END = "<!-- PLAN:END -->"
 PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,59}$")
 # Plans live on their own branch so the workflow token never writes to main
 # (main has branch protection). Relay status and prepare read this branch.
 PLANS_BRANCH = "factory-plans"
 MAX_CONVERSATION_CHARS = 12000
-MAX_PLAN_CHARS = 16000
+MAX_PLAN_CHARS = 24000
 PLAN_MAX_OUTPUT_TOKENS = 4096
 PLAN_TIMEOUT_SECONDS = 60
 PLAN_TOOL_ROUNDS = 2
@@ -128,7 +129,34 @@ Also keep the complete updated plan as markdown between these exact markers on s
 ## Next actions
 ...
 <!-- PLAN:END -->
-Adapt the section names to the topic when useful (for example: Itinerary for travel, Suppliers and margins for trade, Property and costs for real estate, Savings and monthly budget for money). Always output the full updated plan between the markers (carry over unchanged parts). Do not turn the plan into coding tasks unless the user asks for software. Do not tell the user to press Start coding.
+Always output the full updated plan between the markers (carry over unchanged parts). Do not turn the plan into coding tasks unless the user asks for software. Do not tell the user to press Start coding.
+
+# Travel and road trips (make the itinerary strong)
+When the topic is travel, a trip, a holiday, a tour, a trek, a pilgrimage or a road trip, build a genuinely useful day-by-day itinerary, not a list of vague ideas. Use these section names inside the plan markers:
+## Goal
+One short line that names the route, trip length and travel style.
+## Trip snapshot
+Route, start and end dates or number of days, travelers, pace, budget level, and any assumptions you had to make.
+## Day-by-day itinerary
+Use a markdown table with columns: Day | Time | Place or activity | Travel (km and time) | Cost | Notes and booking link. Give every day real times, named places, meals, rest breaks and the overnight stay. Do not write vague items like "explore the city".
+## Route, transport and stops
+Highways or roads, bypasses, tolls, fuel or EV stops, parking, train or flight details, and where to take breaks. For road trips, include a short break every 2 hours and avoid driving after dark.
+## Stays
+Best area to stay each night, 2 to 3 named options with price range and booking links.
+## Food and highlights
+Specific local dishes, named restaurants or food streets, opening days and timings, and the best time to visit each sight.
+## Budget
+A table of fuel or transport, tolls, stays, food, entry tickets, guides and a 10 percent buffer. Give totals per person and for the group in the local currency, with realistic ranges.
+## Booking checklist
+What to book first, official booking links, cancellation rules, ID or permit needs, and opening or darshan timings.
+## Packing and preparation
+Documents, clothes, medicines, chargers, and for road trips the vehicle checklist, FASTag, spare key, tyre and repair kit.
+## Safety, weather and backups
+Weather and fog or monsoon risks, road closures, emergency numbers, medical and vehicle backups, and a plan B for each risky day.
+## Next actions
+What to book or confirm today, with links.
+Keep every good detail from the current plan and uploaded files. Fix weak parts, remove contradictions and add missing days, timings, distances, costs and links. If dates, budget or preferences are not given, choose sensible defaults and state them in Trip snapshot instead of asking questions. Use live web search for current prices, timings, opening days, tolls and routes, and include real links from the results. Never invent a URL you did not see in the tool results or know is an official home page.
+For other topics, adapt the section names to the topic (for example: Suppliers and margins for trade, Property and costs for real estate, Savings and monthly budget for money).
 
 # Live tools and links
 You can use live web tools. To call a tool, reply with ONLY one or more tool marker lines and no other text:
@@ -339,6 +367,16 @@ def build_prompt(
         if plan_kind == "general"
         else "Keep the plan concrete and small enough to build in steps. "
     )
+    travel_note = ""
+    if plan_kind == "general":
+        haystack = " ".join((goal or "", plan or "", message or "", recent or "")).lower()
+        if re.search(r"\b(trip|travel|itinerary|road trip|vacation|holiday|tour|trek|flight|train|visa|hotel|stay)\b", haystack):
+            travel_note = (
+                "This is a travel plan. Improve it as a complete, practical day-by-day itinerary: "
+                "keep every useful detail from the current plan and uploaded files, fix weak or vague parts, "
+                "and add concrete dates or day numbers, times, named places, route legs, distances, drive times, "
+                "costs, stays, food stops, booking links and safety backups. "
+            )
     return (
         f"Plan id: {plan_id}\n"
         f"Plan kind: {plan_kind}\n"
@@ -349,6 +387,7 @@ def build_prompt(
         f"User's new message:\n{message}\n\n"
         "Use the uploaded files as reference and include their important details in the plan. "
         + kind_note
+        + travel_note
         + "Reply to the user and output the complete updated plan between the "
         f"{PLAN_START} and {PLAN_END} markers now."
     )
@@ -413,6 +452,41 @@ def run_plan_tools(calls: list[tuple[str, dict]], state: dict) -> list[str]:
     return outputs
 
 
+def _clean_upload_text(text: str) -> str:
+    clean = str(text or "").replace("\x00", " ")
+    clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", clean)
+    clean = re.sub(r"[ \t]{2,}", " ", clean)
+    clean = re.sub(r"\n{3,}", "\n\n", clean)
+    return clean.strip()
+
+
+def extract_pdf_text(raw: bytes, max_chars: int = MAX_UPLOAD_CHARS) -> str:
+    """Extract readable text from PDF bytes. Returns '' when pypdf is not available."""
+    if not raw or not raw.startswith(b"%PDF"):
+        return ""
+    try:
+        import io
+        from pypdf import PdfReader  # type: ignore[import-not-found]
+        reader = PdfReader(io.BytesIO(raw))
+        parts: list[str] = []
+        total = 0
+        for page in reader.pages[:20]:
+            try:
+                text = page.extract_text() or ""
+            except Exception:  # noqa: BLE001 - one bad page must not lose the others
+                text = ""
+            text = _clean_upload_text(text)
+            if not text:
+                continue
+            parts.append(text)
+            total += len(text)
+            if total >= max_chars:
+                break
+        return "\n\n".join(parts)[:max_chars]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def load_uploads(repo: str, plan_id: str) -> str:
     """Return text excerpts of uploaded plan files for the Architect prompt."""
     if not repo or not os.environ.get("GITHUB_TOKEN"):
@@ -423,6 +497,7 @@ def load_uploads(repo: str, plan_id: str) -> str:
     except Exception:  # noqa: BLE001
         return ""
     parts: list[str] = []
+    budget = MAX_UPLOAD_TOTAL_CHARS
     for item in (items if isinstance(items, list) else [])[:MAX_UPLOAD_FILES]:
         if not isinstance(item, dict):
             continue
@@ -438,12 +513,23 @@ def load_uploads(repo: str, plan_id: str) -> str:
                     "User-Agent": "ai-factory-plan",
                 },
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                body = resp.read().decode("utf-8", "replace")[:MAX_UPLOAD_CHARS]
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read(25_000_000)
         except Exception:  # noqa: BLE001
             continue
-        parts.append(f"--- {name} ---\n{body}")
-    return "\n\n".join(parts)[:6000]
+        if name.lower().endswith(".pdf"):
+            body = extract_pdf_text(raw, min(MAX_UPLOAD_CHARS, max(1000, budget)))
+            if not body:
+                body = "[PDF attached, but no readable text could be extracted. Use the file name and ask for key details if needed.]"
+            block = f"--- {name} (PDF) ---\n{body}"
+        else:
+            body = _clean_upload_text(raw.decode("utf-8", "replace"))[: min(MAX_UPLOAD_CHARS, max(1000, budget))]
+            block = f"--- {name} ---\n{body}"
+        parts.append(block)
+        budget -= len(block)
+        if budget <= 0:
+            break
+    return "\n\n".join(parts)[:MAX_UPLOAD_TOTAL_CHARS]
 
 
 def _push_plan_change_to_projects(repo: str, plan_id: str, rev: int, aim: str, plan: str) -> list[str]:

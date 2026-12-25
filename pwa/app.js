@@ -1048,9 +1048,9 @@
       has_image: !!opts.has_image,
       has_file: !!opts.has_file,
       file_name: opts.file_name || "",
-      target_repo: opts.target_repo || (els.targetRepo ? els.targetRepo.value : ""),
-      repo_name: opts.repo_name || (mode === "project" && els.targetRepo && els.targetRepo.value === "new" && els.newRepoName ? els.newRepoName.value.trim() : ""),
-      extra_repos: opts.extra_repos || "",
+      target_repo: mode === "project" ? (opts.target_repo || (els.targetRepo ? els.targetRepo.value : "")) : "",
+      repo_name: mode === "project" ? (opts.repo_name || (els.targetRepo && els.targetRepo.value === "new" && els.newRepoName ? els.newRepoName.value.trim() : "")) : "",
+      extra_repos: mode === "project" ? (opts.extra_repos || "") : "",
       message: text,
       state: "queued",
       created_at: new Date().toISOString(),
@@ -1892,6 +1892,58 @@
     if (voice.live) startListening(true);
   }
 
+  async function deletePlan(planId) {
+    const secret = getSecret();
+    if (!secret) {
+      toast("Save the relay secret first.");
+      return;
+    }
+    const plan = savedPlans().find((p) => p.plan_id === planId);
+    const label = plan ? (plan.goal || plan.plan_id) : planId;
+    if (!window.confirm("Delete plan \"" + short(label, 70) + "\"?\n\nThis deletes the plan file and its uploaded files. This cannot be undone.")) return;
+    try {
+      const res = await fetchWithTimeout(RELAY_URL + "/plan/" + encodeURIComponent(planId), {
+        method: "DELETE",
+        headers: { "Authorization": "Bearer " + secret },
+      }, 60000);
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = data.detail || res.statusText || ("HTTP " + res.status);
+        toast("Delete failed: " + (typeof detail === "string" ? detail : "request failed"));
+        log("Plan delete failed: HTTP " + res.status + " " + (typeof detail === "string" ? detail : ""));
+        return;
+      }
+      state.queue = state.queue.filter((it) => !(it.mode === "plan" && (it.plan_id || it.thread_id) === planId));
+      saveQueue();
+      if (state.status && Array.isArray(state.status.plans)) {
+        state.status.plans = state.status.plans.filter((p) => p.plan_id !== planId);
+      }
+      if (state.status && Array.isArray(state.status.replies)) {
+        state.status.replies = state.status.replies.filter((r) => (r.plan_id || "") !== planId);
+      }
+      if (state.planId === planId) {
+        const nextPlan = savedPlans().find((p) => planKindOf(p) === state.planKind) || null;
+        state.planId = nextPlan ? nextPlan.plan_id : newPlanId();
+        state.planIds[state.planKind] = state.planId;
+        voice.waitingReply = false;
+      } else {
+        for (const k of Object.keys(state.planIds)) {
+          if (state.planIds[k] === planId) state.planIds[k] = "";
+        }
+      }
+      savePlanIds();
+      toast("Plan deleted.");
+      log("Plan deleted: " + planId);
+      renderPlan();
+      await refreshStatus();
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      toast("Delete failed: " + msg);
+      log("Plan delete failed: " + msg);
+    }
+  }
+
   function renderSavedPlans() {
     const box = els.planList;
     box.textContent = "";
@@ -1935,6 +1987,11 @@
       pdf.type = "button";
       pdf.onclick = () => exportPlanPdf(p.plan_id);
       actions.appendChild(pdf);
+      const del = el("button", "secondary small", "Delete");
+      del.type = "button";
+      del.title = "Delete this plan and its uploaded files";
+      del.onclick = () => deletePlan(p.plan_id);
+      actions.appendChild(del);
       item.appendChild(actions);
       box.appendChild(item);
     }
@@ -1953,17 +2010,12 @@
       toast("Save the relay secret first.");
       return;
     }
-    const payload = { plan_id: toWellFormedString(state.planId), files: [] };
+    const payload = { plan_id: toWellFormedString(state.planId), plan_kind: state.planKind, files: [] };
     for (const f of files) {
-      if (f.size > 10000000) {
-        toast("File too large (max 10 MB): " + f.name);
-        continue;
-      }
       try {
-        const text = await f.text();
-        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 10000000)) });
-      } catch (_) {
-        toast("Could not read file: " + f.name);
+        payload.files.push(await uploadItemForFile(f));
+      } catch (err) {
+        toast(String(err && err.message ? err.message : ("Could not read file: " + f.name)));
       }
     }
     if (!payload.files.length) return;
@@ -2545,6 +2597,22 @@
       : "No uploaded files for project tasks yet. Upload docs, notes, or code as reference.";
   }
 
+  async function uploadItemForFile(f) {
+    const name = String((f && f.name) || "file");
+    const isPdf = /\.pdf$/i.test(name) || String((f && f.type) || "").toLowerCase() === "application/pdf";
+    if (f.size > 10000000) throw new Error("File too large (max 10 MB): " + name);
+    if (isPdf) {
+      const dataUrl = await readFileAsDataURL(f);
+      const comma = dataUrl.indexOf(",");
+      const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+      if (!base64) throw new Error("Could not read PDF: " + name);
+      return { name: toWellFormedString(name), kind: "pdf", base64: toWellFormedString(base64) };
+    }
+    const text = await f.text();
+    if (text.includes("\u0000")) throw new Error("Unsupported binary file: " + name + ". Upload a PDF or a text file.");
+    return { name: toWellFormedString(name), kind: "text", content: toWellFormedString(text.slice(0, 10000000)) };
+  }
+
   async function uploadProjectFiles(fileList) {
     const files = Array.from(fileList || []).slice(0, 5);
     if (!files.length) return;
@@ -2555,15 +2623,10 @@
     }
     const payload = { upload_key: toWellFormedString(state.uploadKey || ""), files: [] };
     for (const f of files) {
-      if (f.size > 10000000) {
-        toast("File too large (max 10 MB): " + f.name);
-        continue;
-      }
       try {
-        const text = await f.text();
-        payload.files.push({ name: toWellFormedString(f.name), content: toWellFormedString(text.slice(0, 10000000)) });
-      } catch (_) {
-        toast("Could not read file: " + f.name);
+        payload.files.push(await uploadItemForFile(f));
+      } catch (err) {
+        toast(String(err && err.message ? err.message : ("Could not read file: " + f.name)));
       }
     }
     if (!payload.files.length) return;
