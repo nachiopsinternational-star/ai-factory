@@ -947,9 +947,133 @@
     return card;
   }
 
+  function renderGenUi(container, name, attrs, body) {
+    const comp = String(name || "").toLowerCase();
+    const node = el("div", "genui genui-" + comp);
+    try {
+      if (comp === "quickreplies" || comp === "quick-reply") {
+        const items = (body || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const wrap = el("div", "followups");
+        items.forEach((it) => {
+          const b = el("button", "followup-chip", it);
+          b.type = "button";
+          b.onclick = () => { const inp = document.getElementById("chatInput"); if (inp) { inp.value = it; inp.focus(); } };
+          wrap.appendChild(b);
+        });
+        node.appendChild(wrap);
+      } else if (comp === "statgrid") {
+        let data = [];
+        try { data = JSON.parse(body || "[]"); } catch (_) { data = []; }
+        const grid = el("div", "stat-grid");
+        (Array.isArray(data) ? data : []).forEach((d) => {
+          const card = el("div", "stat-card");
+          card.appendChild(el("div", "stat-value", String(d.value ?? "")));
+          card.appendChild(el("div", "stat-label", String(d.label ?? "")));
+          if (d.delta) card.appendChild(el("div", "stat-delta", String(d.delta)));
+          grid.appendChild(card);
+        });
+        node.appendChild(grid);
+      } else if (comp === "datatable") {
+        let data = { headers: [], rows: [] };
+        try { data = JSON.parse(body || "{}"); } catch (_) { data = { headers: [], rows: [] }; }
+        const wrap = el("div", "table-wrap");
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const trh = document.createElement("tr");
+        (data.headers || []).forEach((h) => { const th = document.createElement("th"); th.textContent = String(h); trh.appendChild(th); });
+        thead.appendChild(trh); table.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        (data.rows || []).forEach((row) => {
+          const tr = document.createElement("tr");
+          (Array.isArray(row) ? row : []).forEach((c) => { const td = document.createElement("td"); td.textContent = String(c); tr.appendChild(td); });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody); wrap.appendChild(table); node.appendChild(wrap);
+      } else if (comp === "accordion") {
+        let data = [];
+        try { data = JSON.parse(body || "[]"); } catch (_) { data = []; }
+        (Array.isArray(data) ? data : []).forEach((d) => {
+          const det = document.createElement("details");
+          det.className = "genui-accordion";
+          const sum = document.createElement("summary");
+          sum.textContent = String(d.title || "");
+          det.appendChild(sum);
+          const bodyEl = el("div", "md");
+          bodyEl.innerHTML = markdownToHtml(String(d.content || ""));
+          hydrateRich(bodyEl);
+          det.appendChild(bodyEl);
+          node.appendChild(det);
+        });
+      } else if (comp === "timeline") {
+        let data = [];
+        try { data = JSON.parse(body || "[]"); } catch (_) { data = []; }
+        const wrap = el("div", "timeline");
+        (Array.isArray(data) ? data : []).forEach((d) => {
+          const item = el("div", "timeline-item");
+          item.appendChild(el("div", "timeline-date", String(d.date || "")));
+          item.appendChild(el("div", "timeline-title", String(d.title || "")));
+          item.appendChild(el("div", "timeline-body", String(d.body || "")));
+          wrap.appendChild(item);
+        });
+        node.appendChild(wrap);
+      } else if (comp === "checklist") {
+        let data = [];
+        try { data = JSON.parse(body || "[]"); } catch (_) { data = []; }
+        (Array.isArray(data) ? data : []).forEach((d) => {
+          const label = document.createElement("label");
+          label.className = "checklist-item";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = !!d.done;
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(" " + String(d.text || "")));
+          node.appendChild(label);
+        });
+      } else if (comp === "profilecard") {
+        let data = {};
+        try { data = JSON.parse(body || "{}"); } catch (_) { data = {}; }
+        const card = el("div", "profile-card");
+        if (data.name) card.appendChild(el("div", "profile-name", String(data.name)));
+        if (data.role) card.appendChild(el("div", "profile-role", String(data.role)));
+        if (data.meta) card.appendChild(el("div", "profile-meta", String(data.meta)));
+        node.appendChild(card);
+      } else if (comp === "tabs") {
+        let data = [];
+        try { data = JSON.parse(body || "[]"); } catch (_) { data = []; }
+        const tabs = el("div", "genui-tabs");
+        const bar = el("div", "tab-bar");
+        const panels = el("div", "tab-panels");
+        (Array.isArray(data) ? data : []).forEach((d, i) => {
+          const btn = el("button", "tab-btn", String(d.title || ("Tab " + (i + 1))));
+          const panel = el("div", "tab-panel md");
+          panel.innerHTML = markdownToHtml(String(d.content || ""));
+          hydrateRich(panel);
+          if (i !== 0) panel.hidden = true;
+          btn.onclick = () => {
+            Array.from(panels.children).forEach((p) => (p.hidden = true));
+            Array.from(bar.children).forEach((b) => b.classList.remove("active"));
+            panel.hidden = false;
+            btn.classList.add("active");
+          };
+          if (i === 0) btn.classList.add("active");
+          bar.appendChild(btn);
+          panels.appendChild(panel);
+        });
+        tabs.appendChild(bar); tabs.appendChild(panels); node.appendChild(tabs);
+      } else {
+        const pre = el("pre", "rich-fallback", String(body || ""));
+        node.appendChild(pre);
+      }
+    } catch (e) {
+      const pre = el("pre", "rich-fallback", String(body || ""));
+      node.appendChild(pre);
+    }
+    container.appendChild(node);
+  }
+
   function renderRichText(container, text) {
     const raw = String(text || "");
-    const re = /<(artifact|document)\b([^>]*)>([\s\S]*?)<\/\1>|<(think|thinking)>([\s\S]*?)<\/\4>/gi;
+    const re = /<(artifact|document)\b([^>]*)>([\s\S]*?)<\/\1>|<(think|thinking)>([\s\S]*?)<\/\4>|<ui\s+component="([^"]+)"[^>]*>([\s\S]*?)<\/ui>/gi;
     let last = 0;
     let match;
     const addMarkdown = (segment) => {
@@ -962,7 +1086,9 @@
     };
     while ((match = re.exec(raw))) {
       addMarkdown(raw.slice(last, match.index));
-      if (match[1]) {
+      if (match[6]) {
+        renderGenUi(container, match[6], {}, match[7]);
+      } else if (match[1]) {
         const attrs = extractAttrs(match[2]);
         if (match[1].toLowerCase() === "artifact") {
           container.appendChild(artifactNode(attrs.type || "html", attrs.title || "", match[3]));

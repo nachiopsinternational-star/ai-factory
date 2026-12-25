@@ -62,6 +62,30 @@ input:focus, textarea:focus { transform: translateY(-1px); }
 html[data-theme="light"] .card { box-shadow: 0 18px 45px rgba(15, 23, 42, .08); }
 html[data-theme="light"] .bubble.assistant { box-shadow: 0 12px 30px rgba(15, 23, 42, .06); }
 
+/* GenUI components */
+.genui { margin: 8px 0; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.stat-value { font-size: 22px; font-weight: 800; color: var(--accent-2); }
+.stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.stat-delta { font-size: 11px; color: var(--ok); margin-top: 4px; }
+.timeline { display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--line); padding-left: 14px; }
+.timeline-item { position: relative; }
+.timeline-item::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.timeline-date { font-size: 10px; color: var(--muted); }
+.timeline-title { font-weight: 700; }
+.timeline-body { font-size: 13px; color: var(--muted); }
+.checklist-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; }
+.profile-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.profile-name { font-size: 16px; font-weight: 700; }
+.profile-role { color: var(--accent-2); font-size: 12px; }
+.profile-meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.genui-tabs .tab-bar { display: flex; gap: 6px; margin-bottom: 8px; }
+.tab-btn { background: var(--chip); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; box-shadow: none; }
+.tab-btn.active { background: var(--accent); color: #fff; }
+.tab-panel { padding: 8px 0; }
+.genui-accordion { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 6px 0; background: var(--panel); }
+
 /* Layout redesign */
 .projects-layout {
   display: grid;
