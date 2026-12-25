@@ -1,10 +1,12 @@
 [
   {
     "plan_id": "plan-1ffdbfdcc8",
-    "goal": "",
-    "rev": 0,
-    "updated_at": "2026-12-25T05:04:13+00:00",
-    "summary": "",
+    "user_id": "",
+    "kind": "general",
+    "goal": "Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 12 days.",
+    "rev": 1,
+    "updated_at": "2026-12-25T06:21:52+00:00",
+    "summary": "## Goal Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 12 days. ## Trip snapshot - **Route:** Bengaluru - Hyderabad - Nagpur - Jabalpur - Varanasi - Ayodhya - Prayagraj - Nagpur - Hyderabad - Bengaluru - **Dates/Duration:** 12 Days (Default assumption: Start Day 1, Return Day 12) - **Travelers:** 2 Adults - **Pace:** Moderate to active driving (6-8 hours daily on transit days) - **Budget Level:** Mid-range comfort - **Assumptions:** Private vehicle in top mechanical condi",
     "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-1ffdbfdcc8.md",
     "thread_id": "plan-1ffdbfdcc8",
     "uploads": [
