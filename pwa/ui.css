@@ -1,0 +1,63 @@
+/* Modern polish layer for nach-ai PWA. Loaded after inline styles. */
+:root {
+  --radius: 20px;
+  --shadow: 0 24px 60px rgba(2, 6, 23, .35);
+  --glow: 0 0 32px rgba(99, 102, 241, .28);
+}
+html { scroll-behavior: smooth; }
+body { font-feature-settings: "cv02", "cv03", "cv04", "cv11"; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+header { padding: 20px 20px 0; }
+header .row.between { align-items: center; }
+h1 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; }
+h2 { font-size: 12px; letter-spacing: .12em; }
+.card {
+  border-radius: 22px;
+  padding: 20px 22px;
+  box-shadow: 0 18px 45px rgba(2, 6, 23, .28);
+  transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.card:hover { transform: translateY(-2px); box-shadow: 0 24px 55px rgba(2, 6, 23, .35); }
+.card.compact { padding: 14px 16px; }
+.tab { padding: 12px 22px; font-weight: 600; border-radius: 14px 14px 0 0; }
+.tab.active { box-shadow: 0 -2px 0 0 var(--accent) inset; }
+button {
+  border-radius: 14px;
+  padding: 12px 20px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  transition: transform .12s ease, filter .2s ease, box-shadow .2s ease, background .2s ease;
+}
+button:hover { transform: translateY(-1px); }
+button:active { transform: translateY(1px) scale(.985); }
+button.secondary { backdrop-filter: blur(6px); }
+input[type="text"], input[type="password"], textarea {
+  border-radius: 14px;
+  padding: 13px 15px;
+  transition: border-color .2s, box-shadow .2s, background .2s, transform .1s;
+}
+input:focus, textarea:focus { transform: translateY(-1px); }
+.bubble {
+  border-radius: 20px;
+  padding: 13px 17px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .22);
+}
+.bubble.user { border-bottom-right-radius: 6px; }
+.bubble.assistant { border-bottom-left-radius: 6px; }
+.md p { line-height: 1.6; }
+.md code { border-radius: 6px; }
+.empty { font-style: normal; opacity: .7; }
+.toast {
+  border-radius: 16px;
+  padding: 12px 20px;
+  box-shadow: 0 20px 45px rgba(2, 6, 23, .45);
+}
+.meter { height: 10px; border-radius: 999px; }
+.meter-fill { border-radius: 999px; }
+@media (max-width: 600px) {
+  header { padding: 16px 14px 0; }
+  main { padding: 14px; gap: 14px; }
+  .card { padding: 16px 18px; border-radius: 18px; }
+  .bubble { max-width: 92%; }
+}
+html[data-theme="light"] .card { box-shadow: 0 18px 45px rgba(15, 23, 42, .08); }
+html[data-theme="light"] .bubble.assistant { box-shadow: 0 12px 30px rgba(15, 23, 42, .06); }
