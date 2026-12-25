@@ -1,94 +1,108 @@
 # Plan plan-1ffdbfdcc8
 
-- Revision: 1
-- Updated: 2026-12-25T06:21:52+00:00
-- Goal: Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 12 days.
+- Revision: 2
+- Updated: 2026-12-25T06:28:34+00:00
+- Goal: Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 – 2 Jan 2027) for 2 adults and 1 child.
 - Kind: general
 
 ## Plan
 
 <!-- PLAN:START -->
 ## Goal
-Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 12 days.
+Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 – 2 Jan 2027) for 2 adults and 1 child.
 
 ## Trip snapshot
-- **Route:** Bengaluru - Hyderabad - Nagpur - Jabalpur - Varanasi - Ayodhya - Prayagraj - Nagpur - Hyderabad - Bengaluru
-- **Dates/Duration:** 12 Days (Default assumption: Start Day 1, Return Day 12)
-- **Travelers:** 2 Adults
-- **Pace:** Moderate to active driving (6-8 hours daily on transit days)
-- **Budget Level:** Mid-range comfort
-- **Assumptions:** Private vehicle in top mechanical condition, FASTag fully active, pre-booked hotel stays and VIP/Sugam darshan tickets where available.
+- **Route:** Bengaluru - Hyderabad ORR - Nagpur - Jabalpur - Varanasi - Prayagraj - Ayodhya - Nagpur - Bengaluru (~3,970 km total)
+- **Dates & Duration:** 26 December 2026 – 2 January 2027 (8 Days, 7 Nights)
+- **Travelers:** 2 Adults, 1 Child (Requires triple or family rooms with extra mattress/bed)
+- **Pace:** High-intensity driving on transit days (7-12 hours daily); active sightseeing during Varanasi, Prayagraj, and Ayodhya stays
+- **Budget Level:** Mid-range comfort with pre-booked triple-occupancy hotels, vegetarian dining, and official Sugam darshan passes
+- **Assumptions:** Two competent drivers, vehicle in top mechanical condition, active FASTag with minimum ₹3,500 balance, strict adherence to daily driving cut-off times to avoid night driving and winter fog hazards.
 
 ## Day-by-day itinerary
 | Day | Time | Place or activity | Travel (km and time) | Cost (INR) | Notes and booking link |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Day 1 | 05:00 - 14:00 | Bengaluru to Hyderabad via NH 44 | 570 km, 9 hrs | ₹1,200 (Tolls + Fuel) | Early start to beat city traffic. Stop for breakfast at Ambur Star Biryani or McD near Ananthapur. |
-| Day 1 | 14:00 - 21:00 | Check-in at Hyderabad hotel & rest | 0 km | ₹4,000 (Stay) | Stay at [Taj Deccan](https://www.tajhotels.com) or similar. Dinner: Hyderabadi Biryani. |
-| Day 2 | 05:30 - 16:00 | Hyderabad to Nagpur via NH 44 | 500 km, 9.5 hrs | ₹1,100 (Tolls + Fuel) | Excellent 4-lane highway. Lunch stop near Adilabad. |
-| Day 2 | 16:00 - 21:00 | Nagpur local rest and dinner | 0 km | ₹3,500 (Stay) | Stay at [Radisson Blu Nagpur](https://www.radissonhotels.com). |
-| Day 3 | 06:00 - 15:00 | Nagpur to Jabalpur via NH 44 | 270 km, 5.5 hrs | ₹600 (Tolls + Fuel) | Scenic drive through Seoni forests. Stop at Pench Tiger Reserve area for tea. |
-| Day 3 | 15:00 - 20:00 | Bhedaghat Marble Rocks boat ride | 25 km, 45 mins | ₹1,000 (Activity) | Sunset boat ride on Narmada river. Stay at Jabalpur ([Shawn Elizee](https://www.shawnelizee.com)). |
-| Day 4 | 05:30 - 17:00 | Jabalpur to Varanasi via NH 30 | 420 km, 10 hrs | ₹900 (Tolls + Fuel) | Stretch includes some ghat sections and two-lane roads near Rewa. Drive carefully. |
-| Day 4 | 17:00 - 21:00 | Check-in Varanasi & Evening Ganga Aarti | 10 km, 45 mins | ₹4,500 (Stay) | Stay at [BrijRama Palace](https://www.brijrama.com). Book boat for Dashashwamedh Ghat Aarti. |
-| Day 5 | 06:00 - 12:00 | Kashi Vishwanath Temple Darshan & Kashi Corridor | Walk | ₹500 (Sugam Pass) | Early morning darshan. Check official portal [Shri Kashi Vishwanath Temple](https://shrikashivishwanath.up.gov.in) for live timings. |
-| Day 5 | 12:00 - 20:00 | Sarnath excursion & local food trail | 20 km round trip | ₹1,500 (Food/Guide) | Visit Dhamek Stupa. Try Kachori-Jalebi at Thatheri Bazaar and Banarasi Paan. |
-| Day 6 | 07:00 - 11:00 | Varanasi to Ayodhya via NH 31 | 200 km, 4.5 hrs | ₹400 (Tolls + Fuel) | Smooth drive via Jaunpur or Sultanpur bypass. |
-| Day 6 | 11:00 - 18:00 | Shri Ram Mandir Darshan & Hanuman Garhi | Walk | ₹0 (Darshan) | Check [Shri Ram Janmabhoomi Teerth Kshetra](https://srjbtkshetra.org) for updated aarti and darshan timings. |
-| Day 6 | 18:00 - 21:00 | Saryu River Ghat Aarti & Stay | 5 km | ₹4,000 (Stay) | Stay at [Festive Pearl Ayodhya](https://www.thefestivepearl.com) or similar. |
-| Day 7 | 06:00 - 14:00 | Ayodhya to Prayagraj via NH 330 | 170 km, 4 hrs | ₹350 (Tolls + Fuel) | Morning drive to Triveni Sangam, Prayagraj. Take a holy boat ride at Sangam. |
-| Day 7 | 14:00 - 21:00 | Prayagraj to Jabalpur | 350 km, 7 hrs | ₹750 (Tolls + Fuel) | Head back south towards Madhya Pradesh. Overnight stay in Jabalpur. |
-| Day 8 | 06:00 - 16:00 | Jabalpur to Nagpur | 270 km, 5.5 hrs | ₹600 (Tolls + Fuel) | Return transit day. Stay in Nagpur. |
-| Day 9 | 05:30 - 15:00 | Nagpur to Hyderabad | 500 km, 9.5 hrs | ₹1,100 (Tolls + Fuel) | Return transit day. Stay in Hyderabad. |
-| Day 10 | 06:00 - 15:00 | Hyderabad to Bengaluru | 570 km, 9 hrs | ₹1,200 (Tolls + Fuel) | Final transit home to Bengaluru. End of trip. |
+| **Day 1**<br>Sat 26 Dec 2026 | 03:00 - 13:30 | Bengaluru to Hyderabad ORR via NH 44 | ~570 km, 9.5 hrs | ₹1,200 (Fuel + Toll) | Early departure. Breakfast stop at Anantapur or Kurnool. Hyderabad is midday fuel/food stop only; zero sightseeing. |
+| **Day 1**<br>Sat 26 Dec 2026 | 14:00 - 19:30 | Hyderabad ORR to Nagpur via Adilabad & Nirmal | ~500 km, 8.5 hrs | ₹1,100 (Fuel + Toll) | **Strict Cut-off:** Must be past Adilabad by 18:00 or stay at Adilabad. |
+| **Day 1**<br>Sat 26 Dec 2026 | 19:30 - 21:30 | Check-in at Nagpur Hotel & rest | ~0 km | ₹3,700 (Stay) | Stay at [The Majestic Manor](https://www.booking.com) (Triple room). Pure vegetarian dinner at Ramashram Pure Veg. |
+| **Day 2**<br>Sun 27 Dec 2026 | 06:00 - 15:30 | Nagpur to Varanasi via Seoni, Jabalpur, Katni, Rewa | ~750 km, 9.5 hrs | ₹1,600 (Fuel + Toll) | **Strict Cut-off:** Must be past Rewa by 15:30 to beat dense UP winter fog. |
+| **Day 2**<br>Sun 27 Dec 2026 | 15:30 - 19:30 | Rewa to Varanasi via Mirzapur (NH 30 / NH 135) | Included above | Incl. above | Monitor IMD fog alerts. Park at hotel; do not drive personal car into old-city Varanasi lanes. |
+| **Day 2**<br>Sun 27 Dec 2026 | 19:30 - 21:00 | Check-in Varanasi & overnight | ~0 km | ₹2,050 (Stay) | Stay at [The Millennium Kashi Hotel](https://www.booking.com) (Deluxe Triple). Vegetarian dinner at hotel/nearby. |
+| **Day 3**<br>Mon 28 Dec 2026 | 07:00 - 09:30 | Assi Ghat sunrise boat ride | Walking | ₹500 (Boat) | Agree on fare before boarding. Peaceful Subah-e-Banaras experience. |
+| **Day 3**<br>Mon 28 Dec 2026 | 10:00 - 11:30 | Shri Kashi Vishwanath Temple Darshan | Walking | ₹900 (₹300x3 Sugam) | Use pre-booked Sugam slot via [Official Kashi Vishwanath Portal](https://shrikashivishwanath.up.gov.in). Carry printed pass & ID. No phones/smartwatches/belts. |
+| **Day 3**<br>Mon 28 Dec 2026 | 11:30 - 13:00 | Kaal Bhairav Temple & Lunch | Walking | ₹500 (Food) | Quick darshan if queue is short. Lunch at 1916 Cafe & Restaurant near Godowliya. |
+| **Day 3**<br>Mon 28 Dec 2026 | 16:30 - 19:30 | Dashashwamedh Ghat Ganga Aarti & Godowliya | E-rickshaw | ₹300 (Transport) | Winter Aarti ~17:45 - 18:00. Taste kachori-sabzi, lassi, and banarasi paan. |
+| **Day 4**<br>Tue 29 Dec 2026 | 09:00 - 12:00 | Sarnath Excursion & Museum | 20 km round trip | ₹200 (Entry/Guide) | Visit Dhamek Stupa and Sarnath Museum (Open Tuesdays, closed Fridays). |
+| **Day 4**<br>Tue 29 Dec 2026 | 14:30 - 18:00 | Temples & BHU Campus tour | Local auto | ₹300 (Transport) | Visit Durga Kund, Sankat Mochan, and BHU Vishwanath Temple. Evening snack at Assi Ghat (Tamatar Chaat & Malaiyo). |
+| **Day 5**<br>Wed 30 Dec 2026 | 08:00 - 11:00 | Varanasi to Prayagraj via NH 19 | ~120 km, 3 hrs | ₹300 (Fuel + Toll) | Morning drive via Gopiganj and Handia. Delay if dense fog persists. |
+| **Day 5**<br>Wed 30 Dec 2026 | 11:00 - 14:00 | Triveni Sangam boat ride & Bade Hanuman Temple | Local | ₹600 (Boat) | Holy boat ride at Sangam. Visit Lete Hanuman Temple right beside the river. |
+| **Day 5**<br>Wed 30 Dec 2026 | 14:30 - 17:00 | Anand Bhavan Museum & Khusro Bagh | Local | ₹200 (Entry) | Historic Nehru family residence and Mughal garden tombs. |
+| **Day 5**<br>Wed 30 Dec 2026 | 17:00 - 21:00 | Check-in Prayagraj & dinner | ~0 km | ₹2,050 (Stay) | Stay at [Roomquet Comfort Inn](https://www.booking.com) (Triple room). Dinner at Krazy Panda Cafe or Sardaar Ji Dhaba. |
+| **Day 6**<br>Thu 31 Dec 2026 | 07:30 - 11:30 | Prayagraj to Ayodhya via NH 330 (Pratapgarh - Sultanpur) | ~170 km, 4 hrs | ₹350 (Fuel + Toll) | NYE drive. Arrive in Ayodhya by noon. Check into hotel and leave phones behind for temple entry. |
+| **Day 6**<br>Thu 31 Dec 2026 | 13:00 - 15:30 | Shri Ram Janmabhoomi Mandir Darshan | Walking | ₹0 (Free Darshan) | Free general darshan or free Sugam pass via [Shri Ram Janmabhoomi Portal](https://online.srjbtkshetra.org). Never pay agents. |
+| **Day 6**<br>Thu 31 Dec 2026 | 15:30 - 17:30 | Hanuman Garhi, Kanak Bhawan & Dashrath Mahal | Walking | ₹0 (Entry) | Explore historic temples. Watch steps and manage family crowds carefully. |
+| **Day 6**<br>Thu 31 Dec 2026 | 17:45 - 21:00 | Ram Ki Paidi & Saryu River Aarti (NYE) | Walking | ₹1,000 (Dinner) | Attend Saryu Aarti. Dinner at Shabri Rasoi or Dalmia's Saffron Vatika. Overnight in Ayodhya. Stay at [Hotel Rajsi Inn](https://www.booking.com) (~₹2,174). |
+| **Day 7**<br>Fri 1 Jan 2027 | 06:00 - 16:00 | Ayodhya to Nagpur via Prayagraj & Jabalpur | ~790 km, 10 hrs | ₹1,700 (Fuel + Toll) | **Strict Cut-off:** Must be past Jabalpur by 16:00 or stay at Jabalpur. Long transit day. |
+| **Day 7**<br>Fri 1 Jan 2027 | 19:30 - 21:30 | Nagpur overnight check-in & rest | ~0 km | ₹3,700 (Stay) | Stay at [The Majestic Manor](https://www.booking.com). Pure vegetarian dinner at Uttar Dakshin by Naivedhyam. |
+| **Day 8**<br>Sat 2 Jan 2027 | 05:00 - 14:30 | Nagpur to Hyderabad ORR via Adilabad & Nirmal | ~500 km, 8.5 hrs | ₹1,100 (Fuel + Toll) | **Strict Cut-off:** Must be past Hyderabad by 15:00. Midday food/fuel stop on ORR only. |
+| **Day 8**<br>Sat 2 Jan 2027 | 14:30 - 23:00 | Hyderabad to Bengaluru via Kurnool & Anantapur | ~570 km, 9.5 hrs | ₹1,200 (Fuel + Toll) | Final home run on NH 44. Arrive safely back in Bengaluru. |
 
 ## Route, transport and stops
-- **Highways:** Primarily NH 44 (North-South Corridor), NH 30, and NH 330.
-- **Breaks:** Mandatory 15-minute break every 2 hours of driving to prevent driver fatigue.
-- **Fuel/EV:** Fuel up at trusted bunks (IOCL/BPCL) along NH 44. Avoid remote country roads after sunset.
-- **Tolls:** Keep FASTag balance above ₹3,000 to cover multi-state toll plazas without delay.
+- **Highways:** NH 44 (North-South Corridor), NH 30, NH 19, and NH 330.
+- **Driving Rules & Cut-offs:** 
+  - Day 1 (26 Dec): Must cross Adilabad by 18:00 or sleep in Adilabad.
+  - Day 2 (27 Dec): Must cross Rewa by 15:30 to avoid dense winter fog in UP.
+  - Day 7 (1 Jan): Must pass Jabalpur by 16:00 or sleep in Jabalpur.
+  - Day 8 (2 Jan): Must pass Hyderabad by 15:00; use Kurnool fallback if fatigued.
+- **City Transit Rule:** Leave personal vehicle parked at the hotel in old-city Varanasi and Ayodhya. Use local auto-rickshaws and e-rickshaws for sightseeing.
+- **Tolls & FASTag:** Maintain a minimum balance of ₹3,500 in FASTag wallet before departure.
 
 ## Stays
-- **Hyderabad:** [Taj Deccan](https://www.tajhotels.com) (₹5,000 - ₹7,000 / night)
-- **Nagpur:** [Radisson Blu Nagpur](https://www.radissonhotels.com) (₹5,500 - ₹7,500 / night)
-- **Jabalpur:** [Shawn Elizee](https://www.shawnelizee.com) (₹3,500 - ₹5,000 / night)
-- **Varanasi:** [BrijRama Palace](https://www.brijrama.com) (₹12,000 - ₹18,000 / night) or budget heritage hotel near ghats.
-- **Ayodhya:** [Festive Pearl Ayodhya](https://www.thefestivepearl.com) (₹4,000 - ₹6,000 / night)
+- **Nagpur (Days 1 & 7):** [The Majestic Manor](https://www.booking.com) (~₹3,700 / night for triple room with veg dining and parking)
+- **Varanasi (Days 2, 3 & 4):** [The Millennium Kashi Hotel](https://www.booking.com) (~₹2,029 / night for deluxe triple room)
+- **Prayagraj (Day 5):** [Roomquet Comfort Inn](https://www.booking.com) (~₹2,027 / night for 3-star triple room)
+- **Ayodhya (Day 6 - NYE):** [Hotel Rajsi Inn](https://www.booking.com) (~₹2,174 / night for family triple room)
 
 ## Food and highlights
-- **Must-Try Dishes:** Hyderabadi Biryani (Hyderabad), Saoji Mutton (Nagpur), Banarasi Kachori-Jalebi, Tamatar Chaat, and Malaiyyo (Varanasi), Awadhi Galouti Kebab (Ayodhya).
-- **Highlights:** Kashi Vishwanath Corridor, Ganga Aarti at Dashashwamedh Ghat, Sarnath ruins, Ram Mandir Ayodhya, Triveni Sangam Prayagraj.
+- **Pure Vegetarian Dining:** 
+  - *Nagpur:* Ramashram Pure Veg (Manewada Rd), Uttar Dakshin by Naivedhyam (Sadar).
+  - *Varanasi:* 1916 Cafe & Restaurant (Godowliya), Vegking Family Restaurant (Shivpur Bypass).
+  - *Prayagraj:* Krazy Panda Cafe (Old Katra), Sardaar Ji Dhaba (Civil Lines).
+  - *Ayodhya:* Shabri Rasoi (Tedhi Bazar Rd), Dalmia's Saffron Vatika (Ram Path Rd).
+- **Highlights:** Subah-e-Banaras Assi Ghat boat ride, Kashi Vishwanath Temple Corridor, Sarnath Dhamek Stupa, Triveni Sangam boat ride, Shri Ram Janmabhoomi Mandir Darshan, Saryu River Aarti.
 
 ## Budget
-| Expense Category | Total Cost Range (INR for 2 Adults) |
+| Expense Category | Total Cost Range (INR for 2 Adults + 1 Child) |
 | :--- | :--- |
-| Fuel & Tolls | ₹18,000 - ₹22,000 |
-| Stays (10 Nights) | ₹45,000 - ₹60,000 |
-| Food & Dining | ₹15,000 - ₹20,000 |
-| Darshan, Boats, Guides | ₹5,000 - ₹8,000 |
-| Buffer (10%) | ₹8,500 |
-| **Total Estimated Budget** | **₹91,500 - ₹1,18,500** |
+| Fuel & Tolls (~3,970 km @ 15 km/l, ₹105/l) | ₹28,000 - ₹31,000 |
+| Stays (7 Nights, Triple/Family Rooms) | ₹18,000 - ₹22,000 |
+| Food & Dining (Pure Veg) | ₹15,000 - ₹18,000 |
+| Darshan, Boats, Guides & Entries | ₹3,000 - ₹5,000 |
+| Buffer (10%) | ₹6,500 |
+| **Total Estimated Budget** | **₹70,500 - ₹82,500** |
 
 ## Booking checklist
-- **Mandatory Bookings:** Book Kashi Vishwanath Sugam Darshan and Mangala Aarti in advance via the [Official Kashi Vishwanath Portal](https://shrikashivishwanath.up.gov.in).
-- **Ram Mandir:** Review general entry and VIP passes via [Shri Ram Janmabhoomi Teerth Kshetra](https://srjbtkshetra.org).
-- **Cancellation Rules:** Ensure hotels booked have free cancellation up to 48 hours prior in case of road delays or weather issues.
+- **Mandatory Bookings (Do Today):**
+  - Book Kashi Vishwanath Sugam Darshan for 28 Dec (~10:00 AM slot, ₹300 per person) via [Official Kashi Vishwanath Portal](https://shrikashivishwanath.up.gov.in). Print physical passes.
+  - Review and book free Sugam darshan for Ram Mandir via [Shri Ram Janmabhoomi Portal](https://online.srjbtkshetra.org). Never pay agents for VIP passes.
+  - Confirm triple/family bed configurations and vegetarian dining/parking with all 7 hotel properties.
 
 ## Packing and preparation
-- **Documents:** Vehicle RC, PUC, Comprehensive Insurance, FASTag active, Driving License, Aadhaar/ID cards for all travelers.
-- **Vehicle Checklist:** Tyre pressure check, alignment/balancing, engine oil, coolant levels, first-aid kit, jump starter cables, warning triangle, and a physical spare key.
-- **Clothing & Gear:** Traditional attire for temple visits, warm layers for winter morning drives, power banks, and comfortable walking shoes.
+- **Documents:** Driving License, Vehicle RC, Comprehensive Insurance, PUC Certificate, active FASTag, Aadhaar / ID cards for all travelers, printed hotel bookings and Sugam passes.
+- **Vehicle Checklist:** Tyre pressure check, alignment and balancing, brake pads, engine oil, coolant levels, wipers, functional fog lamps, warning triangle, first-aid kit, jump starter cables, and a physical spare key.
+- **Clothing & Gear:** Traditional attire for temple visits, heavy woolen layers and thermal wear for cold winter morning drives (IMD fog alerts active), power banks, comfortable walking shoes, and minimal bags for temple entries.
 
 ## Safety, weather and backups
-- **Weather Risks:** Dense winter fog in Uttar Pradesh and Bihar between December and January. Avoid early morning driving if visibility drops below 20 meters; pull over at safe highway dhabas until fog clears.
-- **Emergency Numbers:** National Emergency Helpline (112), National Highway Helpline (1033).
-- **Backups:** Keep local mechanic numbers for major transit hubs saved on your phone. If a specific temple darshan is overcrowded, utilize the next available slot or Sugam queue.
+- **Weather & Fog Risks:** Dense winter fog active across Uttar Pradesh and Bihar in late December/early January. If visibility drops below 20 meters, pull over immediately at a highway dhaba or fuel station and wait. Never drive fast in zero visibility.
+- **Emergency Numbers:** National Emergency Helpline: `112`, National Highway Helpline: `1033`.
+- **Backups:** If Ayodhya hotels are fully booked due to New Year demand, look for fallback accommodations in Faizabad or Sultanpur. If drivers experience fatigue, enforce immediate rest stops or switch drivers at designated intervals.
 
 ## Next actions
-- Confirm vacation dates and book hotel stays.
+- Confirm vacation dates and finalize hotel bookings across Nagpur, Varanasi, Prayagraj, and Ayodhya.
 - Recharge FASTag wallet with at least ₹3,500.
-- Check vehicle service due dates and complete general maintenance before departure.
+- Complete vehicle general maintenance and service check before departure on 26 Dec 2026.
 - [Book Kashi Vishwanath Darshan](https://shrikashivishwanath.up.gov.in)
-- [Check Ayodhya Temple Timings](https://srjbtkshetra.org)
+- [Check Ayodhya Temple Timings](https://online.srjbtkshetra.org)
 <!-- PLAN:END -->
 
 ## Conversation
@@ -103,3 +117,9 @@ Here is your comprehensive, practical road trip and pilgrimage itinerary from Be
 This itinerary covers a spiritual and cultural road journey starting from Bengaluru, heading north through Hyderabad, Nagpur, and Jabalpur, up to Varanasi and Ayodhya, and returning via central India. We have assumed a 12-day travel window using a reliable SUV or sedan with a FASTag enabled, traveling during daylight hours only (avoiding night driving for safety).
 
 ***
+
+### User
+Your rev 1 does not match the uploaded PDF guide. Correct it now. The PDF says: trip dates 26 December 2026 to 2 January 2027 (8 days, 7 nights); route 26 Dec Bengaluru to Nagpur (~1,070 km, transit only), 27 Dec Nagpur to Varanasi (~750 km), 28-29 Dec Varanasi stay (ghats, Kashi, Sarnath), 30 Dec Varanasi to Prayagraj (~120 km), 31 Dec Prayagraj to Ayodhya (~170 km, Ram Mandir), 1 Jan Ayodhya to Nagpur (~790 km, transit only), 2 Jan Nagpur to Bengaluru (~1,070 km). Travelers: 2 adults + 1 child, so triple or family rooms. Vegetarian dining preferred. No sightseeing in Nagpur or Hyderabad; Hyderabad is only a midday fuel/food stop on NH44 via ORR. Do not add extra days. Rewrite the complete plan to match the PDF exactly and make it better: day-by-day table with exact dates, times, named stops, distances, drive times, safety cut-off times and costs; PDF hotels and vegetarian restaurants with price ranges; official Kashi Vishwanath Sugam and Ram Mandir booking links and timings; budget table for 2 adults + 1 child; packing and vehicle checklist; dense fog risks and backup stops; emergency numbers. Use live web search to confirm links and timings.
+
+### Architect
+Here is the completely revised, rigorous 8-day itinerary strictly adhering to the uploaded PDF guide for your Bengaluru-Varanasi-Ayodhya road trip from December 26, 2026, to January 2, 2027. This version accounts for 2 adults and 1 child (requiring triple/family room configurations), strict pure vegetarian dining preferences, rapid transit days with zero sightseeing in Nagpur or Hyderabad, and essential winter fog management protocols across Uttar Pradesh.
