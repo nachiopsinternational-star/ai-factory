@@ -286,6 +286,7 @@
 
   <main>
     <section id="viewProjects" class="view active" role="tabpanel">
+      <div class="projects-layout">
       <div class="card" id="accountCard">
         <h2>Account</h2>
         <div id="accountStatus" class="small muted"></div>
@@ -381,10 +382,12 @@
           </div>
         </div>
       </div>
+      </div>
     </section>
 
     <section id="viewChat" class="view" role="tabpanel">
-      <div class="card">
+      <div class="chat-layout">
+      <div class="card chat-main">
         <div class="row between" style="margin-bottom:10px">
           <h2 style="margin:0">Quick chat</h2>
           <div class="row">
@@ -427,6 +430,7 @@
           <button id="clearMemory" class="secondary small" type="button">Clear</button>
         </div>
         <div class="small muted" style="margin-top:6px">The AI saves lasting facts here and uses them in later chats.</div>
+      </div>
       </div>
     </section>
 
@@ -506,7 +510,7 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <link rel="stylesheet" href="./ui.css?v=1" />
+  <link rel="stylesheet" href="./ui.css?v=2" />
   <script src="./app.js?v=40" defer></script>
   <script src="./account.js?v=4" defer></script>
 </body>
