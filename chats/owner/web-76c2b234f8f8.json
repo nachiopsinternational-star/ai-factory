@@ -7,7 +7,15 @@
     {
       "role": "assistant",
       "content": "Here is the image you asked for. ![please create a picture of a techie](https://image.pollinations.ai/prompt/please%20create%20a%20picture%20of%20a%20techie?width=1024&height=1024&nologo=true)"
+    },
+    {
+      "role": "user",
+      "content": "no of a boy"
+    },
+    {
+      "role": "assistant",
+      "content": "Here is the picture of a young techie boy! ![A cute young boy coding on a futuristic laptop with colorful code glowing on the screen, sitting at a modern desk with glowing gadgets, vibrant tech aesthetic, highly detailed digital art](https://image.pollinations.ai/prompt/A%20cute%20young%20boy%20coding%20on%20a%20futuristic%20laptop%20with%20colorful%20code%20glowing%20on%20the%20screen%2C%20sitting%20at%20a%20modern%20desk%20with%20glowing%20gadgets%2C%20vibrant%20tech%20aesthetic%2C%20highly%20detailed%20digital%20art?width=1024&height=1024&nologo=true)"
     }
   ],
-  "updated_at": "2026-12-25T11:52:32+00:00"
+  "updated_at": "2026-12-25T11:56:52+00:00"
 }
