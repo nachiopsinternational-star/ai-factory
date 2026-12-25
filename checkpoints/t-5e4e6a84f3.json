@@ -16,7 +16,7 @@
   "uploads_key": "",
   "user_id": "",
   "phase": "execute",
-  "status": "handed_off",
+  "status": "blocked",
   "completed_steps": [
     "Step 1: Brand Theme and Shared HTML Shell",
     "Step 2: Data Store and FST Language Packs"
@@ -97,17 +97,17 @@
   "litellm_session_id": "sid-cc7b30464c2a4935bc8a1da6cf477049",
   "last_failure": {
     "phase": "execute",
-    "type": "provider_unavailable",
-    "message": "worker: worker call timed out after 180s; worker-fb2: slow (45s) | worker-fb3: slow (45s) | worker-fb4: slow (45s) | worker-fb5: Timeout litellm.Timeout: CloudflareException - litellm.Timeout: Read timed out. Timeout passed=35.98656654399997, time taken=36.027 seconds",
-    "model_id": null,
-    "at": "2026-12-25T07:19:41+00:00"
+    "type": "cancelled",
+    "message": "Cancelled by user",
+    "at": "2026-12-25T07:21:38+00:00"
   },
   "summary": "Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler, a zero-allocation C++20 runtime executor, WASM bindings, and a comprehensive test suite.\nDesign brief: {\"brand\": \"FST Text-to-IPA Engine \u2014 Ultra-Fast Algorithmic Phonetics\", \"mood\": \"blazing-fast, deterministic, zero-allocation, enterprise-grade\", \"palette\": {\"background\": \"#0a0f1d\", \"surface\": \"#121a2e\", \"ink\": \"#f1f5f9\", \"muted\": \"#94a3b8\", \"primary\": \"#38bdf8\", \"accent\": \"#f43f5e\"}, \"fonts\": \"Inter, system-ui, sans-serif + JetBrains Mono\", \"pages\": [\"index.html\", \"shop.html\", \"about.html\", \"contact.html\"], \"sections\": [\"hero\", \"trust strip\", \"interactive demo\", \"engine architecture\", \"benchmarks\", \"testimonials\", \"faq\", \"newsletter\"], \"interactions\": [\"mobile menu\", \"live FST demo simulator\", \"language switcher\", \"search & filter\", \"cart drawer\", \"toast\", \"scroll reveal\"], \"features\": [\"cart\", \"search\", \"filter\", \"sort\", \"checkout\", \"mobile-menu\", \"scroll-reveal\", \"newsletter\", \"fst-simulator\"]}",
   "notes": [
     "[workspace] committed 2923c9e to main",
     "[Step 1: Brand Theme and Shared HTML Shell]\nCreated brand.css with dark-mode terminal aesthetics and design tokens, and implemented shared header, navigation, mobile menu, and footer across all HTML pages.\nChanged files: brand.css, index.html, app.js\nCommit: 2923c9e pushed=True",
     "[workspace] committed 54ad634 to main",
-    "[Step 2: Data Store and FST Language Packs]\nCreated data.js with language packs (en, kn, hi, ta, te), slang dictionaries, products, benchmark metrics, testimonials, and FAQs for the FST Text-to-IPA engine.\nChanged files: data.js\nCommit: 54ad634 pushed=True"
+    "[Step 2: Data Store and FST Language Packs]\nCreated data.js with language packs (en, kn, hi, ta, te), slang dictionaries, products, benchmark metrics, testimonials, and FAQs for the FST Text-to-IPA engine.\nChanged files: data.js\nCommit: 54ad634 pushed=True",
+    "[cancel] cancelled by user at 2026-12-25T07:21:38+00:00"
   ],
   "compaction_count": 0,
   "step_log": [
