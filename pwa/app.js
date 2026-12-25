@@ -3623,7 +3623,16 @@
   };
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloadedForUpdate = false;
+    navigator.serviceWorker.register("./sw.js")
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloadedForUpdate) return;
+      reloadedForUpdate = true;
+      window.location.reload();
+    });
   }
 
   // Adaptive poll: fast while work is active, slow when idle. Read-only; no

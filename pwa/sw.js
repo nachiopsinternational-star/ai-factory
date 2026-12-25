@@ -3,7 +3,7 @@
  * origin) are never cached and never intercepted, so cold-start-on-open works
  * and no API response is stored in the cache.
  */
-const CACHE = "nach-ai-shell-v23";
+const CACHE = "nach-ai-shell-v24";
 const SHELL = ["./", "./index.html", "./app.js", "./account.js", "./ui.css", "./viewer.html", "./monitor.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -25,27 +25,18 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never touch the relay
-  if (req.mode === "navigate") {
-    // Network first for navigation so a new deploy is picked up; shell cache is the fallback.
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("./index.html", copy)).catch(() => undefined);
-          return res;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
+  // Network first for every app-shell asset so a new deploy is visible on the
+  // next load; cache is the offline fallback.
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req).then((res) => {
-      if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => undefined);
-      }
-      return res;
-    }))
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => undefined);
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || (req.mode === "navigate" ? caches.match("./index.html") : undefined)))
   );
 });
 
