@@ -24,6 +24,7 @@
     uploadKey: "af_upload_key",
     uploadNames: "af_upload_names",
     threads: "af_threads_v1",
+    removed: "af_removed_v1",
   };
   const QUEUE_LIMIT = 60;
   const STATES = ["queued", "dispatched", "running", "needs-approval", "done"];
@@ -41,6 +42,7 @@
     uploadKey: localStorage.getItem(STORE.uploadKey) || "",
     uploadNames: loadJson(STORE.uploadNames, []),
     threads: loadJson(STORE.threads, []),
+    removed: loadJson(STORE.removed, []),
     chatImage: null,
     chatFile: null,
     memory: null,
@@ -49,6 +51,7 @@
   if (!Array.isArray(state.queue)) state.queue = [];
   if (!Array.isArray(state.uploadNames)) state.uploadNames = [];
   if (!Array.isArray(state.threads)) state.threads = [];
+  if (!Array.isArray(state.removed)) state.removed = [];
   if (!state.threads.some((t) => t && t.id === state.threadId)) {
     state.threads.unshift({ id: state.threadId, title: "New chat", updated_at: new Date().toISOString() });
   }
@@ -136,6 +139,9 @@
     }
   }
 
+  function saveRemoved() {
+    try { localStorage.setItem(STORE.removed, JSON.stringify(state.removed)); } catch (_) {}
+  }
   function saveQueue() {
     if (state.queue.length > QUEUE_LIMIT) {
       const active = state.queue.filter((it) => it.state !== "done");
@@ -1204,6 +1210,7 @@
 
   function reconcileQueue(status) {
     if (!status) return;
+    state.queue = state.queue.filter((it) => !state.removed.includes(it.id) && !(it.task_id && state.removed.includes(it.task_id)));
     const replies = Array.isArray(status.replies) ? status.replies : [];
     const checkpoints = Array.isArray(status.checkpoints) ? status.checkpoints : [];
     const runs = Array.isArray(status.runs) ? status.runs : [];
@@ -1212,6 +1219,7 @@
     // Show the user's projects saved on the server, even on a new browser or device.
     for (const cp of checkpoints.slice().reverse()) {
       if (!cp || !cp.task_id) continue;
+      if (state.removed.includes(cp.task_id)) continue;
       if (state.queue.some((it) => it.task_id === cp.task_id)) continue;
       const cancelled = cp.status === "blocked" && String((cp.last_failure || {}).type || "") === "cancelled";
       const mapped = cp.status === "done" || cancelled ? "done" : cp.status === "blocked" ? "needs-approval" : "running";
@@ -1572,7 +1580,10 @@
   async function cancelTask(item) {
     if (!item) return;
     if (item.state === "done") {
+      if (item.id && !state.removed.includes(item.id)) state.removed.push(item.id);
+      if (item.task_id && !state.removed.includes(item.task_id)) state.removed.push(item.task_id);
       state.queue = state.queue.filter((q) => q !== item);
+      saveRemoved();
       saveQueue();
       renderAll();
       toast("Removed from list.");
