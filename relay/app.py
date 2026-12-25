@@ -157,7 +157,7 @@ class _FallbackCorsMiddleware:
         (b"access-control-allow-origin", b"*"),
         (b"access-control-allow-headers", b"Authorization, Content-Type"),
         (b"access-control-allow-methods", b"GET, POST, OPTIONS"),
-        (b"access-control-expose-headers", b"X-Fallback-API, X-Fallback-Model, X-Fallback-Attempts"),
+        (b"access-control-expose-headers", b"X-Fallback-API, X-Fallback-Attempts"),
     )
 
     def __init__(self, app):
@@ -1986,10 +1986,9 @@ def _require_fallback_key(authorization: str | None) -> JSONResponse | None:
     return None
 
 
-def _fallback_headers(label: str = "", attempts: int | None = None, stream: bool = False) -> dict:
+def _fallback_headers(attempts: int | None = None, stream: bool = False) -> dict:
+    # Never echo upstream provider labels, models, or error bodies to the client.
     headers = {"X-Fallback-API": "openai-compatible"}
-    if label:
-        headers["X-Fallback-Model"] = label
     if attempts is not None:
         headers["X-Fallback-Attempts"] = str(attempts)
     if stream:
@@ -2051,7 +2050,7 @@ async def fallback_chat_completions(request: Request, authorization: str | None 
             return StreamingResponse(
                 fallback_gateway.stream_sse(opened),
                 media_type="text/event-stream",
-                headers=_fallback_headers(opened.label, opened.attempts, stream=True),
+                headers=_fallback_headers(opened.attempts, stream=True),
             )
         result = await fallback_gateway.complete_chat(raw)
     except fallback_gateway.FallbackError as exc:
@@ -2061,7 +2060,7 @@ async def fallback_chat_completions(request: Request, authorization: str | None 
         return _openai_error(500, "Unexpected fallback gateway error.", "server_error", "internal_error")
     return JSONResponse(
         result["response"],
-        headers=_fallback_headers(result.get("label", ""), result.get("attempts")),
+        headers=_fallback_headers(result.get("attempts")),
     )
 
 

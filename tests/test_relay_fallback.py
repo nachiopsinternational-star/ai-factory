@@ -249,8 +249,8 @@ class FallbackChainTests(unittest.TestCase):
                 sse = "data: {\"error\":{\"message\":\"bad\"}}\n\ndata: [DONE]\n\n"
                 return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse)
             sse = (
-                'data: {"id":"up","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}\n\n'
-                'data: {"id":"up","choices":[{"index":0,"delta":{"content":"streamed"}}]}\n\n'
+                'data: {"id":"up","provider":"secret-provider","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}\n\n'
+                'data: {"id":"up","provider":"secret-provider","choices":[{"index":0,"delta":{"content":"streamed"}}]}\n\n'
                 "data: [DONE]\n\n"
             )
             return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse)
@@ -269,6 +269,7 @@ class FallbackChainTests(unittest.TestCase):
         self.assertIn('"model":"agent-fallback"', text)
         self.assertIn("streamed", text)
         self.assertNotIn("upstream-model", text)
+        self.assertNotIn("secret-provider", text)
         self.assertNotIn("k3", text)
         self.assertTrue(text.endswith("data: [DONE]\n\n"))
         self.assertEqual(text.count("data: [DONE]"), 1)
@@ -364,7 +365,8 @@ class FallbackHttpTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             self.assertEqual(r.json()["model"], "agent-fallback")
             self.assertEqual(r.json()["choices"][0]["message"]["content"], "routed")
-            self.assertEqual(r.headers.get("x-fallback-model"), "Gemini 3.5 Flash Lite")
+            self.assertIsNone(r.headers.get("x-fallback-model"))
+            self.assertNotIn("Gemini 3.5 Flash Lite", r.text)
             self.assertEqual(r.headers.get("x-fallback-attempts"), "2")
             self.assertEqual(mocked.await_count, 1)
             r = self.client.post("/v1/chat/completions", headers={"Authorization": "Bearer nope"}, json={})
@@ -411,7 +413,8 @@ class FallbackHttpTests(unittest.TestCase):
                 )
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.headers.get("content-type", "").startswith("text/event-stream"))
-        self.assertEqual(r.headers.get("x-fallback-model"), "Qwen3 Coder 480B")
+        self.assertIsNone(r.headers.get("x-fallback-model"))
+        self.assertNotIn("Qwen3 Coder 480B", r.text)
         self.assertIn('"content":"first"', r.text)
         self.assertIn('"content":"next"', r.text)
         self.assertTrue(r.text.endswith("data: [DONE]\n\n"))

@@ -607,13 +607,23 @@ def _parse_sse_line(line: str, public_model: str = PUBLIC_MODEL) -> Any:
         return None
     if any(isinstance(c, dict) and c.get("finish_reason") == "error" for c in choices):
         return _UpstreamStreamError("upstream finished with error")
-    chunk["model"] = public_model
-    chunk.setdefault("object", "chat.completion.chunk")
-    if not isinstance(chunk.get("id"), str) or not chunk.get("id"):
-        chunk["id"] = "chatcmpl-" + uuid.uuid4().hex
-    if not isinstance(chunk.get("created"), (int, float)) or not chunk.get("created"):
-        chunk["created"] = int(time.time())
-    return chunk
+    # Rebuild only standard OpenAI chunk fields so provider-specific metadata
+    # (provider names, routing hints, etc.) is never echoed to the client.
+    created = chunk.get("created")
+    out: dict = {
+        "id": chunk["id"]
+        if isinstance(chunk.get("id"), str) and chunk.get("id")
+        else "chatcmpl-" + uuid.uuid4().hex,
+        "object": "chat.completion.chunk",
+        "created": int(created) if isinstance(created, (int, float)) and created else int(time.time()),
+        "model": public_model,
+        "choices": choices,
+    }
+    if isinstance(chunk.get("usage"), dict):
+        out["usage"] = chunk["usage"]
+    if isinstance(chunk.get("system_fingerprint"), str):
+        out["system_fingerprint"] = chunk["system_fingerprint"]
+    return out
 
 
 def _has_first_choice(chunk: dict) -> bool:
