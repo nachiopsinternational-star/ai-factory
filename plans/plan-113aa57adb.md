@@ -1,21 +1,21 @@
 # Plan plan-113aa57adb
 
-- Revision: 2
-- Updated: 2026-12-25T07:07:42+00:00
-- Goal: Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines.
+- Revision: 3
+- Updated: 2026-12-25T07:22:19+00:00
+- Goal: Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines, stri
 - Kind: development
 
 ## Plan
 
 <!-- PLAN:START -->
 ## Goal
-Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines.
+Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines, strictly as a headless backend library.
 
 ## Features / Changes
-- **Offline FST Compiler (`scripts/build_fst.py`)**: Implement Python script to bootstrap rules via `espeak-ng --ipa`, handle base phonology and slang dictionaries, and output a compact CSR/Double-Array binary (`data/fst/<lang>.bin`) under 40 KB.
-- **Production Fst Executor & Pre-Tokenizer (`src/engine/fst_frontend.hpp` & `.cpp`)**: Build a modern C++20 lock-free, zero-heap-allocation traversal engine featuring a zero-allocation pre-tokenizer pass for numbers, currency, math symbols, and punctuation expansion, loading `.bin` files directly into CPU cache to produce flat `PhonemeToken` arrays.
-- **Bindings & Integration**: Create a thin TypeScript/WASM or Node N-API binding wrapping `src/engine/fst_frontend.hpp` for integration with higher-level systems.
-- **Self-Test Suite (`tests/test_fst.py` & `tests/test_fst.cpp`)**: Implement validation tests ensuring file size < 40 KB, execution speed < 5 microseconds per sentence on 1 core, and exact IPA output for code-switched Kanglish/Hinglish math sentences.
+- **Offline FST Compiler (`scripts/build_fst.py`)**: Python script to bootstrap phonology via `espeak-ng --ipa`, ingest core vocabulary and Kanglish/Hinglish slang lexicons, and serialize compact CSR/Double-Array binary packs (`data/fst/<lang>.bin`) strictly under 40 KB for languages `en`, `kn`, `hi`, `ta`, `te`.
+- **C++20 Zero-Allocation Engine (`src/engine/fst_frontend.hpp` & `src/engine/fst_frontend.cpp`)**: Lock-free, zero-heap-allocation traversal engine with an integrated pre-tokenizer handling number expansion, currency (`₹`), math symbols, and punctuation pauses, outputting flat `PhonemeToken` arrays.
+- **Node N-API / WASM Bindings**: Thin wrapper around `src/engine/fst_frontend.hpp` for integration with TypeScript/Node.js TTS orchestration layers.
+- **Verification Suite (`tests/test_fst.py` & `tests/test_fst.cpp`)**: Automated tests enforcing `< 40 KB` file size, `< 5 microseconds` execution latency per sentence on 1 core, and exact IPA accuracy on code-switched sentences.
 
 ## Subagents (optional)
 - compiler-agent: develop `scripts/build_fst.py` and rule bootstrapping
@@ -23,8 +23,8 @@ Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST)
 - test-agent: develop `tests/test_fst.py`, `tests/test_fst.cpp`, and benchmarks
 
 ## Notes
-- Languages supported initially: `en`, `kn`, `hi`, `ta`, `te`.
-- Strict constraints: zero heap allocations in C++ runtime, file size under 40 KB per language pack, execution under 5 microseconds per sentence, consistent file naming using `src/engine/fst_frontend.hpp` and `src/engine/fst_frontend.cpp`.
+- Languages supported: `en`, `kn`, `hi`, `ta`, `te`.
+- Strict constraints: zero heap allocations in C++ runtime, file size under 40 KB per language pack, execution under 5 microseconds per sentence, strict headless backend implementation without any web/HTML/CSS artifacts.
 <!-- PLAN:END -->
 
 ## Conversation
@@ -58,3 +58,24 @@ We will structure the development of the pure-algorithmic FST Text-to-IPA fronte
 To maintain strict adherence to the size limit under 40 KB for `data/fst/<lang>.bin`, complex expansions like arbitrary numbers, math expressions, and currency conversion will be handled via a fast, zero-allocation C++ pre-tokenizer pass in `src/engine/fst_frontend.hpp` and `src/engine/fst_frontend.cpp`, leaving the compressed state machine dedicated entirely to phonetic grapheme-to-phoneme mapping and code-switched slang lexicons. 
 
 The Python compiler (`scripts/build_fst.py`) will bootstrap phonology from `espeak-ng --ipa` for core vocabulary, normalize IPA representations with precise stress markers (`ˈ`, `ˌ`), and serialize compact Compressed Sparse Row (CSR) / Double-Array binary tables. The C++20 engine will operate entirely lock-free with zero heap allocations, ensuring sub-microsecond latency and safe concurrent usage across high-core-count servers or embedded TTS runtimes. Bindings will expose this cleanly to higher-level JavaScript/TypeScript environments, and the test suite will rigorously validate performance and cross-language accuracy.
+
+### User
+t-5e4e6a84f3 STOP. Do NOT build any website, HTML pages, CSS, shop, cart, or checkout flow (`brand.css`, `shop.html`, `about.html`, `contact.html`, `checkout.html`, `app.js`, `data.js`). 
+
+This is strictly a headless backend engine library (`Module 2A` of our TTS pipeline). Revise the plan to ONLY these 4 steps:
+1. `scripts/build_fst.py` — Offline Python compiler generating `data/fst/<lang>.bin` (< 40 KB per language: `en`, `kn`, `hi`, `ta`, `te`) using `espeak-ng --ipa` bootstrapping + Kanglish/Hinglish slang lexicons.
+2. `src/engine/fst_frontend.hpp` & `src/engine/fst_frontend.cpp` — Zero-heap-allocation, lock-free C++20 pre-tokenizer (numbers, `₹` currency, math symbols, punctuation pauses) + CSR/Double-Array longest-match FST executor outputting flat `PhonemeToken` arrays.
+3. Thin WASM / Node N-API binding wrapping `fst_frontend.hpp` so our TypeScript server/client can call it directly.
+4. `tests/test_fst.py` & `tests/test_fst.cpp` — Automated verification asserting `< 40 KB` per `.bin` file, `< 5 microseconds` latency per sentence on 1 core, and exact IPA + pause output on mixed Kanglish/Hinglish math sentences.
+
+Update the plan to ONLY these 4 steps and execute immediately.
+MAKE SURE THAT MY WEBSITE NEVER ADOES SUCH THINGS AGSIN
+
+### Architect
+Understood. We are strictly focusing on the headless backend FST Text-to-IPA engine library (`Module 2A`), excluding any web interfaces, HTML, CSS, or frontend storefront code. 
+
+The implementation will proceed precisely along the requested four-step architecture:
+1. `scripts/build_fst.py`: Offline Python FST compiler bootstrapping via `espeak-ng --ipa`, incorporating regional slang dictionaries (`en`, `kn`, `hi`, `ta`, `te`), and outputting compact binary packs under 40 KB.
+2. `src/engine/fst_frontend.hpp` & `src/engine/fst_frontend.cpp`: Modern C++20 zero-heap-allocation, lock-free pre-tokenizer and CSR/Double-Array longest-match FST traversal engine.
+3. Node N-API / WASM bindings: Exposing `fst_frontend.hpp` to TypeScript and Node.js environments.
+4. `tests/test_fst.py` & `tests/test_fst.cpp`: Rigorous verification suite asserting strict size (< 40 KB), speed (< 5 microseconds per sentence), and exact phonetic/pause outputs.
