@@ -16,7 +16,7 @@
   "uploads_key": "",
   "user_id": "",
   "phase": "execute",
-  "status": "running",
+  "status": "blocked",
   "completed_steps": [],
   "remaining_steps": [
     "Step 1 \u2013 Page shell & brand.css",
@@ -155,9 +155,16 @@
     "output_tail": ""
   },
   "litellm_session_id": "sid-b7b11ae380f94cb1afb9e4f3c0773a9a",
-  "last_failure": null,
+  "last_failure": {
+    "phase": "execute",
+    "type": "cancelled",
+    "message": "Cancelled by user",
+    "at": "2026-12-25T07:36:11+00:00"
+  },
   "summary": "Create a premium static site for Saffron & Sage, a modern Indian bistro in Austin, with a design\u2011studio look. Build a full brand stylesheet, shared data, five polished pages, and interactive JS for search, filtering, ordering, reservations and scroll\u2011reveal, all using plain HTML/CSS/JS.",
-  "notes": [],
+  "notes": [
+    "[cancel] cancelled by user at 2026-12-25T07:36:11+00:00"
+  ],
   "compaction_count": 0,
   "step_log": [],
   "created_at": "2026-12-24T03:56:16+00:00",
