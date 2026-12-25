@@ -1,0 +1,13 @@
+{
+  "turns": [
+    {
+      "role": "user",
+      "content": "/image please create a picture of a techie"
+    },
+    {
+      "role": "assistant",
+      "content": "Here is the image you asked for. ![please create a picture of a techie](https://image.pollinations.ai/prompt/please%20create%20a%20picture%20of%20a%20techie?width=1024&height=1024&nologo=true)"
+    }
+  ],
+  "updated_at": "2026-12-25T11:52:32+00:00"
+}
