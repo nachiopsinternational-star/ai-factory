@@ -79,18 +79,5 @@
     "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-8d6e4d10cc.md",
     "thread_id": "plan-8d6e4d10cc",
     "uploads": []
-  },
-  {
-    "plan_id": "plan-0fc336dcf5",
-    "goal": "Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and merging core courses.",
-    "rev": 2,
-    "updated_at": "2026-12-22T17:00:09+00:00",
-    "summary": "## Goal Enhance the KuzApp EdTech platform by integrating TTS, an AI EdTech tutor, and merging core courses. ## Features / Changes - Integrate Text-to-Speech (TTS) for lesson audio playback. - Implement the AI EdTech tutor feature based on your uploaded idea. - Merge your primary courses into the main KuzApp course catalog. ## Subagents (optional) - tts-agent: implement text-to-speech functionality - tutor-agent: build the AI EdTech tutor logic - catalog-agent: merge and update course structures",
-    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-0fc336dcf5.md",
-    "thread_id": "plan-0fc336dcf5",
-    "uploads": [
-      "Done. But now I have to Can you give me how to se....pdf",
-      "is-there-any-other-way-to-achieve-our-goals-of-the-ai-text-to-speech.md"
-    ]
   }
 ]
