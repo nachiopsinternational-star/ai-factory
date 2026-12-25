@@ -1,5 +1,17 @@
 [
   {
+    "plan_id": "plan-113aa57adb",
+    "user_id": "",
+    "kind": "development",
+    "goal": "Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines.",
+    "rev": 1,
+    "updated_at": "2026-12-25T07:05:58+00:00",
+    "summary": "## Goal Build a 100% pure-algorithmic, zero-neural-network Finite-State Transducer (FST) Text-to-IPA frontend with an offline Python compiler and a zero-allocation C++20 runtime executor for TTS engines. ## Features / Changes - **Offline FST Compiler (`scripts/build_fst.py`)**: Implement Python script to bootstrap rules via `espeak-ng --ipa`, handle text normalization (numbers, currency, math symbols, punctuation), and output a compact CSR/Double-Array binary (`data/fst/<lang>.bin`) under 40 KB.",
+    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-113aa57adb.md",
+    "thread_id": "plan-113aa57adb",
+    "uploads": []
+  },
+  {
     "plan_id": "plan-1ffdbfdcc8",
     "user_id": "u-c6378d49f1e2",
     "kind": "general",
