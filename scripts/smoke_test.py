@@ -351,6 +351,7 @@ def offline_checks() -> None:
     )
     pwa_html = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
     pwa_js = (ROOT / "pwa" / "app.js").read_text(encoding="utf-8")
+    sw_src = (ROOT / "pwa" / "sw.js").read_text(encoding="utf-8")
     check(
         'id="tabPlan"' in pwa_html
         and "SpeechRecognition" in pwa_js
@@ -362,6 +363,19 @@ def offline_checks() -> None:
         and '"/thread/"' in pwa_js
         and "def delete_thread" in relay_src,
         "pwa: plan tab, plan export, chat deletion, speech-to-text and text-to-speech",
+    )
+    check(
+        'id="shortcutsBackdrop"' in pwa_html
+        and 'data-theme-choice="system"' in pwa_html
+        and 'class="chat-stage"' in pwa_html
+        and "function openShortcuts" in pwa_js
+        and "updateChatJump" in pwa_js
+        and "./pages.css?v=1" in (ROOT / "pwa" / "monitor.html").read_text(encoding="utf-8")
+        and "./pages.css?v=1" in (ROOT / "pwa" / "viewer.html").read_text(encoding="utf-8")
+        and 'id="title"' in (ROOT / "pwa" / "monitor.html").read_text(encoding="utf-8")
+        and '"./pages.css"' in sw_src
+        and "nach-ai-shell-v27" in sw_src,
+        "pwa: theme preferences, shortcuts, chat jump, secondary pages and shell cache",
     )
 
     # 5. Secret scan

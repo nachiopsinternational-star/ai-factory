@@ -13,12 +13,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./ui.css?v=4" />
+  <link rel="stylesheet" href="./ui.css?v=5" />
   <script>
     // Apply the saved theme before first paint so there is no flash.
+    // af_theme is a preference: "dark", "light" or "system".
     try {
-      var savedTheme = localStorage.getItem("af_theme");
-      if (savedTheme === "light" || savedTheme === "dark") document.documentElement.setAttribute("data-theme", savedTheme);
+      var pref = localStorage.getItem("af_theme");
+      if (pref !== "light" && pref !== "system") pref = "dark";
+      var prefersLight = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      var resolved = pref === "system" ? (prefersLight ? "light" : "dark") : pref;
+      document.documentElement.setAttribute("data-theme", resolved);
+      document.documentElement.setAttribute("data-theme-pref", pref);
     } catch (_) {}
   </script>
 </head>
@@ -63,6 +68,9 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></symbol>
     <symbol id="i-rocket" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.8-.9.8-2.3-.1-3.1-.8-.8-2.1-.8-2.9.1zM12 15l-3-3c1-4.5 4-8.5 9-10 1.5 5-.5 9.5-5 11z"/><path d="M9 12H5s.2-2.5 1.5-3.5c1.6-1.2 4.5-.5 4.5-.5M12 15v4s2.5-.2 3.5-1.5c1.2-1.6.5-4.5.5-4.5"/><circle cx="15" cy="9" r="1.4"/></g></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.4"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6M8 17h8"/></g></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2.4"/><path d="M8 21h8M12 17v4"/></g></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12l7 7 7-7"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -73,7 +81,7 @@
           <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 18V6l12 12V6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <span class="brand-copy"><strong>nach-ai</strong><span>AI Factory</span></span>
         </button>
-        <span class="brand-ver">v49</span>
+        <span class="brand-ver">v50</span>
       </div>
 
       <div>
@@ -100,6 +108,7 @@
         <button class="side-action" type="button" data-quick="new-chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><span>New chat</span></button>
         <button class="side-action" type="button" data-quick="new-plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"></use></svg><span>New plan</span></button>
         <button class="side-action" type="button" data-open-palette><svg class="icon" aria-hidden="true"><use href="#i-command"></use></svg><span>Command palette</span><kbd>Ctrl K</kbd></button>
+        <button class="side-action" type="button" data-open-shortcuts><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Keyboard shortcuts</span><kbd>?</kbd></button>
       </div>
 
       <div class="side-spacer"></div>
@@ -114,7 +123,7 @@
         <span class="side-account-copy"><strong id="sideAccountName">Account</strong><small id="sideAccountMeta">Sign in &amp; settings</small></span>
         <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
       </button>
-      <div class="side-meta"><span id="buildTag">nach-ai · build v49</span></div>
+      <div class="side-meta"><span id="buildTag">nach-ai · build v50</span></div>
     </aside>
 
     <!-- ============================== MAIN ============================== -->
@@ -243,7 +252,7 @@
                     <button id="refreshStatus" class="secondary small" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg> Refresh</button>
                   </div>
                 </div>
-                <div id="queueList" class="list"><div class="empty">Queue is empty. Send a task above.</div></div>
+                <div id="queueList" class="list"><div class="empty empty-rich"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></span><strong>Queue is empty</strong><span>Send a task above and watch it move through the pipeline.</span></div></div>
               </div>
             </div>
 
@@ -255,7 +264,7 @@
                     <div><h2>Active run</h2></div>
                   </div>
                 </div>
-                <div id="activeRun" class="empty">Loading status...</div>
+                <div id="activeRun"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-rocket"></use></svg></span><strong>Loading status</strong><span>Workflow run details will appear here.</span></div></div>
               </div>
               <div class="card">
                 <div class="card-head compact-head">
@@ -264,7 +273,7 @@
                     <div><h2>Checkpoint step</h2></div>
                   </div>
                 </div>
-                <div id="checkpointStep" class="empty">No active checkpoint.</div>
+                <div id="checkpointStep"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></span><strong>No active checkpoint</strong><span>Step-by-step progress appears when a task starts.</span></div></div>
               </div>
               <div class="card">
                 <div class="card-head compact-head">
@@ -273,7 +282,7 @@
                     <div><h2>Recent briefs</h2></div>
                   </div>
                 </div>
-                <div id="briefs" class="list"><div class="empty">No briefs yet.</div></div>
+                <div id="briefs" class="list"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg></span><strong>No briefs yet</strong><span>Milestone summaries and live links land here.</span></div></div>
               </div>
             </div>
           </div>
@@ -294,7 +303,10 @@
                   <button id="deleteChat" class="secondary small danger-btn" type="button" title="Delete this chat and its history" aria-label="Delete current chat"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg><span class="btn-label">Delete</span></button>
                 </div>
               </div>
-              <div id="chatLog" class="chat"><div class="empty">Ask anything. The AI can search the web, make images, videos and PDFs, and run Python in your browser.</div></div>
+              <div class="chat-stage">
+                <div id="chatLog" class="chat"><div class="empty empty-rich"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg></span><strong>Start a conversation</strong><span>Ask anything. The AI can search the web, make images, videos and PDFs, and run Python in your browser.</span></div></div>
+                <button id="chatJumpBtn" class="jump-latest" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-arrow-down"></use></svg><span>Jump to latest</span></button>
+              </div>
               <div class="chat-composer-wrap">
                 <div class="composer chat-composer">
                   <div id="chatImagePrev" hidden></div>
@@ -323,7 +335,7 @@
                   </div>
                   <button id="refreshMemory" class="ghost-btn small" type="button" title="Reload memory" aria-label="Reload memory"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
                 </div>
-                <div id="memoryList" class="list"><div class="empty">Loading memory...</div></div>
+                <div id="memoryList" class="list"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span><strong>Loading memory</strong><span>Saved facts appear here.</span></div></div>
                 <div class="inline-add">
                   <input id="memoryInput" type="text" placeholder="Teach the AI a lasting fact..." autocomplete="off" />
                   <button id="addMemory" class="secondary small" type="button">Add</button>
@@ -337,7 +349,7 @@
                     <div><h2>Chat queue</h2></div>
                   </div>
                 </div>
-                <div id="chatQueue" class="list"><div class="empty">No chat messages queued.</div></div>
+                <div id="chatQueue" class="list"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></span><strong>No chat messages queued</strong><span>Messages waiting for the relay will show up here.</span></div></div>
               </div>
             </aside>
           </div>
@@ -386,7 +398,7 @@
                 <input id="planUpload" type="file" multiple hidden />
               </div>
               <div id="planUploads" class="upload-note"></div>
-              <div id="planLog" class="chat plan-log"><div class="empty">Describe your app, website or software feature. The architect plans with you. Talk or type.</div></div>
+              <div id="planLog" class="chat plan-log"><div class="empty empty-rich"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-plan"></use></svg></span><strong>Shape your next plan</strong><span>Describe your app, website, software feature or any other goal. The architect plans with you. Talk or type.</span></div></div>
               <div class="chat-composer-wrap">
                 <div class="composer plan-composer">
                   <textarea id="planInput" rows="2" placeholder="Describe the app, website or feature to build... (Ctrl+Enter sends)"></textarea>
@@ -412,7 +424,7 @@
                     <div><h2>Saved plans</h2></div>
                   </div>
                 </div>
-                <div id="planList" class="list"><div class="empty">No saved plans yet. Send a plan message to save it.</div></div>
+                <div id="planList" class="list"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><strong>No saved plans yet</strong><span>Send a plan message and it will be saved here.</span></div></div>
               </div>
               <div class="card rail-card">
                 <div class="card-head compact-head">
@@ -421,7 +433,7 @@
                     <div><h2>Plan queue</h2></div>
                   </div>
                 </div>
-                <div id="planQueue" class="list"><div class="empty">No plan messages queued.</div></div>
+                <div id="planQueue" class="list"><div class="empty empty-rich compact-empty"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></span><strong>No plan messages queued</strong><span>Plan requests waiting for the relay will show up here.</span></div></div>
               </div>
             </aside>
           </div>
@@ -446,6 +458,33 @@
       <button class="icon-btn" id="closeSettings" type="button" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     <div class="drawer-body">
+      <section class="drawer-section" id="settingsAppearance">
+        <div class="card settings-card">
+          <div class="section-title">
+            <span class="icon-tile small-tile"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg></span>
+            <div><h3>Appearance</h3><p class="small muted">Choose how the workspace looks on this device.</p></div>
+          </div>
+          <div class="theme-choices" role="radiogroup" aria-label="Color theme">
+            <button class="theme-choice" type="button" data-theme-choice="dark" role="radio" aria-checked="true">
+              <span class="theme-choice-icon"><svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg></span>
+              <span class="theme-choice-copy"><strong>Dark</strong><small>Low-light</small></span>
+              <span class="theme-choice-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+            </button>
+            <button class="theme-choice" type="button" data-theme-choice="light" role="radio" aria-checked="false">
+              <span class="theme-choice-icon"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg></span>
+              <span class="theme-choice-copy"><strong>Light</strong><small>Bright</small></span>
+              <span class="theme-choice-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+            </button>
+            <button class="theme-choice" type="button" data-theme-choice="system" role="radio" aria-checked="false">
+              <span class="theme-choice-icon"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg></span>
+              <span class="theme-choice-copy"><strong>System</strong><small>Match device</small></span>
+              <span class="theme-choice-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+            </button>
+          </div>
+          <p class="field-hint theme-hint" id="themeHint">Using the dark workspace.</p>
+        </div>
+      </section>
+
       <section class="drawer-section" id="settingsConnection">
         <div class="section-title">
           <span class="icon-tile small-tile"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span>
@@ -546,7 +585,7 @@
         <pre id="log"></pre>
       </details>
 
-      <div class="drawer-meta"><span>nach-ai · build v49</span><span>Local-first workspace</span></div>
+      <div class="drawer-meta"><span>nach-ai · build v50</span><span>Local-first workspace</span></div>
     </div>
   </aside>
 
@@ -563,6 +602,39 @@
     </div>
   </div>
 
+  <!-- ============================== SHORTCUTS MODAL ============================== -->
+  <div class="modal-backdrop" id="shortcutsBackdrop" hidden>
+    <div class="modal shortcuts-modal" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+      <div class="modal-head">
+        <div class="card-title">
+          <span class="icon-tile grad"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg></span>
+          <div><h2 id="shortcutsTitle">Keyboard shortcuts</h2><p>Move faster around the workspace.</p></div>
+        </div>
+        <button class="icon-btn" id="closeShortcuts" type="button" aria-label="Close keyboard shortcuts"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="shortcut-groups">
+        <div class="shortcut-group">
+          <h3>Navigation</h3>
+          <div class="shortcut-row"><span>Open command palette</span><span class="keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+          <div class="shortcut-row"><span>Go to Projects, Chat or Plan</span><span class="keys"><kbd>Alt</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
+          <div class="shortcut-row"><span>Show keyboard shortcuts</span><span class="keys"><kbd>?</kbd></span></div>
+          <div class="shortcut-row"><span>Close palette, dialog or drawer</span><span class="keys"><kbd>Esc</kbd></span></div>
+        </div>
+        <div class="shortcut-group">
+          <h3>Composing</h3>
+          <div class="shortcut-row"><span>Send from project, chat or plan</span><span class="keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div>
+          <div class="shortcut-row"><span>Add a new line in a composer</span><span class="keys"><kbd>Enter</kbd></span></div>
+          <div class="shortcut-row"><span>Move through palette results</span><span class="keys"><kbd>↑</kbd><kbd>↓</kbd></span></div>
+          <div class="shortcut-row"><span>Run the highlighted command</span><span class="keys"><kbd>Enter</kbd></span></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="small muted">On macOS use ⌘ instead of Ctrl.</span>
+        <button class="secondary small" id="closeShortcutsBtn" type="button">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -572,7 +644,7 @@
       vapidPublicKey: "BORtgSnL8IgxiwOewrelWCz4qhXYpvf5PmK1kb6BrVWQ1K2QSIBpeYRMw0DEWlrniT7xLZSV-WpcvaE9XpseTg8"
     };
   </script>
-  <script src="./app.js?v=49" defer></script>
+  <script src="./app.js?v=50" defer></script>
   <script src="./account.js?v=5" defer></script>
 </body>
 </html>

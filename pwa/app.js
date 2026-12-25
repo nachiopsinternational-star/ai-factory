@@ -77,7 +77,7 @@
     clearDone: $("clearDone"), refreshStatus: $("refreshStatus"), projectInput: $("projectInput"),
     sendProject: $("sendProject"), threadLabel: $("threadLabel"), chatLog: $("chatLog"),
     chatInput: $("chatInput"), sendChat: $("sendChat"), chatQueue: $("chatQueue"), newChat: $("newChat"),
-    deleteChat: $("deleteChat"), chatThreadSelect: $("chatThreadSelect"),
+    deleteChat: $("deleteChat"), chatThreadSelect: $("chatThreadSelect"), chatJumpBtn: $("chatJumpBtn"),
     chatImage: $("chatImage"), chatImagePrev: $("chatImagePrev"), chatFile: $("chatFile"),
     memoryList: $("memoryList"), memoryInput: $("memoryInput"), addMemory: $("addMemory"),
     clearMemory: $("clearMemory"), refreshMemory: $("refreshMemory"),
@@ -94,8 +94,9 @@
     clearProjectUploads: $("clearProjectUploads"), newRepoName: $("newRepoName"), extraRepos: $("extraRepos"),
     pageTitle: $("pageTitle"), pageSubtitle: $("pageSubtitle"), navProjectCount: $("navProjectCount"),
     settingsDrawer: $("settingsDrawer"), settingsBackdrop: $("settingsBackdrop"), closeSettings: $("closeSettings"),
-    settingsConnection: $("settingsConnection"), settingsAccount: $("settingsAccount"), settingsNotifications: $("settingsNotifications"),
+    settingsAppearance: $("settingsAppearance"), settingsConnection: $("settingsConnection"), settingsAccount: $("settingsAccount"), settingsNotifications: $("settingsNotifications"),
     paletteBackdrop: $("paletteBackdrop"), paletteInput: $("paletteInput"), paletteList: $("paletteList"),
+    shortcutsBackdrop: $("shortcutsBackdrop"), closeShortcuts: $("closeShortcuts"), closeShortcutsBtn: $("closeShortcutsBtn"),
     sideAccountName: $("sideAccountName"), sideAccountMeta: $("sideAccountMeta"), sideAccountAvatar: $("sideAccountAvatar"),
   };
   function updateNewRepoField() {
@@ -105,10 +106,26 @@
     const wrap = document.getElementById("newRepoField");
     if (wrap) wrap.style.display = isNew ? "" : "none";
   }
-  function applyTheme(theme) {
-    const isLight = theme === "light";
-    document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
-    try { localStorage.setItem("af_theme", isLight ? "light" : "dark"); } catch (_) {}
+  const THEME_PREFS = ["dark", "light", "system"];
+  const THEME_META = { dark: "#060913", light: "#f3f5fb" };
+  function themePref() {
+    const saved = localStorage.getItem("af_theme");
+    return THEME_PREFS.includes(saved) ? saved : "dark";
+  }
+  function prefersLightScheme() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches); } catch (_) { return false; }
+  }
+  function resolveTheme(pref) {
+    if (pref === "system") return prefersLightScheme() ? "light" : "dark";
+    return pref === "light" ? "light" : "dark";
+  }
+  function applyTheme(pref) {
+    const choice = THEME_PREFS.includes(pref) ? pref : "dark";
+    const resolved = resolveTheme(choice);
+    const isLight = resolved === "light";
+    try { localStorage.setItem("af_theme", choice); } catch (_) {}
+    document.documentElement.setAttribute("data-theme", resolved);
+    document.documentElement.setAttribute("data-theme-pref", choice);
     if (els.themeToggle) {
       const label = els.themeToggle.querySelector(".btn-label");
       const text = isLight ? "Dark mode" : "Light mode";
@@ -118,16 +135,40 @@
       els.themeToggle.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode");
       els.themeToggle.setAttribute("aria-pressed", String(isLight));
     }
+    document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+      const active = btn.getAttribute("data-theme-choice") === choice;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+    const hint = document.getElementById("themeHint");
+    if (hint) {
+      hint.textContent = choice === "system"
+        ? "Matching this device \u2014 currently " + resolved + "."
+        : "Using the " + choice + " workspace.";
+    }
     const meta = document.getElementById("metaThemeColor");
-    if (meta) meta.setAttribute("content", isLight ? "#f3f5fb" : "#060913");
+    if (meta) meta.setAttribute("content", THEME_META[resolved] || THEME_META.dark);
   }
-  applyTheme(localStorage.getItem("af_theme") || "dark");
+  applyTheme(themePref());
   if (els.themeToggle) {
     els.themeToggle.addEventListener("click", () => {
       const now = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
       applyTheme(now);
     });
   }
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pref = btn.getAttribute("data-theme-choice") || "dark";
+      applyTheme(pref);
+      toast(pref === "system" ? "Theme follows your device." : "Theme set to " + pref + ".");
+    });
+  });
+  try {
+    const schemeQuery = window.matchMedia("(prefers-color-scheme: light)");
+    const onSchemeChange = () => { if (themePref() === "system") applyTheme("system"); };
+    if (schemeQuery.addEventListener) schemeQuery.addEventListener("change", onSchemeChange);
+    else if (schemeQuery.addListener) schemeQuery.addListener(onSchemeChange);
+  } catch (_) {}
 
   if (els.targetRepo) {
     let savedRepo = localStorage.getItem(STORE.targetRepo);
@@ -234,6 +275,41 @@
     return el("span", "badge " + cls, text);
   }
 
+  function iconEl(icon) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#" + icon);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function iconTile(icon, extra) {
+    const span = el("span", "icon-tile small-tile" + (extra ? " " + extra : ""));
+    span.appendChild(iconEl(icon));
+    return span;
+  }
+
+  function emptyState(icon, title, hint, compact) {
+    const node = el("div", "empty empty-rich" + (compact ? " compact-empty" : ""));
+    const iconWrap = el("span", "empty-icon");
+    iconWrap.appendChild(iconEl(icon));
+    node.appendChild(iconWrap);
+    if (title) node.appendChild(el("strong", "", title));
+    if (hint) node.appendChild(el("span", "", hint));
+    return node;
+  }
+
+  function autoGrow(node) {
+    if (!node) return;
+    const max = node.id === "chatInput" ? 200 : 240;
+    node.style.height = "auto";
+    const next = Math.min(node.scrollHeight + 2, max);
+    node.style.height = next + "px";
+    node.style.overflowY = node.scrollHeight > max ? "auto" : "hidden";
+  }
+
   function short(text, n) {
     const s = String(text || "").replace(/\s+/g, " ").trim();
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
@@ -311,7 +387,7 @@
 
   // ---------------------------------------------------------------- rich chat rendering
 
-  const RICH = { pyodide: null, mermaidPromise: null, seq: 0, frames: new Map(), videoCache: new Map(), chatSig: "" };
+  const RICH = { pyodide: null, mermaidPromise: null, seq: 0, frames: new Map(), videoCache: new Map(), chatSig: "", chatThread: "" };
   const scriptCache = {};
   const ANIM_BRIDGE = `(function(){
     try {
@@ -1680,25 +1756,39 @@
     box.textContent = "";
     const run = state.status && state.status.latest_run;
     if (!run) {
-      const empty = el("div", "empty", state.status ? "No workflow runs yet." : "Loading status...");
-      box.appendChild(empty);
+      box.appendChild(state.status
+        ? emptyState("i-rocket", "No workflow runs yet", "Queue a project task and its run will appear here.", true)
+        : emptyState("i-rocket", "Loading status", "Workflow run details will appear here.", true));
       return;
     }
-    const row = el("div", "row between");
-    row.appendChild(el("strong", "", run.name || "Workflow"));
     const st = run.status === "completed" ? (run.conclusion || "completed") : (run.status || "unknown");
-    row.appendChild(el("span", "badge " + (st === "success" ? "done" : st === "failure" ? "needs-approval" : "running"), st));
-    box.appendChild(row);
-    if (run.display_title) box.appendChild(el("div", "small muted", short(run.display_title, 100)));
-    const meta = el("div", "small muted", [run.event, run.branch, fmtTime(run.updated_at || run.created_at)].filter(Boolean).join(" · "));
-    meta.style.marginTop = "4px";
-    box.appendChild(meta);
-    const viewBtn = el("button", "secondary small", "View run details");
+    const tone = st === "success" ? "done" : (st === "failure" || st === "cancelled" || st === "timed_out" || st === "startup_failure") ? "needs-approval" : "running";
+    const card = el("div", "run-card state-" + tone);
+    const top = el("div", "run-top");
+    top.appendChild(iconTile("i-rocket", "grad"));
+    const main = el("div", "run-main");
+    const nameRow = el("div", "run-name-row");
+    nameRow.appendChild(el("strong", "run-name", run.name || "Workflow"));
+    nameRow.appendChild(el("span", "badge " + tone, st));
+    main.appendChild(nameRow);
+    if (run.display_title) main.appendChild(el("p", "run-sub", short(run.display_title, 110)));
+    top.appendChild(main);
+    card.appendChild(top);
+    const meta = el("div", "run-meta");
+    [["i-activity", run.event], ["i-code", run.branch], ["i-clock", fmtTime(run.updated_at || run.created_at)]].forEach(([icon, value]) => {
+      if (!value) return;
+      const chip = el("span", "meta-chip");
+      chip.appendChild(iconEl(icon));
+      chip.appendChild(document.createTextNode(String(value)));
+      meta.appendChild(chip);
+    });
+    if (meta.childNodes.length) card.appendChild(meta);
+    const viewBtn = el("button", "secondary small run-view-btn", "View run details");
     viewBtn.type = "button";
-    viewBtn.style.marginTop = "6px";
+    viewBtn.appendChild(iconEl("i-arrow-right"));
     viewBtn.onclick = () => openLocalViewer({
       title: run.name || "Workflow run",
-      subtitle: [st, run.event, run.branch, fmtTime(run.updated_at || run.created_at)].filter(Boolean).join(" · "),
+      subtitle: [st, run.event, run.branch, fmtTime(run.updated_at || run.created_at)].filter(Boolean).join(" \u00b7 "),
       text: [
         "Workflow: " + (run.name || "Workflow"),
         "Status: " + st,
@@ -1709,7 +1799,22 @@
         "Updated: " + (run.updated_at || "-"),
       ].join("\n"),
     });
-    box.appendChild(viewBtn);
+    card.appendChild(viewBtn);
+    box.appendChild(card);
+  }
+
+  function feedNode(acts) {
+    const feed = el("div", "mini-feed");
+    for (const a of acts || []) {
+      const row = el("div", "feed-row");
+      row.appendChild(el("span", "feed-time", fmtTime(a.at) || ""));
+      const line = el("span", "feed-text");
+      line.appendChild(el("strong", "", a.event || "update"));
+      if (a.detail) line.appendChild(document.createTextNode(" \u2014 " + a.detail));
+      row.appendChild(line);
+      feed.appendChild(row);
+    }
+    return feed;
   }
 
   function renderCheckpoint() {
@@ -1717,19 +1822,36 @@
     box.textContent = "";
     const cp = (state.status && (state.status.active_checkpoint || state.status.latest_checkpoint)) || null;
     if (!cp) {
-      box.appendChild(el("div", "empty", "No checkpoint yet."));
+      box.appendChild(emptyState("i-activity", "No active checkpoint", "Step-by-step progress appears when a task starts.", true));
       return;
     }
-    const row = el("div", "row between");
-    row.appendChild(el("strong", "mono", cp.task_id));
-    row.appendChild(badge(cp.status === "blocked" ? "needs-approval" : cp.status === "done" ? "done" : "running"));
-    box.appendChild(row);
-    const kv = el("div", "kv");
-    kv.style.marginTop = "8px";
+    const card = el("div", "cp-card");
+    const top = el("div", "cp-top");
+    top.appendChild(el("code", "mono cp-task", cp.task_id));
+    top.appendChild(badge(cp.status === "blocked" ? "needs-approval" : cp.status === "done" ? "done" : "running"));
+    card.appendChild(top);
+
+    const done = Number(cp.completed_steps || 0);
+    const left = Number(cp.remaining_steps || 0);
+    const total = Math.max(1, Number(cp.step_total || (done + left) || done || 1));
+    const pct = cp.status === "done" ? 100 : Math.min(100, Math.round((100 * done) / total));
+    const prog = el("div", "cp-progress");
+    const pHint = el("div", "cp-progress-head");
+    pHint.appendChild(el("span", "", done + " of " + total + " steps"));
+    pHint.appendChild(el("span", "cp-pct", pct + "%"));
+    prog.appendChild(pHint);
+    const meter = el("div", "meter progress-thin");
+    const fill = el("div", "meter-fill");
+    fill.style.width = pct + "%";
+    meter.appendChild(fill);
+    prog.appendChild(meter);
+    card.appendChild(prog);
+
+    const kv = el("div", "kv cp-kv");
     const pairs = [
       ["Phase", cp.phase || "-"],
       ["Step", cp.current_step || (cp.remaining_steps ? cp.remaining_steps + " remaining" : "all steps completed")],
-      ["Progress", String(cp.completed_steps || 0) + " done · " + String(cp.remaining_steps || 0) + " left"],
+      ["Progress", String(done) + " done \u00b7 " + String(left) + " left"],
       ["Updated", fmtTime(cp.updated_at) || "-"],
     ];
     if (cp.last_failure && cp.last_failure.message) pairs.push(["Note", ofMessage(cp.last_failure)]);
@@ -1737,44 +1859,49 @@
       kv.appendChild(el("div", "", k));
       kv.appendChild(el("div", "", String(v)));
     }
-    box.appendChild(kv);
+    card.appendChild(kv);
+
     if (Array.isArray(cp.subagents) && cp.subagents.length) {
-      const sub = el("div", "small muted", "Subagents: " + cp.subagents.map((s) =>
-        (s.name || "agent") + " (" + (s.done || 0) + "/" + (s.total || 0) + ", " + (s.status || "pending") + ")"
-      ).join(" · "));
-      sub.style.marginTop = "8px";
-      box.appendChild(sub);
+      card.appendChild(el("div", "cp-label", "Subagents"));
+      const chips = el("div", "agent-chips");
+      cp.subagents.forEach((s) => {
+        const status = String(s.status || "pending").toLowerCase();
+        const chip = el("span", "agent-chip" + (status === "done" || status === "completed" ? " done" : status === "running" ? " running" : ""));
+        chip.title = (s.name || "agent") + ": " + String(s.done || 0) + "/" + String(s.total || 0) + " (" + status + ")";
+        chip.appendChild(el("span", "agent-dot"));
+        chip.appendChild(el("span", "agent-name", s.name || "agent"));
+        chip.appendChild(el("span", "agent-count", String(s.done || 0) + "/" + String(s.total || 0)));
+        chips.appendChild(chip);
+      });
+      card.appendChild(chips);
     }
+
     const doneList = Array.isArray(cp.completed_steps_list) ? cp.completed_steps_list : [];
     if (doneList.length) {
-      const dl = el("div", "small muted");
-      dl.style.marginTop = "8px";
-      dl.style.whiteSpace = "pre-line";
-      dl.textContent = "Done steps:\n" + doneList.map((s, i) => (i + 1) + ". " + s).join("\n");
-      box.appendChild(dl);
+      card.appendChild(el("div", "cp-label", "Done steps"));
+      const list = el("ol", "step-list");
+      doneList.forEach((step) => list.appendChild(el("li", "", String(step))));
+      card.appendChild(list);
     }
+
     const cpActs = Array.isArray((state.status.activity || {})[cp.task_id]) ? state.status.activity[cp.task_id] : [];
     if (cpActs.length) {
-      const feed = el("div", "small muted");
-      feed.style.marginTop = "8px";
-      feed.style.paddingLeft = "8px";
-      feed.style.borderLeft = "2px solid rgba(120,160,255,0.35)";
-      feed.style.whiteSpace = "pre-line";
-      feed.textContent = cpActs.slice(-12).map((a) =>
-        (fmtTime(a.at) || "") + " · " + (a.event || "update") + (a.detail ? " — " + a.detail : "")
-      ).join("\n");
-      box.appendChild(feed);
+      card.appendChild(el("div", "cp-label", "Recent activity"));
+      card.appendChild(feedNode(cpActs.slice(-8)));
     }
+
+    const actions = el("div", "item-actions cp-actions");
     const monLink = document.createElement("a");
     monLink.href = "./monitor.html?task=" + encodeURIComponent(cp.task_id);
     monLink.target = "_blank";
     monLink.rel = "noopener";
-    monLink.className = "small";
-    monLink.textContent = "Open full project monitor";
-    monLink.style.display = "inline-block";
-    monLink.style.marginTop = "8px";
-    box.appendChild(monLink);
-    if (cp.command) box.appendChild(el("div", "small muted", short(cp.command, 160)));
+    monLink.className = "secondary small link-btn";
+    monLink.appendChild(iconEl("i-monitor"));
+    monLink.appendChild(document.createTextNode("Open project monitor"));
+    actions.appendChild(monLink);
+    card.appendChild(actions);
+    if (cp.command) card.appendChild(el("div", "small muted cp-command", short(cp.command, 160)));
+    box.appendChild(card);
   }
 
   function renderBriefs() {
@@ -1782,59 +1909,63 @@
     box.textContent = "";
     const briefs = (state.status && state.status.briefs) || [];
     if (!briefs.length) {
-      box.appendChild(el("div", "empty", "No briefs yet."));
+      box.appendChild(emptyState("i-sparkles", "No briefs yet", "Milestone summaries and live links land here.", true));
       return;
     }
     for (const b of briefs.slice(0, 10)) {
-      const item = el("div", "item");
+      const item = el("div", "item brief-item");
       const head = el("div", "head");
-      head.appendChild(el("strong", "", short(b.title || "Update", 70)));
+      const title = el("span", "brief-title");
+      title.appendChild(iconEl("i-sparkles"));
+      title.appendChild(el("strong", "", short(b.title || "Update", 70)));
+      head.appendChild(title);
       head.appendChild(el("span", "small muted", fmtTime(b.at)));
       item.appendChild(head);
-      if (b.body) item.appendChild(el("div", "body small muted", short(b.body, 240)));
+      if (b.body) item.appendChild(el("div", "body small muted brief-body", short(b.body, 240)));
       const liveUrl = typeof b.live_url === "string" && /^https:\/\//.test(b.live_url) ? b.live_url : "";
+      const foot = el("div", "brief-foot");
       if (liveUrl) {
         const link = document.createElement("a");
         link.href = liveUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.className = "small";
-        link.textContent = "Open website: " + liveUrl;
-        link.style.display = "inline-block";
-        link.style.marginTop = "6px";
-        link.style.marginRight = "10px";
-        item.appendChild(link);
+        link.className = "small live-link";
+        link.title = "Open website: " + liveUrl;
+        link.appendChild(iconEl("i-external"));
+        link.appendChild(document.createTextNode(short(liveUrl.replace(/^https?:\/\//, ""), 36)));
+        foot.appendChild(link);
       }
       const view = el("button", "secondary small", "View");
       view.type = "button";
-      view.style.marginTop = "6px";
       view.onclick = () => openLocalViewer({
         title: b.title || "Update",
-        subtitle: [b.kind || "", fmtTime(b.at)].filter(Boolean).join(" · "),
+        subtitle: [b.kind || "", fmtTime(b.at)].filter(Boolean).join(" \u00b7 "),
         text: String(b.body || ""),
       });
-      item.appendChild(view);
+      foot.appendChild(view);
+      item.appendChild(foot);
       box.appendChild(item);
     }
   }
 
   function queueItemNode(item) {
-    const node = el("div", "item");
+    const stateName = item.state || "queued";
+    const node = el("div", "item queue-item state-" + stateName);
     const head = el("div", "head");
-    const left = el("span", "small");
+    const left = el("span", "small queue-meta");
     left.appendChild(badge(item.mode));
     const text = el("span", "muted", " " + fmtTime(item.created_at));
     left.appendChild(text);
     head.appendChild(left);
-    head.appendChild(badge(item.state));
+    head.appendChild(badge(stateName));
     node.appendChild(head);
-    node.appendChild(el("div", "body", short(item.message, 220)));
+    node.appendChild(el("div", "body queue-message", short(item.message, 220)));
     const meta = [];
     if (item.task_id) meta.push("task " + item.task_id);
     if (item.phase) meta.push("phase " + item.phase);
     if (item.checkpoint_summary) meta.push(short(item.checkpoint_summary, 140));
     if (item.error) meta.push(item.error);
-    if (meta.length) node.appendChild(el("div", "small muted", short(meta.join(" · "), 260)));
+    if (meta.length) node.appendChild(el("div", "small muted queue-note", short(meta.join(" \u00b7 "), 260)));
     const detail = [];
     if (item.workflow_status) detail.push("GitHub runner: " + item.workflow_status);
     if (item.current_step) detail.push("Now: " + short(item.current_step, 140));
@@ -1842,45 +1973,43 @@
       detail.push("Steps: " + String(item.completed_steps || 0) + " done, " + String(item.remaining_steps || 0) + " left");
     }
     if (detail.length) {
-      const d = el("div", "small", detail.join("\n"));
+      const d = el("div", "small queue-detail", detail.join("\n"));
       d.style.whiteSpace = "pre-line";
-      d.style.marginTop = "4px";
       node.appendChild(d);
+    }
+    if (item.phase && (item.completed_steps || item.remaining_steps)) {
+      const doneN = Number(item.completed_steps || 0);
+      const leftN = Number(item.remaining_steps || 0);
+      const totalN = Math.max(1, doneN + leftN);
+      const meter = el("div", "meter progress-thin");
+      const fill = el("div", "meter-fill");
+      fill.style.width = Math.min(100, Math.round((100 * doneN) / totalN)) + "%";
+      meter.appendChild(fill);
+      node.appendChild(meter);
     }
     const acts = Array.isArray(item.activity) ? item.activity : [];
     if (acts.length) {
-      const show = item.state === "done" ? acts.slice(-6) : acts.slice(-14);
-      const feed = el("div", "small muted");
-      feed.style.marginTop = "6px";
-      feed.style.paddingLeft = "8px";
-      feed.style.borderLeft = "2px solid rgba(120,160,255,0.35)";
-      feed.style.whiteSpace = "pre-line";
-      feed.textContent = show.map((a) =>
-        (fmtTime(a.at) || "") + " · " + (a.event || "update") + (a.detail ? " — " + a.detail : "")
-      ).join("\n");
-      node.appendChild(feed);
+      node.appendChild(feedNode(item.state === "done" ? acts.slice(-6) : acts.slice(-14)));
     }
+    const actions = el("div", "item-actions");
     if (item.state === "needs-approval" && item.mode === "project" && item.task_id) {
-      const btn = el("button", "secondary small", "Approve task");
+      const btn = el("button", "primary-btn small approve-btn", "Approve task");
       btn.type = "button";
-      btn.style.marginTop = "6px";
       btn.onclick = () => approveTask(item);
-      node.appendChild(btn);
+      actions.appendChild(btn);
     }
     if (item.task_id) {
       const mon = el("button", "secondary small", "Monitor");
       mon.type = "button";
-      mon.style.marginTop = "6px";
-      mon.style.marginRight = "8px";
+      mon.appendChild(iconEl("i-monitor"));
       mon.onclick = () => window.open("./monitor.html?task=" + encodeURIComponent(item.task_id), "_blank", "noopener");
-      node.appendChild(mon);
+      actions.appendChild(mon);
     }
-    const del = el("button", "secondary small", item.state === "done" ? "Remove" : (item.task_id ? "Delete task" : "Remove from queue"));
+    const del = el("button", "secondary small danger-btn", item.state === "done" ? "Remove" : (item.task_id ? "Delete task" : "Remove from queue"));
     del.type = "button";
-    del.style.marginTop = "6px";
-    if (item.task_id) del.style.marginLeft = "8px";
     del.onclick = () => cancelTask(item);
-    node.appendChild(del);
+    actions.appendChild(del);
+    node.appendChild(actions);
     return node;
   }
 
@@ -2000,7 +2129,7 @@
     box.textContent = "";
     const items = state.queue.slice().reverse();
     if (!items.length) {
-      box.appendChild(el("div", "empty", "Queue is empty. Send a task below."));
+      box.appendChild(emptyState("i-activity", "Queue is empty", "Send a task above and watch it move through the pipeline."));
     } else {
       for (const item of items) box.appendChild(queueItemNode(item));
     }
@@ -2078,10 +2207,16 @@
     ]);
     const changed = sig !== RICH.chatSig || !logBox.childNodes.length;
     if (changed) {
+      const prevTop = logBox.scrollTop;
+      const nearBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 140;
+      const threadChanged = RICH.chatThread !== state.threadId;
+      const tail = nodes.length ? nodes[nodes.length - 1] : null;
+      const stick = nearBottom || threadChanged || (tail && tail.role === "user");
       RICH.chatSig = sig;
+      RICH.chatThread = state.threadId;
       logBox.textContent = "";
       if (!nodes.length) {
-        logBox.appendChild(el("div", "empty", "Ask a quick question. Chat does not chain jobs."));
+        logBox.appendChild(emptyState("i-sparkles", "Start a conversation", "Ask a quick question. Chat does not chain jobs."));
       }
       for (const n of nodes) {
         const bubble = el("div", "bubble " + n.role);
@@ -2120,7 +2255,8 @@
         bubble.appendChild(meta);
         logBox.appendChild(bubble);
       }
-      logBox.scrollTop = logBox.scrollHeight;
+      logBox.scrollTop = stick ? logBox.scrollHeight : prevTop;
+      updateChatJump();
     } else {
       logBox.querySelectorAll(".chat-progress").forEach((line) => {
         const label = progressLabels[line.dataset.client || ""];
@@ -2128,16 +2264,25 @@
         const span = line.querySelector(".prog-text");
         if (span) span.textContent = label;
       });
+      updateChatJump();
     }
 
     const qbox = els.chatQueue;
     qbox.textContent = "";
     const chatQueue = items.slice().reverse();
     if (!chatQueue.length) {
-      qbox.appendChild(el("div", "empty", "No chat messages queued."));
+      qbox.appendChild(emptyState("i-clock", "No chat messages queued", "Messages waiting for the relay will show up here.", true));
     } else {
       for (const item of chatQueue) qbox.appendChild(queueItemNode(item));
     }
+  }
+
+  function updateChatJump() {
+    const btn = els.chatJumpBtn;
+    const box = els.chatLog;
+    if (!btn || !box) return;
+    const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+    btn.hidden = gap < 140;
   }
 
   // ---------------------------------------------------------------- plan chat + voice
@@ -2292,32 +2437,36 @@
     box.textContent = "";
     const plans = savedPlans();
     if (!plans.length) {
-      box.appendChild(el("div", "empty", "No saved plans yet. Send a plan message to save it."));
+      box.appendChild(emptyState("i-folder", "No saved plans yet", "Send a plan message and it will be saved here.", true));
       return;
     }
     for (const p of plans) {
       const pKind = planKindOf(p);
-      const item = el("div", "item plan-item" + (p.plan_id === state.planId ? " active" : ""));
+      const current = p.plan_id === state.planId;
+      const item = el("div", "item plan-item" + (current ? " active" : ""));
       const head = el("div", "head");
-      head.appendChild(el("strong", "", short(p.goal || p.plan_id, 70)));
-      const right = el("span", "row");
-      right.appendChild(el("span", "artifact-badge", pKind === "general" ? "EVERYTHING ELSE" : "DEVELOPMENT"));
-      right.appendChild(el("span", "badge done", "rev " + (p.rev || 1)));
-      right.appendChild(el("span", "small muted", fmtTime(p.updated_at)));
-      head.appendChild(right);
+      head.appendChild(el("strong", "plan-item-title", short(p.goal || p.plan_id, 70)));
       item.appendChild(head);
-      if (p.summary) item.appendChild(el("div", "body small muted", short(p.summary, 220)));
+      const tags = el("div", "plan-tags");
+      tags.appendChild(el("span", "artifact-badge", pKind === "general" ? "EVERYTHING ELSE" : "DEVELOPMENT"));
+      tags.appendChild(el("span", "badge done", "rev " + (p.rev || 1)));
+      if (current) tags.appendChild(el("span", "badge current-badge", "current"));
+      tags.appendChild(el("span", "small muted plan-time", fmtTime(p.updated_at)));
+      item.appendChild(tags);
+      if (p.summary) item.appendChild(el("div", "body small muted plan-summary", short(p.summary, 220)));
       if (Array.isArray(p.uploads) && p.uploads.length) {
-        item.appendChild(el("div", "small muted", "Files: " + p.uploads.join(", ")));
+        const files = el("div", "plan-files");
+        p.uploads.slice(0, 4).forEach((f) => files.appendChild(el("span", "file-chip", String(f))));
+        if (p.uploads.length > 4) files.appendChild(el("span", "small muted", "+" + (p.uploads.length - 4) + " more"));
+        item.appendChild(files);
       }
-      const actions = el("div", "row");
-      actions.style.marginTop = "8px";
-      const open = el("button", "secondary small", p.plan_id === state.planId ? "Open (current)" : "Open");
+      const actions = el("div", "item-actions plan-actions");
+      const open = el("button", "secondary small", current ? "Open (current)" : "Open");
       open.type = "button";
       open.onclick = () => setActivePlan(p.plan_id);
       actions.appendChild(open);
       if (pKind === "development") {
-        const code = el("button", "small", "Start coding");
+        const code = el("button", "primary-btn small", "Start coding");
         code.type = "button";
         code.onclick = () => exportPlan(p.plan_id);
         actions.appendChild(code);
@@ -2330,7 +2479,7 @@
       pdf.type = "button";
       pdf.onclick = () => exportPlanPdf(p.plan_id);
       actions.appendChild(pdf);
-      const del = el("button", "secondary small", "Delete");
+      const del = el("button", "secondary small danger-btn", "Delete");
       del.type = "button";
       del.title = "Delete this plan and its uploaded files";
       del.onclick = () => deletePlan(p.plan_id);
@@ -2417,7 +2566,7 @@
     logBox.textContent = "";
     const nodes = planNodeList();
     if (!nodes.length) {
-      logBox.appendChild(el("div", "empty", isGeneral
+      logBox.appendChild(emptyState("i-plan", isGeneral ? "Plan anything" : "Shape your next plan", isGeneral
         ? "Describe your travel, money, trade, real estate, event or any other plan. The planner plans with you. Talk or type."
         : "Describe your app, website or software feature. The architect plans with you. Talk or type."));
     }
@@ -2444,7 +2593,7 @@
     qbox.textContent = "";
     const items = planQueueItems().slice().reverse();
     if (!items.length) {
-      qbox.appendChild(el("div", "empty", "No plan messages queued."));
+      qbox.appendChild(emptyState("i-clock", "No plan messages queued", "Plan requests waiting for the relay will show up here.", true));
     } else {
       for (const item of items) qbox.appendChild(queueItemNode(item));
     }
@@ -2969,6 +3118,7 @@
       }
       const shown = [voice.baseText, finalText.trim(), interim.trim()].filter(Boolean).join(" ");
       els.planInput.value = shown;
+    autoGrow(els.planInput);
       if (interim) setVoiceStatus("Heard: " + short(interim, 48));
       if (voice.live && voice.intent) scheduleLiveSend(2600);
     };
@@ -3157,6 +3307,7 @@
     renderPlan();
     renderChatImagePreview();
     renderMemory();
+    [els.projectInput, els.chatInput, els.planInput].forEach(autoGrow);
     els.saveSecret.textContent = localStorage.getItem(STORE.secret) ? "Saved" : "Save";
   }
 
@@ -3194,7 +3345,13 @@
     if (prevTab !== tab && typeof window.scrollTo === "function") {
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
     }
-    if (tab === "chat") { renderThreadOptions(); renderChat(); loadMemory(); }
+    if (tab === "chat") {
+      renderThreadOptions();
+      renderChat();
+      loadMemory();
+      const box = els.chatLog;
+      if (box) { box.scrollTop = box.scrollHeight; updateChatJump(); }
+    }
     if (tab === "plan") renderPlan();
     if (tab !== "plan") {
       stopListening();
@@ -3443,19 +3600,22 @@
     box.textContent = "";
     const items = Array.isArray(state.memory) ? state.memory : null;
     if (!items) {
-      box.appendChild(el("div", "empty", getSecret() ? "Loading memory..." : "Log in or save the relay secret to use memory."));
+      const locked = !getSecret();
+      box.appendChild(emptyState(locked ? "i-lock" : "i-shield", locked ? "Memory is locked" : "Loading memory",
+        locked ? "Log in or save the relay secret to use memory." : "Saved facts appear here.", true));
       return;
     }
     if (!items.length) {
-      box.appendChild(el("div", "empty", "Nothing saved yet. The AI saves facts when you tell it something lasting."));
+      box.appendChild(emptyState("i-sparkles", "Nothing saved yet", "The AI saves facts when you tell it something lasting.", true));
       return;
     }
     items.forEach((fact, index) => {
       const row = el("div", "item memory-item");
       row.appendChild(el("span", "memory-text", fact));
-      const del = el("button", "secondary small", "×");
+      const del = el("button", "secondary small memory-del", "\u00d7");
       del.type = "button";
       del.title = "Forget this";
+      del.setAttribute("aria-label", "Forget memory: " + short(fact, 40));
       del.onclick = () => saveMemoryItems(items.filter((_, i) => i !== index), "Forgot one memory.");
       row.appendChild(del);
       box.appendChild(row);
@@ -3752,6 +3912,7 @@
 
   let drawerReturnFocus = null;
   let paletteReturnFocus = null;
+  let shortcutsReturnFocus = null;
   let paletteIndex = 0;
   let paletteResults = [];
 
@@ -3763,15 +3924,27 @@
     drawer.setAttribute("aria-hidden", "false");
     if (els.settingsBackdrop) els.settingsBackdrop.classList.add("open");
     document.body.classList.add("drawer-open");
-    let target = els.settingsConnection;
-    if (section === "account") target = els.settingsAccount;
+    // Opening from the profile button shows the drawer from the top (Appearance first).
+    // Named sections jump straight to their card.
+    let target = section ? els.settingsConnection : null;
+    if (section === "appearance") target = els.settingsAppearance;
+    else if (section === "account") target = els.settingsAccount;
     else if (section === "notifications") target = els.settingsNotifications;
     else if (section === "log") {
       target = document.querySelector(".log-details");
       if (target) target.open = true;
     }
-    if (target && target.scrollIntoView) {
-      try { target.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (_) {}
+    const drawerBody = drawer.querySelector(".drawer-body");
+    if (drawerBody) {
+      if (!section || !target) {
+        drawerBody.scrollTop = 0;
+      } else {
+        // Scroll only the drawer body; scrollIntoView also moves ancestors and
+        // can tuck the card under the fixed drawer header.
+        const bodyRect = drawerBody.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        drawerBody.scrollTop = Math.max(0, drawerBody.scrollTop + targetRect.top - bodyRect.top - 16);
+      }
     }
     if (els.closeSettings) setTimeout(() => { try { els.closeSettings.focus(); } catch (_) {} }, 40);
   }
@@ -3789,6 +3962,23 @@
     drawerReturnFocus = null;
   }
 
+  function openShortcuts() {
+    if (!els.shortcutsBackdrop) return;
+    closePalette(false);
+    shortcutsReturnFocus = document.activeElement;
+    els.shortcutsBackdrop.hidden = false;
+    setTimeout(() => { try { if (els.closeShortcuts) els.closeShortcuts.focus(); } catch (_) {} }, 30);
+  }
+
+  function closeShortcuts(refocus) {
+    if (!els.shortcutsBackdrop || els.shortcutsBackdrop.hidden) return;
+    els.shortcutsBackdrop.hidden = true;
+    if (refocus !== false && shortcutsReturnFocus && typeof shortcutsReturnFocus.focus === "function") {
+      try { shortcutsReturnFocus.focus(); } catch (_) {}
+    }
+    shortcutsReturnFocus = null;
+  }
+
   function paletteCommands() {
     const light = document.documentElement.getAttribute("data-theme") === "light";
     const focusLater = (node) => { setTimeout(() => { try { if (node) node.focus(); } catch (_) {} }, 80); };
@@ -3803,6 +3993,11 @@
       { id: "focus-chat", title: "Focus chat composer", desc: "Start typing a message in Quick chat", icon: "i-paperclip", hint: "Compose", keywords: "message prompt input", run: () => { selectTab("chat"); focusLater(els.chatInput); } },
       { id: "focus-plan", title: "Focus plan composer", desc: "Describe your plan to the architect", icon: "i-mic", hint: "Compose", keywords: "voice talk planner input", run: () => { selectTab("plan"); focusLater(els.planInput); } },
       { id: "toggle-theme", title: light ? "Switch to dark mode" : "Switch to light mode", desc: "Toggle the workspace color theme", icon: light ? "i-moon" : "i-sun", hint: "Theme", keywords: "appearance dark light color", run: () => { if (els.themeToggle) els.themeToggle.click(); } },
+      { id: "theme-dark", title: "Use dark theme", desc: "Set the workspace to its low-light palette", icon: "i-moon", hint: "Theme", keywords: "appearance night color", run: () => { applyTheme("dark"); toast("Theme set to dark."); } },
+      { id: "theme-light", title: "Use light theme", desc: "Set the workspace to its bright palette", icon: "i-sun", hint: "Theme", keywords: "appearance day color", run: () => { applyTheme("light"); toast("Theme set to light."); } },
+      { id: "theme-system", title: "Match system theme", desc: "Follow this device's light or dark preference", icon: "i-monitor", hint: "Theme", keywords: "appearance auto device", run: () => { applyTheme("system"); toast("Theme follows your device."); } },
+      { id: "open-appearance", title: "Open appearance settings", desc: "Choose dark, light or system theme", icon: "i-sun", hint: "Settings", keywords: "theme color dark light system", run: () => openSettings("appearance") },
+      { id: "shortcuts", title: "Keyboard shortcuts", desc: "See every shortcut for navigation and composing", icon: "i-keyboard", hint: "Help", keywords: "keys help hotkeys", run: () => openShortcuts() },
       { id: "open-account", title: "Open account settings", desc: "Sign in, log out or manage token usage", icon: "i-user", hint: "Settings", keywords: "login profile user", run: () => openSettings("account") },
       { id: "open-connection", title: "Open relay connection", desc: "Save or update your relay secret", icon: "i-lock", hint: "Settings", keywords: "secret token save", run: () => openSettings("connection") },
       { id: "open-notifications", title: "Open push notifications", desc: "Enable push alerts for milestones and approvals", icon: "i-bell", hint: "Settings", keywords: "alerts push", run: () => openSettings("notifications") },
@@ -3859,6 +4054,7 @@
 
   function openPalette() {
     if (!els.paletteBackdrop) return;
+    closeShortcuts(false);
     paletteReturnFocus = document.activeElement;
     els.paletteBackdrop.hidden = false;
     if (els.paletteInput) els.paletteInput.value = "";
@@ -3934,6 +4130,28 @@
     document.querySelectorAll("[data-open-palette]").forEach((btn) => {
       btn.addEventListener("click", openPalette);
     });
+    document.querySelectorAll("[data-open-shortcuts]").forEach((btn) => {
+      btn.addEventListener("click", openShortcuts);
+    });
+    if (els.shortcutsBackdrop) {
+      els.shortcutsBackdrop.addEventListener("click", (e) => { if (e.target === els.shortcutsBackdrop) closeShortcuts(true); });
+    }
+    if (els.closeShortcuts) els.closeShortcuts.addEventListener("click", () => closeShortcuts(true));
+    if (els.closeShortcutsBtn) els.closeShortcutsBtn.addEventListener("click", () => closeShortcuts(true));
+    [els.projectInput, els.chatInput, els.planInput].forEach((node) => {
+      if (!node) return;
+      node.addEventListener("input", () => autoGrow(node));
+      autoGrow(node);
+    });
+    if (els.chatLog) els.chatLog.addEventListener("scroll", updateChatJump, { passive: true });
+    if (els.chatJumpBtn) {
+      els.chatJumpBtn.addEventListener("click", () => {
+        const box = els.chatLog;
+        if (!box) return;
+        try { box.scrollTo({ top: box.scrollHeight, behavior: "smooth" }); } catch (_) { box.scrollTop = box.scrollHeight; }
+        updateChatJump();
+      });
+    }
     if (els.paletteBackdrop) {
       els.paletteBackdrop.addEventListener("click", (e) => { if (e.target === els.paletteBackdrop) closePalette(true); });
     }
@@ -3965,8 +4183,30 @@
         else openPalette();
         return;
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const digit = e.code === "Digit1" || e.code === "Numpad1" ? "projects"
+          : e.code === "Digit2" || e.code === "Numpad2" ? "chat"
+          : e.code === "Digit3" || e.code === "Numpad3" ? "plan" : "";
+        if (digit) {
+          e.preventDefault();
+          selectTab(digit);
+          return;
+        }
+      }
+      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target;
+        const tag = target && target.tagName ? String(target.tagName).toLowerCase() : "";
+        const typing = tag === "input" || tag === "textarea" || tag === "select" || (target && target.isContentEditable);
+        if (!typing) {
+          e.preventDefault();
+          if (els.shortcutsBackdrop && !els.shortcutsBackdrop.hidden) closeShortcuts(true);
+          else openShortcuts();
+          return;
+        }
+      }
       if (e.key === "Escape") {
         if (els.paletteBackdrop && !els.paletteBackdrop.hidden) { closePalette(true); return; }
+        if (els.shortcutsBackdrop && !els.shortcutsBackdrop.hidden) { closeShortcuts(true); return; }
         if (els.settingsDrawer && els.settingsDrawer.classList.contains("open")) closeSettings(true);
       }
     });

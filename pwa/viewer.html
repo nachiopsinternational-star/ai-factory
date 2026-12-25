@@ -3,64 +3,60 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#060913" id="metaThemeColor" />
   <title>nach-ai viewer</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #050814;
-      --panel: rgba(15, 23, 42, .78);
-      --line: rgba(99, 102, 241, .25);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #6366f1;
-      --accent-2: #22d3ee;
-      --accent-3: #a855f7;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 15px/1.6 "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body::before {
-      content: ""; position: fixed; inset: 0; z-index: -1;
-      background:
-        radial-gradient(900px 500px at 15% 10%, rgba(99,102,241,.24), transparent 60%),
-        radial-gradient(800px 450px at 85% 0%, rgba(34,211,238,.18), transparent 60%),
-        radial-gradient(700px 400px at 50% 100%, rgba(168,85,247,.18), transparent 60%);
-      filter: blur(10px);
-    }
-    header { position: sticky; top: 0; z-index: 2; padding: 16px 18px; border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); background: rgba(5,8,20,.82); }
-    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .between { justify-content: space-between; }
-    h1 { margin: 0; font-size: 19px; letter-spacing: -.01em; overflow-wrap: anywhere; }
-    .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
-    main { max-width: 1000px; margin: 0 auto; padding: 18px; }
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: 0 20px 45px rgba(0,0,0,.45); backdrop-filter: blur(10px); }
-    pre#content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font: 14px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
-    .status { color: var(--muted); font-size: 13px; padding: 8px 2px; }
-    .error { color: #fda4af; }
-    button, a.back { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, var(--accent), var(--accent-3)); color: #fff; border: 0; border-radius: 11px; padding: 9px 14px; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; text-decoration: none; }
-    a.back { background: rgba(30, 41, 59, .75); border: 1px solid var(--line); color: var(--text); }
-    button:hover, a.back:hover { filter: brightness(1.12); text-decoration: none; }
-    @media (max-width: 600px) { main { padding: 12px; } .card { padding: 14px; } }
-  </style>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./pages.css?v=1" />
+  <script>
+    // Resolve the saved theme preference before first paint.
+    try {
+      var pref = localStorage.getItem("af_theme");
+      if (pref !== "light" && pref !== "system") pref = "dark";
+      var prefersLight = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      document.documentElement.setAttribute("data-theme", pref === "system" ? (prefersLight ? "light" : "dark") : pref);
+      document.documentElement.setAttribute("data-theme-pref", pref);
+    } catch (_) {}
+  </script>
 </head>
 <body>
-  <header>
-    <div class="row between">
-      <div>
-        <h1 id="title">nach-ai viewer</h1>
-        <div id="subtitle" class="sub"></div>
-      </div>
-      <div class="row">
-        <button id="copyBtn" type="button">Copy text</button>
-        <a class="back" href="./">Back to nach-ai</a>
+  <header class="pg-topbar">
+    <div class="pg-topbar-inner">
+      <a class="pg-brand" href="./" aria-label="nach-ai home">
+        <span class="pg-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5l2.35 6.15L20.5 11l-6.15 2.35L12 19.5l-2.35-6.15L3.5 11l6.15-2.35L12 2.5z" fill="#fff"/><circle cx="18.6" cy="5.4" r="1.5" fill="#a5f3fc"/></svg>
+        </span>
+        <span class="pg-brand-copy"><strong>nach-ai</strong><span>Viewer</span></span>
+      </a>
+      <div class="pg-topbar-actions">
+        <button id="themeToggle" type="button" class="pg-btn ghost" title="Toggle color theme">Light mode</button>
+        <button id="copyBtn" type="button" class="pg-btn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+          <span class="pg-btn-label">Copy text</span>
+        </button>
+        <a class="pg-btn ghost" href="./">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3M9 6l-6 6 6 6"/></svg>
+          Back to nach-ai
+        </a>
       </div>
     </div>
   </header>
-  <main>
-    <div class="card">
-      <div id="status" class="status">Loading...</div>
-      <pre id="content"></pre>
-    </div>
+  <main class="pg-main viewer-main">
+    <section class="card pg-doc">
+      <div class="pg-doc-head">
+        <div class="pg-doc-title">
+          <span class="pg-doc-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+          </span>
+          <div>
+            <h1 id="title">nach-ai viewer</h1>
+            <div id="subtitle" class="sub"></div>
+          </div>
+        </div>
+        <span class="pg-chip">Read-only</span>
+      </div>
+      <div id="status" class="pg-status status">Loading...</div>
+      <pre id="content" class="pg-content"></pre>
+    </section>
   </main>
   <script>
     window.AI_FACTORY_CONFIG = {
@@ -80,6 +76,13 @@
       var statusEl = document.getElementById("status");
       var contentEl = document.getElementById("content");
       var copyBtn = document.getElementById("copyBtn");
+      var copyLabel = copyBtn.querySelector(".pg-btn-label");
+      var themeBtn = document.getElementById("themeToggle");
+
+      function setCopyLabel(text) {
+        if (copyLabel) copyLabel.textContent = text;
+        else copyBtn.textContent = text;
+      }
 
       function show(title, subtitle, text) {
         titleEl.textContent = title || "nach-ai viewer";
@@ -90,7 +93,7 @@
       }
 
       function fail(msg) {
-        statusEl.className = "status error";
+        statusEl.className = "pg-status error";
         statusEl.textContent = msg;
       }
 
@@ -99,11 +102,49 @@
         if (!text) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(function () {
-            copyBtn.textContent = "Copied";
-            setTimeout(function () { copyBtn.textContent = "Copy text"; }, 1600);
+            setCopyLabel("Copied");
+            setTimeout(function () { setCopyLabel("Copy text"); }, 1600);
           }).catch(function () {});
         }
       };
+
+      // Theme: follow the saved preference (dark, light or system) and allow toggling.
+      var THEME_PREFS = ["dark", "light", "system"];
+      function themePref() {
+        var saved = localStorage.getItem("af_theme");
+        return THEME_PREFS.indexOf(saved) >= 0 ? saved : "dark";
+      }
+      function resolveTheme(pref) {
+        if (pref === "system") {
+          try { return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch (_) { return "dark"; }
+        }
+        return pref === "light" ? "light" : "dark";
+      }
+      function applyTheme(pref) {
+        var choice = THEME_PREFS.indexOf(pref) >= 0 ? pref : "dark";
+        var resolved = resolveTheme(choice);
+        var isLight = resolved === "light";
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.setAttribute("data-theme-pref", choice);
+        try { localStorage.setItem("af_theme", choice); } catch (_) {}
+        if (themeBtn) {
+          themeBtn.textContent = isLight ? "Dark mode" : "Light mode";
+          themeBtn.setAttribute("title", isLight ? "Switch to dark mode" : "Switch to light mode");
+        }
+        var meta = document.getElementById("metaThemeColor");
+        if (meta) meta.setAttribute("content", isLight ? "#f3f5fb" : "#060913");
+      }
+      applyTheme(themePref());
+      if (themeBtn) themeBtn.onclick = function () {
+        var now = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+        applyTheme(now);
+      };
+      try {
+        var schemeQuery = window.matchMedia("(prefers-color-scheme: light)");
+        var onSchemeChange = function () { if (themePref() === "system") applyTheme("system"); };
+        if (schemeQuery.addEventListener) schemeQuery.addEventListener("change", onSchemeChange);
+        else if (schemeQuery.addListener) schemeQuery.addListener(onSchemeChange);
+      } catch (_) {}
 
       if (kind === "plan") {
         if (!planId) { fail("No plan id given."); return; }
