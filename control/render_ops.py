@@ -12,6 +12,8 @@ Examples:
   python control/render_ops.py deploy --service-id srv-xxxx [--commit SHA] [--clear-cache]
   python control/render_ops.py deploy --hook-url https://api.render.com/deploy/srv-...?key=...
   python control/render_ops.py set-env --service-id srv-xxxx --key PUSH_SUB_JSON --from-env NEW_PUSH_SUB_JSON
+  python control/render_ops.py list-routes --service-id srv-xxxx
+  python control/render_ops.py add-route --service-id srv-xxxx --type rewrite --source /v1/* --destination https://relay.example/v1/*
   python control/render_ops.py rollback --service-id srv-xxxx --deploy-id dep-xxxx
 
 Never print secret values. set-env reads the value from an environment variable
@@ -87,6 +89,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--key", required=True)
     p.add_argument("--from-env", required=True, help="name of the local env var that holds the value")
 
+    p = sub.add_parser("list-routes")
+    p.add_argument("--service-id", required=True)
+
+    p = sub.add_parser("add-route")
+    p.add_argument("--service-id", required=True)
+    p.add_argument("--type", choices=["redirect", "rewrite"], default="rewrite")
+    p.add_argument("--source", required=True, help="path pattern, e.g. /v1/*")
+    p.add_argument("--destination", required=True, help="path or full URL, e.g. https://relay.example/v1/*")
+
     p = sub.add_parser("rollback")
     p.add_argument("--service-id", required=True)
     p.add_argument("--deploy-id", required=True)
@@ -135,6 +146,18 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"local env var {args.from_env} is empty or not set")
         call("PUT", f"/services/{args.service_id}/env-vars/{args.key}", {"value": value})
         print(f"env var {args.key} updated. Render does NOT redeploy automatically; trigger a deploy next.")
+    elif args.cmd == "list-routes":
+        rows = call("GET", f"/services/{args.service_id}/routes?limit=100") or []
+        for item in rows:
+            route = item.get("route", item)
+            print(f"{route.get('priority')}  {route.get('type'):<8} {route.get('source')} -> {route.get('destination')}")
+    elif args.cmd == "add-route":
+        res = call("POST", f"/services/{args.service_id}/routes", {
+            "type": args.type,
+            "source": args.source,
+            "destination": args.destination,
+        }, ok=(201, 200))
+        print(json.dumps(res, indent=2))
     elif args.cmd == "rollback":
         call("POST", f"/services/{args.service_id}/rollbacks", {"deployId": args.deploy_id})
         print("rollback requested")

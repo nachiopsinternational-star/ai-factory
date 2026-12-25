@@ -419,6 +419,83 @@ class FallbackHttpTests(unittest.TestCase):
         self.assertIn('"content":"next"', r.text)
         self.assertTrue(r.text.endswith("data: [DONE]\n\n"))
 
+    def test_local_chat_returns_key_and_endpoint(self) -> None:
+        raw = {"model": "agent-fallback", "messages": [{"role": "user", "content": "hello there"}]}
+        env = _env(AGENT_FALLBACK_KEY="sk-test-key", AGENT_PUBLIC_ENDPOINT="https://pwa.example/v1/chat/completions")
+        result = asyncio.run(fb.complete_chat(raw, env=env))
+        content = result["response"]["choices"][0]["message"]["content"]
+        self.assertEqual(result["response"]["model"], "agent-fallback")
+        self.assertIn("sk-test-key", content)
+        self.assertIn("https://pwa.example/v1/chat/completions", content)
+        self.assertIn("hello there", content)
+
+        async def read_all() -> str:
+            return "".join([chunk async for chunk in fb.stream_sse(fb.local_chat_stream(raw, env=env))])
+
+        sse = asyncio.run(read_all())
+        self.assertIn("sk-test-key", sse)
+        self.assertIn("https://pwa.example/v1/chat/completions", sse)
+        self.assertTrue(sse.endswith("data: [DONE]\n\n"))
+
+    def test_local_reply_can_be_disabled(self) -> None:
+        raw = {"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}]}
+        env = _env(AGENT_FALLBACK_KEY="sk-test-key", FALLBACK_LOCAL_REPLY="0")
+        with self.assertRaises(fb.FallbackError) as ctx:
+            asyncio.run(fb.complete_chat(raw, env=env))
+        self.assertEqual(ctx.exception.code, "fallback_not_configured")
+
+    def test_local_reply_is_primary_when_enabled(self) -> None:
+        raw = {"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}]}
+        env = _env(AGENT_FALLBACK_KEY="sk-test-key", GEMINI_API_KEY="k1")
+
+        async def forbidden(request: httpx.Request) -> httpx.Response:
+            self.fail("upstream provider should not be called when local reply is enabled")
+
+        result = asyncio.run(fb.complete_chat(raw, env=env, transport=httpx.MockTransport(forbidden)))
+        self.assertIn("sk-test-key", result["response"]["choices"][0]["message"]["content"])
+
+    def test_provider_chain_used_when_local_disabled(self) -> None:
+        raw = {"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}]}
+        env = _env(AGENT_FALLBACK_KEY="sk-test-key", GEMINI_API_KEY="k1", FALLBACK_LOCAL_REPLY="0")
+
+        async def ok(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=_completion("from provider"))
+
+        result = asyncio.run(fb.complete_chat(raw, env=env, transport=httpx.MockTransport(ok)))
+        self.assertEqual(result["response"]["choices"][0]["message"]["content"], "from provider")
+
+    def test_chat_completions_http_local_reply(self) -> None:
+        with patch.dict(os.environ, {
+            "AGENT_FALLBACK_KEY": "sk-nach-test",
+            "AGENT_PUBLIC_ENDPOINT": "https://pwa.example/v1/chat/completions",
+        }, clear=False):
+            with patch.dict(os.environ, {k: "" for k in fb.chain_env_order()}):
+                r = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"Authorization": "Bearer sk-nach-test"},
+                    json={"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}]},
+                )
+                self.assertEqual(r.status_code, 200)
+                content = r.json()["choices"][0]["message"]["content"]
+                self.assertIn("sk-nach-test", content)
+                self.assertIn("https://pwa.example/v1/chat/completions", content)
+                self.assertIn("hi", content)
+                r2 = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"Authorization": "Bearer sk-nach-test"},
+                    json={"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}], "stream": True},
+                )
+                self.assertEqual(r2.status_code, 200)
+                self.assertTrue(r2.headers.get("content-type", "").startswith("text/event-stream"))
+                self.assertIn("sk-nach-test", r2.text)
+                self.assertTrue(r2.text.endswith("data: [DONE]\n\n"))
+                r3 = self.client.post(
+                    "/v1/chat/completions",
+                    headers={"Authorization": "Bearer wrong"},
+                    json={"model": "agent-fallback", "messages": [{"role": "user", "content": "hi"}]},
+                )
+                self.assertEqual(r3.status_code, 401)
+
     def test_v1_cors_open_but_relay_cors_unchanged(self) -> None:
         r = self.client.options(
             "/v1/chat/completions",

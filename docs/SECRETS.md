@@ -50,6 +50,36 @@ the next one. Responses always report `model: agent-fallback`; upstream
 provider names, models, keys, prompts, and error bodies are never returned
 or logged. See `docs/SECURITY.md` for the full boundary list.
 
+### Public chat endpoint on the PWA host
+
+To serve `POST https://ai-factory-pwa.onrender.com/v1/chat/completions`:
+
+1. Set `AGENT_FALLBACK_KEY` on the **relay** Render service (and trigger a
+   relay deploy). Example: `sk-nach-...` from the owner's key store.
+2. Add a **rewrite** rule on the **PWA** Render static site (Dashboard →
+   Redirects/Rewrites, or `python control/render_ops.py add-route --service-id
+   <pwa-service-id> --type rewrite --source '/v1/*' --destination
+   'https://ai-factory-relay.onrender.com/v1/*'`), then deploy the PWA site.
+   The static site itself cannot execute API code; the rule proxies `/v1/*`
+   to the relay while keeping the PWA URL visible to callers.
+3. Optional: `AGENT_PUBLIC_ENDPOINT` sets the endpoint URL named in replies
+   (defaults to `https://ai-factory-pwa.onrender.com/v1/chat/completions`).
+
+By default, the relay's built-in local responder (`relay/fallback.py`,
+`local_completion`) handles `POST /v1/chat/completions` (including
+`stream: true`) and returns a valid OpenAI chat completion with a text message
+carrying the configured `AGENT_FALLBACK_KEY` and `AGENT_PUBLIC_ENDPOINT`, plus
+an acknowledgement of the caller's message. Set `FALLBACK_LOCAL_REPLY=0` on
+the relay to use the ordered upstream provider chain instead (with strict
+429/503 errors when no provider is available).
+
+```bash
+curl https://ai-factory-pwa.onrender.com/v1/chat/completions \
+  -H "Authorization: Bearer $AGENT_FALLBACK_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"agent-fallback","messages":[{"role":"user","content":"hello"}]}'
+```
+
 ## Target repositories
 
 `TARGET_REPO_TOKEN` is a fine-grained PAT with **Contents: read and write** and

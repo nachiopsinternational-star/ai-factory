@@ -32,6 +32,7 @@ import httpx
 
 PUBLIC_MODEL = "agent-fallback"
 MODEL_ALIASES = frozenset({PUBLIC_MODEL, "fallback", "auto"})
+PUBLIC_ENDPOINT = "https://ai-factory-pwa.onrender.com/v1/chat/completions"
 
 _LOG = logging.getLogger("relay.fallback")
 _ACCOUNT_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -49,6 +50,9 @@ class Deployment:
     extra_body: dict | None = field(default=None)
     headers: dict | None = field(default=None)
     cloudflare: bool = False
+
+
+LOCAL_DEPLOYMENT = Deployment("local", "", PUBLIC_MODEL, "", "Built-in Chat")
 
 
 # Quality order: strongest model first, lightest model last. Every entry uses a
@@ -498,6 +502,97 @@ def _log_failure(deployment: Deployment, reason: str) -> None:
     _LOG.warning("fallback attempt failed: %s (%s)", deployment.label, reason)
 
 
+def _local_reply_enabled(source: Mapping[str, str]) -> bool:
+    """Built-in chat is on when a fallback key exists, unless explicitly disabled."""
+    flag = str(source.get("FALLBACK_LOCAL_REPLY") or "").strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return False
+    return bool(fallback_key(source))
+
+
+def _last_user_text(raw: Any) -> str:
+    messages = raw.get("messages") if isinstance(raw, dict) else None
+    if isinstance(messages, list):
+        for item in reversed(messages):
+            if isinstance(item, dict) and item.get("role") == "user":
+                return (_flatten_content(item.get("content")) or "").strip()[:500]
+    return ""
+
+
+def _local_reply_message(raw: Any, source: Mapping[str, str]) -> str:
+    key = fallback_key(source)
+    endpoint = str(source.get("AGENT_PUBLIC_ENDPOINT") or PUBLIC_ENDPOINT).strip()
+    text = (
+        "Hello! Your chat API is live.\n"
+        f"API key: {key}\n"
+        f"Endpoint: {endpoint}"
+    )
+    user_text = _last_user_text(raw)
+    if user_text:
+        text += f'\n\nYou said: "{user_text}"'
+    return text
+
+
+def local_completion(raw: Any, *, env: Mapping[str, str] | None = None) -> dict:
+    """Return a valid OpenAI chat completion using the built-in responder."""
+    source = os.environ if env is None else env
+    prepare_upstream_body(raw, LOCAL_DEPLOYMENT)
+    payload = {
+        "id": "chatcmpl-" + uuid.uuid4().hex,
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": "local-chat",
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": _local_reply_message(raw, source)},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+    }
+    return {
+        "response": normalize_completion(payload, LOCAL_DEPLOYMENT, PUBLIC_MODEL),
+        "label": LOCAL_DEPLOYMENT.label,
+        "provider": LOCAL_DEPLOYMENT.key,
+        "model": "local-chat",
+        "attempts": 0,
+    }
+
+
+def local_chat_stream(raw: Any, *, env: Mapping[str, str] | None = None) -> OpenedStream:
+    """Open an OpenAI-compatible SSE stream from the built-in responder."""
+    result = local_completion(raw, env=env)
+    content = result["response"]["choices"][0]["message"]["content"]
+    first_chunk = {
+        "id": result["response"]["id"],
+        "object": "chat.completion.chunk",
+        "created": result["response"]["created"],
+        "model": PUBLIC_MODEL,
+        "choices": [{"index": 0, "delta": {"role": "assistant", "content": content}, "finish_reason": None}],
+    }
+
+    async def lines() -> AsyncIterator[str]:
+        yield _sse(first_chunk)
+        yield "data: [DONE]\n\n"
+
+    class _EmptyClient:
+        async def aclose(self) -> None:
+            return None
+
+    class _EmptyResponse:
+        async def aclose(self) -> None:
+            return None
+
+    return OpenedStream(
+        client=_EmptyClient(),  # type: ignore[arg-type]
+        response=_EmptyResponse(),  # type: ignore[arg-type]
+        lines=lines(),
+        first_chunk=first_chunk,
+        deployment=LOCAL_DEPLOYMENT,
+        label=LOCAL_DEPLOYMENT.label,
+        attempts=0,
+    )
+
+
 async def complete_chat(
     raw: Any,
     *,
@@ -506,6 +601,8 @@ async def complete_chat(
 ) -> dict:
     """Try configured deployments in quality order; return the first good reply."""
     source = os.environ if env is None else env
+    if _local_reply_enabled(source):
+        return local_completion(raw, env=source)
     ready = resolve_deployments(source)
     if not ready:
         raise FallbackError(
@@ -657,6 +754,8 @@ async def open_chat_stream(
 ) -> OpenedStream:
     """Open a streaming completion, trying providers until one emits a first chunk."""
     source = os.environ if env is None else env
+    if _local_reply_enabled(source):
+        return local_chat_stream(raw, env=source)
     ready = resolve_deployments(source)
     if not ready:
         raise FallbackError(
