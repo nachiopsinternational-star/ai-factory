@@ -21,10 +21,10 @@
     "Brand Identity & Site Structure",
     "Content & Data Foundation",
     "Homepage Development",
-    "Courses Catalog Page"
+    "Courses Catalog Page",
+    "AI Tutor Integration Page"
   ],
   "remaining_steps": [
-    "AI Tutor Integration Page",
     "About & Contact Pages",
     "Interactive Functionality",
     "Final Polish"
@@ -113,18 +113,18 @@
       "substeps": [
         {
           "text": "Create tutor feature showcase",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Build interactive demo interface",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Implement TTS toggle functionality",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "About & Contact Pages",
@@ -202,7 +202,9 @@
     "[workspace] committed 3ccc3de to main",
     "[Homepage Development]\nCreated hero section with CTA, built features showcase, and added course preview section on the homepage\nChanged files: index.html, app.js\nCommit: 3ccc3de pushed=True",
     "[workspace] committed 650e8c6 to main",
-    "[Courses Catalog Page]\nCreated course grid layout with category filters and course detail modals for the courses page\nChanged files: courses.html, app.js, brand.css\nCommit: 650e8c6 pushed=True"
+    "[Courses Catalog Page]\nCreated course grid layout with category filters and course detail modals for the courses page\nChanged files: courses.html, app.js, brand.css\nCommit: 650e8c6 pushed=True",
+    "[workspace] committed a980918 to main",
+    "[AI Tutor Integration Page]\nCompleted AI Tutor Integration Page with tutor feature showcase, interactive AI tutor chat demo, and speech synthesis (TTS) toggle functionality.\nChanged files: ai-tutor.html, brand.css, app.js\nCommit: a980918 pushed=True"
   ],
   "compaction_count": 0,
   "step_log": [
@@ -233,8 +235,15 @@
       "model_id": "codestral-latest",
       "chars": 14262,
       "tokens": 10445
+    },
+    {
+      "step": "AI Tutor Integration Page",
+      "role": "worker",
+      "model_id": "gemini-3.5-flash-lite",
+      "chars": 13321,
+      "tokens": 10021
     }
   ],
   "created_at": "2026-12-25T10:00:49+00:00",
-  "updated_at": "2026-12-25T10:21:49+00:00"
+  "updated_at": "2026-12-25T10:22:04+00:00"
 }
