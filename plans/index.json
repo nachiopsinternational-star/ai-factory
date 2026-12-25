@@ -1,5 +1,19 @@
 [
   {
+    "plan_id": "plan-1ffdbfdcc8",
+    "user_id": "",
+    "kind": "general",
+    "goal": "Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 \u2013 2 Jan 2027) for 2 adults and 1 child.",
+    "rev": 7,
+    "updated_at": "2026-12-25T09:50:27+00:00",
+    "summary": "## Goal Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 \u2013 2 Jan 2027) for 2 adults and 1 child. ## Trip snapshot - **Route:** Bengaluru - Hyderabad ORR - Nagpur - Jabalpur - Varanasi - Prayagraj - Ayodhya - Nagpur - Bengaluru (~3,970 km total) - **Dates & Duration:** 26 December 2026 \u2013 2 January 2027 (8 Days, 7 Nights) - **Travelers:** 2 Adults, 1 Child (Requires triple or family rooms with extra mattress/bed) - **Pace:** High-intensity driving on trans",
+    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-1ffdbfdcc8.md",
+    "thread_id": "plan-1ffdbfdcc8",
+    "uploads": [
+      "Bengaluru_Varanasi_Ayodhya_Improved_Unified_Guide.pdf"
+    ]
+  },
+  {
     "plan_id": "plan-113aa57adb",
     "user_id": "",
     "kind": "development",
@@ -10,20 +24,6 @@
     "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-113aa57adb.md",
     "thread_id": "plan-113aa57adb",
     "uploads": []
-  },
-  {
-    "plan_id": "plan-1ffdbfdcc8",
-    "user_id": "u-c6378d49f1e2",
-    "kind": "general",
-    "goal": "Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 \u2013 2 Jan 2027) for 2 adults and 1 child.",
-    "rev": 6,
-    "updated_at": "2026-12-25T06:39:53+00:00",
-    "summary": "## Goal Complete Bengaluru-Varanasi-Ayodhya road and pilgrimage itinerary over 8 days (26 Dec 2026 \u2013 2 Jan 2027) for 2 adults and 1 child. ## Trip snapshot - **Route:** Bengaluru - Hyderabad ORR - Nagpur - Jabalpur - Varanasi - Prayagraj - Ayodhya - Nagpur - Bengaluru (~3,970 km total) - **Dates & Duration:** 26 December 2026 \u2013 2 January 2027 (8 Days, 7 Nights) - **Travelers:** 2 Adults, 1 Child (Requires triple or family rooms with extra mattress/bed) - **Pace:** High-intensity driving on trans",
-    "url": "https://github.com/nachiopsinternational-star/ai-factory/blob/factory-plans/plans/plan-1ffdbfdcc8.md",
-    "thread_id": "plan-1ffdbfdcc8",
-    "uploads": [
-      "Bengaluru_Varanasi_Ayodhya_Improved_Unified_Guide.pdf"
-    ]
   },
   {
     "plan_id": "plan-1c3b151dc7",
