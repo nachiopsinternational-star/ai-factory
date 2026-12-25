@@ -1,0 +1,188 @@
+<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  html, body, * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-sizing: border-box;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #2b2b2b;
+    background-color: #fcfbfa;
+    margin: 0;
+    padding: 0;
+    line-height: 1.6;
+  }
+  .container {
+    max-width: 100%;
+    margin: 0 auto;
+  }
+  /* Header Banner */
+  .hero {
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
+    color: white;
+    padding: 40px 30px;
+    border-radius: 16px;
+    margin-bottom: 25px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 10px 25px rgba(99, 102, 241, 0.2);
+  }
+  .hero h1 {
+    margin: 0 0 10px 0;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  .hero p {
+    margin: 0;
+    font-size: 16px;
+    opacity: 0.9;
+    max-width: 80%;
+  }
+  .hero-emoji {
+    position: absolute;
+    right: 25px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 72px;
+    opacity: 0.25;
+  }
+
+  /* Grid Layout */
+  .grid {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 25px;
+  }
+  .col {
+    flex: 1;
+    background: white;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+    border: 1px solid #f0edf0;
+    page-break-inside: avoid;
+  }
+  .col h2 {
+    margin-top: 0;
+    font-size: 18px;
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 2px solid #f3f4f6;
+    padding-bottom: 10px;
+  }
+  .col p {
+    font-size: 13px;
+    color: #4b5563;
+    margin-bottom: 0;
+  }
+
+  /* Stat Tiles */
+  .stats-grid {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 25px;
+  }
+  .stat-card {
+    flex: 1;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 15px;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+  .stat-number {
+    font-size: 24px;
+    font-weight: 700;
+    color: #4f46e5;
+    margin-bottom: 4px;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+  }
+
+  /* List Styling */
+  ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 13px;
+    color: #4b5563;
+  }
+  li {
+    margin-bottom: 8px;
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    font-size: 11px;
+    color: #9ca3af;
+    border-top: 1px solid #e5e7eb;
+    padding-top: 15px;
+    margin-top: 20px;
+  }
+</style>
+<style>@media print{html,body{height:auto !important;min-height:auto !important;overflow:visible !important;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important} .card,.doc,.page{overflow:visible !important;height:auto !important}}</style><title>All About Cats: Feline Friends</title><style>@page{size:A4;margin:10mm}@media print{.nach-pdf-bar{display:none !important}}.nach-pdf-bar{position:sticky;top:0;z-index:99999;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#0f172a;color:#f8fafc;font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.25)}.nach-pdf-bar button{border:0;border-radius:8px;padding:8px 14px;background:#6366f1;color:#fff;font-weight:700;cursor:pointer}.nach-pdf-bar span{opacity:.8;font-size:12px}</style></head>
+<body><div class="nach-pdf-bar"><strong>All About Cats: Feline Friends</strong><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose "Save as PDF" and turn on background graphics for full color.</span></div>
+<div class="container">
+  
+  <!-- Hero Banner -->
+  <div class="hero">
+    <h1>The Wonderful World of Cats</h1>
+    <p>Discover the history, behavior, and unique charm of our mysterious feline companions.</p>
+    <div class="hero-emoji">🐱</div>
+  </div>
+
+  <!-- Stat Tiles -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-number">12-16</div>
+      <div class="stat-label">Average Lifespan (Years)</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">32</div>
+      <div class="stat-label">Muscles in Each Ear</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">70%</div>
+      <div class="stat-label">Time Spent Sleeping</div>
+    </div>
+  </div>
+
+  <!-- Two Column Layout -->
+  <div class="grid">
+    <div class="col">
+      <h2>🐾 Fascinating Behaviors</h2>
+      <ul>
+        <li><strong>Purring:</strong> Often expresses contentment, but cats also purr to self-soothe when stressed or healing.</li>
+        <li><strong>Nosing / Bunting:</strong> Rubbing their face against humans or objects marks them with facial scent glands.</li>
+        <li><strong>Night Vision:</strong> Thanks to a reflective layer behind the retina called the tapetum lucidum, cats see brilliantly in low light.</li>
+      </ul>
+    </div>
+    
+    <div class="col">
+      <h2>📜 History &amp; Domestication</h2>
+      <p>Cats have shared our lives for thousands of years, originating from the African wildcat (*Felis lybica*). They first associated with humans around the dawn of agriculture in the Fertile Crescent, helping protect grain stores from rodents. Revered in ancient Egypt and celebrated worldwide today, they remain beloved members of countless families.</p>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    Published by Autonomous Software Factory • Designed for Cat Lovers Everywhere
+  </div>
+
+</div>
+
+<script>(function(){var done=false;function go(){if(done)return;done=true;try{window.print()}catch(_){}}if(document.readyState==="complete")setTimeout(go,400);else{window.addEventListener("load",function(){setTimeout(go,400)},{once:true});setTimeout(go,2500)}})();</script></body></html>
