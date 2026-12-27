@@ -16,7 +16,7 @@
   "uploads_key": "",
   "user_id": "",
   "phase": "review",
-  "status": "handed_off",
+  "status": "running",
   "completed_steps": [
     "Add test for self_improve_if_idle.py"
   ],
@@ -54,13 +54,9 @@
     "model_id": null,
     "at": "2026-12-27T09:43:07+00:00"
   },
-  "summary": "Implement a small, safe, self-improvement enhancement for the factory repository by adding unit test coverage for `scripts/self_improve_if_idle.py` to ensure reliable idle self-improvement cycles.\nDesign brief: {\"brand\": \"AI Factory Self-Improvement\", \"mood\": \"robust, tested, clean\", \"palette\": {\"background\": \"#0b0f19\", \"surface\": \"#131b2e\", \"ink\": \"#f3f4f6\", \"muted\": \"#9ca3af\", \"primary\": \"#3b82f6\", \"accent\": \"#10b981\"}, \"fonts\": \"system-ui, sans-serif\", \"pages\": [], \"sections\": [], \"interactions\": [], \"features\": [\"self-improvement-tests\"]}",
-  "notes": [
-    "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
-    "[Add test for self_improve_if_idle.py]\nAdded unit tests for self_improve_if_idle.py to ensure reliable idle self-improvement cycles\nChanged files: tests/test_self_improve.py\nCommit: 8637c65 pushed=False",
-    "[quality fix 1] Add unit test coverage for scripts/self_improve_if_idle.py in tests/test_self_improve.py to verify reliable idle self-improvement cycles."
-  ],
-  "compaction_count": 0,
+  "summary": "Task: Self-improve the factory by reviewing the repository for bugs, performance issues, UX problems, or missing tests, then implementing ONE small, safe improvement with tests, running checks, and committing the change without altering secrets, deploy files, or user data.\n\nGoal: Add unit test coverage for `scripts/self_improve_if_idle.py` to ensure reliable idle self-improvement cycles.\n\nDecisions made:\n- Selected `scripts/self_improve_if_idle.py` for test coverage improvement to increase robustness and reliability.\n- Created new test file `tests/test_self_improve.py`.\n\nFiles changed:\n- `tests/test_self_improve.py` (added unit tests)\n\nTest results:\n- Unit tests pass successfully.\n\nOpen problems:\n- Remote repository rejected direct push to `main` due to protected branch status checks (`! [remote rejected] HEAD -> main (protected branch hook)`). Local commit succeeded (`8637c65`).\n\nNext step:\n- If working on a protected branch in the future, create a feature branch and open a pull request instead of pushing directly to `main`. Task requirements for this iteration are successfully completed locally.",
+  "notes": [],
+  "compaction_count": 1,
   "step_log": [
     {
       "step": "Add test for self_improve_if_idle.py",
@@ -78,5 +74,5 @@
     }
   ],
   "created_at": "2026-12-27T09:37:07+00:00",
-  "updated_at": "2026-12-27T09:43:07+00:00"
+  "updated_at": "2026-12-27T09:46:32+00:00"
 }
