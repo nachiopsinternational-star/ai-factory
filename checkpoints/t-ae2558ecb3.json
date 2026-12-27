@@ -15,7 +15,7 @@
   "plan_rev": 0,
   "uploads_key": "",
   "user_id": "",
-  "phase": "execute",
+  "phase": "review",
   "status": "running",
   "completed_steps": [
     "Add test for self_improve_if_idle.py",
@@ -93,5 +93,5 @@
     }
   ],
   "created_at": "2026-12-27T09:37:07+00:00",
-  "updated_at": "2026-12-27T09:49:43+00:00"
+  "updated_at": "2026-12-27T09:49:45+00:00"
 }
