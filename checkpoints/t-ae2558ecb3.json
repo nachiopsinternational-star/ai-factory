@@ -1,0 +1,57 @@
+{
+  "task_id": "t-ae2558ecb3",
+  "command": "TASK: Self-improve the factory. Review the repository for bugs, performance issues, UX problems and missing tests. Pick ONE small, safe improvement, implement it with tests, run the existing checks, and commit the change. Do not change secrets, deploy files or user data. Summarize what you changed and why.",
+  "target_repo": "nachiopsinternational-star/ai-factory",
+  "schema_version": 1,
+  "chain_id": "t-ae2558ecb3",
+  "chain_seq": 0,
+  "cycle_count": 0,
+  "review_revises": 0,
+  "quota_failures": 0,
+  "paused_until": "",
+  "target_branch": "",
+  "pr_url": "",
+  "plan_id": "",
+  "plan_rev": 0,
+  "uploads_key": "",
+  "user_id": "",
+  "phase": "execute",
+  "status": "running",
+  "completed_steps": [],
+  "remaining_steps": [
+    "Add test for self_improve_if_idle.py"
+  ],
+  "subagents": [],
+  "step_details": [
+    {
+      "step": "Add test for self_improve_if_idle.py",
+      "explanation": "Create a new test file `tests/test_self_improve.py` to verify idle self-improvement check and execution logic safely without modifying existing core logic.",
+      "substeps": [
+        {
+          "text": "Create tests/test_self_improve.py with unit tests for idle detection and runner execution",
+          "status": "pending"
+        },
+        {
+          "text": "Run existing pytest suite to ensure all tests pass successfully",
+          "status": "pending"
+        }
+      ],
+      "status": "pending"
+    }
+  ],
+  "files_touched": [],
+  "test_status": {
+    "ran": false,
+    "passed": null,
+    "exit_code": null,
+    "output_tail": ""
+  },
+  "litellm_session_id": "sid-59857f8bdae14ddd81de41c44bdd8c37",
+  "last_failure": null,
+  "summary": "Implement a small, safe, self-improvement enhancement for the factory repository by adding unit test coverage for `scripts/self_improve_if_idle.py` to ensure reliable idle self-improvement cycles.\nDesign brief: {\"brand\": \"AI Factory Self-Improvement\", \"mood\": \"robust, tested, clean\", \"palette\": {\"background\": \"#0b0f19\", \"surface\": \"#131b2e\", \"ink\": \"#f3f4f6\", \"muted\": \"#9ca3af\", \"primary\": \"#3b82f6\", \"accent\": \"#10b981\"}, \"fonts\": \"system-ui, sans-serif\", \"pages\": [], \"sections\": [], \"interactions\": [], \"features\": [\"self-improvement-tests\"]}",
+  "notes": [],
+  "compaction_count": 0,
+  "step_log": [],
+  "created_at": "2026-12-27T09:37:07+00:00",
+  "updated_at": "2026-12-27T09:38:23+00:00"
+}
