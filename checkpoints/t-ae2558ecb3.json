@@ -16,7 +16,7 @@
   "uploads_key": "",
   "user_id": "",
   "phase": "review",
-  "status": "running",
+  "status": "blocked",
   "completed_steps": [
     "Review repository for issues",
     "Implement improvement with tests",
@@ -94,9 +94,9 @@
   "last_failure": {
     "phase": "review",
     "type": "quality_failed",
-    "message": "no HTML pages found; the site needs at least an index.html",
+    "message": "Site quality check failed after fix attempts, so the task stopped before deploy: no HTML pages found; the site needs at least an index.html",
     "model_id": null,
-    "at": "2027-01-01T09:43:32+00:00"
+    "at": "2027-01-01T09:43:34+00:00"
   },
   "summary": "Review the AI Factory repository for bugs, performance issues, UX problems and missing tests. Implement one small, safe improvement with tests, run existing checks, and commit the change.\nDesign brief: {\"brand\": \"AI Factory - Self-Improvement Platform\", \"mood\": \"Professional, efficient, innovative\", \"palette\": {\"background\": \"#f8f9fa\", \"surface\": \"#ffffff\", \"ink\": \"#212529\", \"muted\": \"#6c757d\", \"primary\": \"#0066cc\", \"accent\": \"#00a86b\"}, \"fonts\": \"Inter + Roboto Mono\", \"pages\": [\"index.html\", \"about.html\", \"contact.html\", \"shop.html\"], \"sections\": [\"hero\", \"features\", \"testimonials\", \"faq\", \"contact\"], \"interactions\": [\"mobile menu\", \"search\", \"filter\", \"cart drawer\", \"toast\", \"scroll reveal\"], \"features\": [\"cart\", \"search\", \"filter\", \"sort\", \"checkout\", \"mobile-menu\", \"scroll-reveal\", \"newsletter\"]}",
   "notes": [
@@ -158,5 +158,5 @@
     }
   ],
   "created_at": "2027-01-01T09:31:59+00:00",
-  "updated_at": "2027-01-01T09:43:33+00:00"
+  "updated_at": "2027-01-01T09:43:34+00:00"
 }
