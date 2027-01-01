@@ -9,7 +9,7 @@
   "review_revises": 0,
   "quota_failures": 0,
   "paused_until": "",
-  "target_branch": "",
+  "target_branch": "main",
   "pr_url": "",
   "plan_id": "",
   "plan_rev": 0,
@@ -17,9 +17,10 @@
   "user_id": "",
   "phase": "execute",
   "status": "running",
-  "completed_steps": [],
+  "completed_steps": [
+    "Review repository for issues"
+  ],
   "remaining_steps": [
-    "Review repository for issues",
     "Implement improvement with tests",
     "Run existing checks and commit"
   ],
@@ -31,18 +32,18 @@
       "substeps": [
         {
           "text": "Analyze code structure and identify potential issues",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Review existing tests for coverage gaps",
-          "status": "pending"
+          "status": "done"
         },
         {
           "text": "Identify one small, safe improvement opportunity",
-          "status": "pending"
+          "status": "done"
         }
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "step": "Implement improvement with tests",
@@ -85,17 +86,28 @@
   ],
   "files_touched": [],
   "test_status": {
-    "ran": false,
-    "passed": null,
-    "exit_code": null,
-    "output_tail": ""
+    "ran": true,
+    "passed": true,
+    "exit_code": 0,
+    "output_tail": "ck order for reviewer\nPASS  providers: runtime config built from one configured key (3 roles + agent-fallback)\nPASS  providers: runtime config is session-sticky with fallbacks\nPASS  providers: no secret value in config or output\nPASS  providers: CLI_OAUTH_JSON materialized to ephemeral dir, value not printed\nPASS  providers: CLI OAuth blob unpacked to gemini_cli + freebuff paths, values not printed\nPASS  sync_secrets: dry-run lists names and never prints values\nPASS  sync_secrets: rotation checklist prints\nPASS  workflow: chat mode is one job with no continuation dispatch\nPASS  workflow: project mode keeps the checkpointed stage chain\nPASS  workflow: plan mode is one job with no continuation dispatch\nPASS  plan: response split, doc render/parse roundtrip\nPASS  plan: response without markers keeps prior plan\nPASS  subagents: architect schema, parse, dedupe, queue prefix\nPASS  checkpoint: subagents roundtrip and validate\nPASS  relay: plan mode, plan_id validation and plans index support\nPASS  plan: saves to factory-plans branch, not protected main\nPASS  pwa: plan tab, plan export, chat deletion, speech-to-text and text-to-speech\nPASS  pwa: theme preferences, shortcuts, chat jump, secondary pages and shell cache\nPASS  repo: secret scan clean\nINFO  env relay (Render): 2/5 set (missing: PWA_ORIGIN, GITHUB_REPO, VAPID_PRIVATE_KEY)\nINFO  env relay fallback gateway (Render, optional): 0/1 set (missing: AGENT_FALLBACK_KEY)\nINFO  env at least one provider: 6/6 set\n\n52/52 checks passed."
   },
   "litellm_session_id": "sid-439d3f3d77d04da3978d092c0f747a29",
   "last_failure": null,
   "summary": "Review the AI Factory repository for bugs, performance issues, UX problems and missing tests. Implement one small, safe improvement with tests, run existing checks, and commit the change.\nDesign brief: {\"brand\": \"AI Factory - Self-Improvement Platform\", \"mood\": \"Professional, efficient, innovative\", \"palette\": {\"background\": \"#f8f9fa\", \"surface\": \"#ffffff\", \"ink\": \"#212529\", \"muted\": \"#6c757d\", \"primary\": \"#0066cc\", \"accent\": \"#00a86b\"}, \"fonts\": \"Inter + Roboto Mono\", \"pages\": [\"index.html\", \"about.html\", \"contact.html\", \"shop.html\"], \"sections\": [\"hero\", \"features\", \"testimonials\", \"faq\", \"contact\"], \"interactions\": [\"mobile menu\", \"search\", \"filter\", \"cart drawer\", \"toast\", \"scroll reveal\"], \"features\": [\"cart\", \"search\", \"filter\", \"sort\", \"checkout\", \"mobile-menu\", \"scroll-reveal\", \"newsletter\"]}",
-  "notes": [],
+  "notes": [
+    "[workspace] push warning:         \nremote: \nremote: - 2 of 2 required status checks are expected.        \nTo https://github.com/nachiopsinternational-star/ai-factory\n ! [remote rejected] HEAD -> main (protected branch hook dec",
+    "[Review repository for issues]\nAdded a test for the parse_verdict function in orchestrator/review.py to ensure it correctly parses valid JSON with an approve/reject verdict.\nChanged files: tests/test_review.py\nCommit: 2fdd65e pushed=False"
+  ],
   "compaction_count": 0,
-  "step_log": [],
+  "step_log": [
+    {
+      "step": "Review repository for issues",
+      "role": "worker",
+      "model_id": "codestral-latest",
+      "chars": 1062,
+      "tokens": 6183
+    }
+  ],
   "created_at": "2027-01-01T09:31:59+00:00",
-  "updated_at": "2027-01-01T09:34:11+00:00"
+  "updated_at": "2027-01-01T09:36:11+00:00"
 }
